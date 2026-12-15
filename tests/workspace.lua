@@ -146,6 +146,37 @@ do
   dom.article=old
   print("PASS: reading comparison, print dispatch, code, callout style, gallery and zoom")
 end
+do
+  local originalFilter,originalInvoke=editor.filterBox,system.invokeFunction
+  local sent,requests=nil,0
+  docs={["Notes/a.md"]="kernel driver",["Notes/Sub/b.md"]="kernel driver",["Notes2/c.md"]="kernel forbidden",
+    ["Library/settings.md"]="kernel forbidden",["Notes/.private/a.md"]="kernel forbidden",["Notes/Config.md"]="kernel forbidden"}
+  editor.filterBox=function(title,items)
+    if title=="知識工具" then return {value=action} end
+    return {value="Notes/"}
+  end
+  system.invokeFunction=function(cmd,args)
+    assert(cmd=="silverbullet-ai.chat" and args.useTools==false)
+    sent=args.messages[1].content
+    requests=requests+1
+    return {response="answer [1]"}
+  end
+  action="duplicates"; app.knowledge(); assert(#dialog[3]==2 and requests==0)
+  local oldText=editor.getText
+  editor.getText=function() return "driver" end
+  action="related"; app.knowledge(); assert(#dialog[3]==1 and dialog[3][1].title=="Notes/Sub/b.md")
+  action="ask"; manual="kernel"; confirmResult=false; app.knowledge(); assert(requests==0)
+  confirmResult=true; app.knowledge()
+  assert(requests==1 and not sent:find("forbidden") and #dialog[3]==2 and dialog[2][1]=="answer [1]")
+  manual="absent"; app.knowledge(); assert(requests==1)
+  action="tags"; app.knowledge(); assert(requests==2 and docs["Notes/a.md"]=="kernel driver")
+  system.invokeFunction=function() error("offline") end
+  app.knowledge()
+  action="usage"; app.knowledge(); assert(dialog[2][1]:find("3 次，失敗 1 次",1,true))
+  editor.getText=oldText
+  editor.filterBox,system.invokeFunction=originalFilter,originalInvoke
+  print("PASS: related, exact duplicate, nested folder boundary, cancellation, no matches, tags and usage")
+end
 document.body.appendChild=oldAppend
 print("PASS: outline, favorites, pinned folder, copy, rename, tabs, quick notes and reading dialog")
 
