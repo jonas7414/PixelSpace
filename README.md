@@ -50,7 +50,32 @@ Install [justyns/silverbullet-ai](https://github.com/justyns/silverbullet-ai) se
 
 在功能欄切換 **窄版**（沿用 PixelSpace 960px、CorgiSpace 920px）與 **寬版**（填滿可用編輯區）。請先套用對應的深色或淺色主題。寬度由目前裝置的 Space 保存。
 
-首頁與功能欄的 **刪除筆記或資料夾** 共用同一個選單。單篇模式只永久刪除選定的 Markdown 檔，確認前請核對完整路徑。附件和同名資料夾會保留。正在編輯、唯讀、隱藏、Library 與受保護的首頁不列入選單。整個資料夾模式需要二次確認，會一併刪除附件。舊版 Delete Folder 指令仍只處理資料夾。
+### 日常操作 v2.0 測試版
+
+| 入口 | 用法 |
+| --- | --- |
+| 首頁「新增收藏」 | 選取筆記或資料夾，使用收藏旁的「⋯」置頂或取消收藏。置頂會移至首位。 |
+| 筆記頁籤 | 自動加入開啟的筆記，最多保留 12 個路徑。共用同一編輯器，不會建立第二份草稿。關閉最後一個頁籤會回到首頁。功能欄可關閉頁籤列。 |
+| 首頁或頁籤列「快速筆記」 | 在彈窗輸入多行 Markdown，存入目前 Space 的 Inbox/。省略標題時使用時間，遇到同名檔會嘗試加上隨機字尾。關閉前請先儲存。 |
+| 頁籤列「目錄」 | 搜尋目前文件的 ATX 標題 H1–H6，略過開頭 YAML 和圍欄程式碼，選取後跳至該行。 |
+| 頁籤列「閱讀」 | 以 SilverBullet 的 Markdown 渲染器顯示目前文字快照。關閉對話框返回原編輯器，不改檔案權限。 |
+| 右鍵或「⋯」 | 在最近筆記、頁籤、收藏與首頁檔案列管理路徑。一般筆記支援複製、重新命名或移動。移動請填完整新路徑，不含 .md。使用 SilverBullet index 的 renamePageCommand，可能同步修改連結。資料夾只提供收藏、置頂與複製路徑。 |
+
+收藏和頁籤依主題套件保存在目前裝置的 clientStore。從其他裝置改名不會更新本機記錄。一般筆記使用對應套件的深色或淺色主題才會掛載頁籤。
+
+### 回收桶
+
+只有這兩套主題的刪除入口會使用回收桶。原生檔案樹、其他插件、MCP 或 NAS 直接刪除的檔案不在範圍內。首頁與功能欄都能開啟「回收桶」。單篇模式只移動選定的 Markdown，保留附件。資料夾模式會包含附件，需輸入路徑確認。先離開要刪除的筆記。Library、設定、首頁、隱藏路徑、唯讀及系統檔案受保護。
+
+每筆資料以原始位元組存入目前 Space 的 `PS-Recycle/<批次>/<摘要>/<原路徑>.psbin`。它會占用儲存與同步空間，其他有檔案權限的成員也能看到。此目錄非加密、非 NAS 備份。請保留備份，不要手動變更此目錄。整批複製後以 Web Crypto SHA-256 讀回比對，再逐一核對及移除來源。需 HTTPS 或 localhost，缺少必要 API 時會停止。資料夾即使已清空也可能在 NAS 上保留。還原前先檢查同名檔案，支援逐檔或同批還原。滿 30 天才提供手動永久清除，沒有自動刪除排程。
+
+檔案操作並非原子交易。儲存空間不足、同步中斷、其他裝置同時修改時可能留下兩份或部分完成的批次。避免同時操作。發生問題請先檢查來源與回收桶，保留雙方，確認差異後再逐檔還原。回滾舊版前先還原所需內容，舊版沒有這個還原介面。
+
+### 隔離驗收
+
+兩個測試 Space 各使用對應 Library 和假資料，包含兩篇同檔名不同路徑的 Markdown、PNG 及 PDF。選取對應主題後重新載入。測試收藏與置頂、跨頁切換、關閉頁籤、快速筆記重名、程式碼內標題、閱讀返回與重新命名。確認切換裝置或 Space 沒有混用收藏。使用測試資料夾測回收及整批還原，以 SHA-256 核對附件，另在原位置新建同名檔確認停止還原。請勿在正式 Space 測永久刪除。
+
+本機執行 `python3 scripts/sync_workspace.py --check`、`python3 scripts/sync_editor.py --check`、`python3 scripts/sync_ai.py --check` 及 `python3 tests/validate.py`、`python3 tests/validate_corgispace.py`、`python3 tests/validate_editor.py`。這些測試使用 Lua 和模擬 API，二進位測試使用可逆的測試摘要替身，無法驗證 NAS 同步或瀏覽器 Web Crypto。Workspace.md 與 FolderActions.md 由 KnowledgeBase 產生 CorgiSpace 副本，修改後執行 `python3 scripts/sync_workspace.py`。
 
 ### AI 設定
 
@@ -68,9 +93,9 @@ Install [justyns/silverbullet-ai](https://github.com/justyns/silverbullet-ai) se
 
 ## PixelSpace folder deletion and Westie
 
-- Run `PixelSpace: Delete Folder` or use the dashboard's 刪除筆記或資料夾 action. Select an eligible folder, review the note/attachment counts, then type the exact path to confirm permanent recursive file deletion. Protected library/config/home/index files, non-writable files and currently open descendants are blocked. The file list is checked again before deletion. Empty physical directories are not explicitly removed.
+- Run `PixelSpace: Delete Folder` or use the dashboard's 刪除筆記或資料夾 action. Select an eligible folder, review the note/attachment counts, then type the exact path to move the folder contents to the recycle bin. Protected library/config/home/index files, non-writable files and currently open descendants are blocked. The file list is checked again before deletion. Empty physical directories are not explicitly removed.
 - The dashboard includes a white pixel Westie alongside the original cat scene. Use `PixelSpace: Westie` or the dashboard's 功能欄 action to open a native right dock. Click the dog to hop, or use 暫停動畫 to disable its animation per device. The CSS routine cycles through idle, blink, walking poses and sleep, not actual activity tracking. System reduced motion is respected. No external assets.
-- Back up your Space before deleting folders; this operation has no built-in trash. If any deletion fails, subsequent files are not deleted. The two libraries remain independent.
+- Back up your Space before deleting folders; the recycle bin shares the same storage. If any deletion fails, subsequent files are not deleted. The two libraries remain independent.
 
 ## Existing Jonas Knowledge Base installations
 
@@ -143,15 +168,4 @@ the ordinary editor's live-preview behavior is intentionally not changed.
 
 ### CorgiSpace folder deletion
 
-Use **刪除筆記或資料夾** on the CorgiSpace dashboard or run
-`CorgiSpace: Delete Folder`. Pick a nested folder, verify the number of notes
-and other files, approve the destructive dialog, and type the exact folder
-path. This permanently deletes files under that path, including attachments.
-It does not implement a recycle bin. Keep backups. The operation is limited to
-the current space; Library, configured index, Corgi/Home, hidden paths,
-read-only files and the currently open note's folder are protected. The
-file list is rechecked after confirmation and the operation stops on error,
-reporting the verified deletion count. It is not an atomic transaction.
-SilverBullet's tree is file-based; physically empty directories may remain on
-disk, and are not managed by this operation. No files are deleted by installing
-or updating CorgiSpace. The native Space Tree also offers its own Delete action.
+See the shared 回收桶 section above. CorgiSpace uses the same safeguards, retention policy, and restore format as PixelSpace within the current Space.

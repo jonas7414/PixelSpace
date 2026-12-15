@@ -14,7 +14,7 @@ local function validPath(path)
   if type(path) ~= "string" or path == "" or path:sub(1,1) == "/" or path:sub(-1) == "/" or
      path:find("//",1,true) or path:find("\\",1,true) or path:find(":",1,true) or path:find("[%c]") then return false end
   for part in path:gmatch("[^/]+") do
-    if part:sub(1,1) == "." then return false end
+    if part:sub(1,1) == "." or part:lower()=="_plug" or part:lower()=="@eadir" then return false end
   end
   return true
 end
@@ -25,6 +25,7 @@ end
 
 local function protected(path, indexPage)
   local lower = path:lower()
+  if lower=="ps-recycle" or under(lower,"ps-recycle") or lower=="home.md" then return true end
   if lower == "library" or under(lower,"library") or lower == "corgi/home.md" or lower == "jonas/home.md" or lower == "index.md" or lower == "config.md" then return true end
   if type(indexPage) == "string" and indexPage ~= "" then
     local index = indexPage:lower()
@@ -116,6 +117,132 @@ local function refresh()
   if event and event.dispatch then event.dispatch("jonas.corgiSpace.foldersChanged",{}) end
 end
 
+-- A batch is self-describing; .psbin keeps archived Markdown out of the page index.
+local binRoot="PS-Recycle/"
+local transferring=false
+local function digest(bytes)
+  local win=js.window
+  local sum=win.crypto.subtle.digest("SHA-256",bytes)
+  return js.new(win.Uint8Array,sum).join("-")
+end
+
+local function safeTarget(path)
+  local index=indexName()
+  local current=editor.getCurrentPage()
+  return canDelete() and index and type(current)=="string" and validPath(path) and
+    not protected(path,index) and current~=path and current..".md"~=path
+end
+
+local function withTransfer(fn)
+  if transferring then editor.flashNotification("回收桶作業進行中。","warning"); return end
+  transferring=true
+  local ok=pcall(fn)
+  transferring=false
+  refresh()
+  if not ok then editor.flashNotification("作業已停止。請檢查原路徑與回收桶，部分檔案可能同時保留兩份。","error") end
+end
+
+local function verifiedCopy(dest,bytes,hash)
+  assert(space.fileExists(dest)==false)
+  assert(space.writeFile(dest,bytes)~=false)
+  assert(digest(space.readFile(dest))==hash)
+end
+
+local function recycle(plan)
+  withTransfer(function()
+    local batch=binRoot..tostring(os.time()).."-"..js.window.crypto.randomUUID().."/"
+    local staged={}
+    local snapshot={}
+    for _,row in ipairs(space.listFiles()) do snapshot[row.name]=row end
+    -- No original is removed until every copy can be read back.
+    for _,f in ipairs(plan.files) do
+      local meta=snapshot[f.name]
+      assert(safeTarget(f.name) and meta and meta.perm=="rw")
+      assert(tostring(meta.lastModified or "")==tostring(f.modified or "") and tostring(meta.size or "")==tostring(f.size or ""))
+      local bytes=space.readFile(f.name)
+      local hash=digest(bytes)
+      local dest=batch..hash.."/"..f.name..".psbin"
+      verifiedCopy(dest,bytes,hash)
+      table.insert(staged,{path=f.name,copy=dest,hash=hash})
+    end
+    for _,f in ipairs(staged) do
+      assert(safeTarget(f.path) and digest(space.readFile(f.copy))==f.hash)
+      assert(digest(space.readFile(f.path))==f.hash)
+      assert(space.deleteFile(f.path)~=false and space.fileExists(f.path)==false)
+    end
+    editor.flashNotification("已移至回收桶，共 "..tostring(#staged).." 個檔案。")
+  end)
+end
+
+local function archived(row)
+  if type(row)~="table" or type(row.name)~="string" or row.perm~="rw" then return end
+  local id,hash,path=row.name:match("^PS%-Recycle/([%dA-Fa-f%-]+)/([%d%-]+)/(.+)%.psbin$")
+  if not id or not validPath(path) or protected(path,indexName()) then return end
+  local time=tonumber(id:match("^(%d+)%-") or "")
+  if not time or time<1 or time>os.time()+86400 then return end
+  return {id=id,time=time,path=path,copy=row.name,hash=hash}
+end
+
+function corgiSpace.recycleBin()
+  if not canDelete() then editor.flashNotification("目前無法操作回收桶。","warning"); return end
+  local rows=readFiles()
+  if not rows then return end
+  local files,items={},{}
+  for _,row in ipairs(rows) do
+    local f=archived(row)
+    if f then
+      local days=math.floor((os.time()-f.time)/86400)
+      files[f.copy]=f
+      table.insert(items,{name=f.path,value=f.copy,description=os.date("%Y-%m-%d %H:%M",f.time)..(days>=30 and " · 可清理" or "")})
+    end
+  end
+  if #items==0 then editor.flashNotification("回收桶沒有可還原的檔案。"); return end
+  table.sort(items,function(a,b) return a.value>b.value end)
+  local pick=editor.filterBox("回收桶 · 選擇原路徑",items)
+  local selected=pick and files[pick.value]
+  if not selected then return end
+  local batch={}
+  for _,f in pairs(files) do if f.id==selected.id then table.insert(batch,f) end end
+  local options={{name="還原此檔案",value="one"}}
+  if #batch>1 then table.insert(options,{name="還原同批 "..#batch.." 個檔案",value="all"}) end
+  local expired=os.time()-selected.time>=30*86400
+  if expired then table.insert(options,{name="永久清除此檔案",value="purge"}) end
+  local action=editor.filterBox(selected.path,options)
+  if not action then return end
+  if action.value=="purge" and expired then
+    if not editor.confirm("永久清除回收桶中的「"..selected.path.."」？無法還原。",{destructive=true}) then return end
+    withTransfer(function()
+      assert(canDelete() and digest(space.readFile(selected.copy))==selected.hash)
+      assert(space.deleteFile(selected.copy)~=false and space.fileExists(selected.copy)==false)
+      editor.flashNotification("已永久清除該回收檔案。")
+    end)
+    return
+  end
+  if action.value~="one" and action.value~="all" then return end
+  local chosen=action.value=="one" and {selected} or batch
+  if not editor.confirm("將 "..#chosen.." 個檔案還原至原路徑？同名檔案不會覆寫。") then return end
+  withTransfer(function()
+    local seen={}
+    for _,row in ipairs(space.listFiles()) do seen[row.name:lower()]=true end
+    for _,f in ipairs(chosen) do
+      if seen[f.path:lower()] or not safeTarget(f.path) or space.fileExists(f.path)~=false then
+        editor.flashNotification("路徑已存在、受保護或正在使用，未還原："..f.path,"warning")
+        return
+      end
+      seen[f.path:lower()]=true
+      assert(digest(space.readFile(f.copy))==f.hash)
+    end
+    for _,f in ipairs(chosen) do
+      local bytes=space.readFile(f.copy)
+      assert(safeTarget(f.path) and digest(bytes)==f.hash)
+      verifiedCopy(f.path,bytes,f.hash)
+      assert(canDelete() and digest(space.readFile(f.copy))==f.hash)
+      assert(space.deleteFile(f.copy)~=false and space.fileExists(f.copy)==false)
+    end
+    editor.flashNotification("已還原 "..#chosen.." 個檔案。")
+  end)
+end
+
 function corgiSpace.deleteFolder()
   if not canDelete() then editor.flashNotification("目前沒有刪除權限或系統 API 不支援。","warning"); return end
   local rows=readFiles()
@@ -136,11 +263,11 @@ function corgiSpace.deleteFolder()
   end
   local plan,reason=corgiSpace.folderDeletePlan(rows,folder,indexName())
   if not plan then editor.flashNotification(reason,"warning"); return end
-  local message="永久刪除「" .. folder .. "」及全部子資料夾？\n" ..
+  local message="將「" .. folder .. "」及全部子資料夾移至回收桶？\n" ..
     tostring(plan.notes) .. " 篇筆記、" .. tostring(#plan.files-plan.notes) .. " 個其他檔案。\n" ..
-    "此操作會刪除附件，沒有內建垃圾桶。請先確認備份。"
+    "包含附件。30 天後可手動清理。"
   if not editor.confirm(message,{destructive=true}) then return end
-  if editor.prompt("請輸入完整資料夾路徑以確認永久刪除：" .. folder,"")~=folder then return end
+  if editor.prompt("請輸入完整資料夾路徑以確認移至回收桶：" .. folder,"")~=folder then return end
   if not canDelete() then editor.flashNotification("權限已變更，未執行刪除。","warning"); return end
   local latest=readFiles()
   if not latest then return end
@@ -149,19 +276,7 @@ function corgiSpace.deleteFolder()
   if not samePlan(plan,checked) or (type(current)=="string" and (current==folder or under(current,folder))) then
     editor.flashNotification("檔案或頁面已變更，請重新確認刪除。","warning"); return
   end
-  local deleted=0
-  for _,file in ipairs(checked.files) do
-    local ok,value=pcall(space.deleteFile,file.name)
-    local verified,exists=pcall(space.fileExists,file.name)
-    if not ok or value==false or not verified or exists~=false then
-      refresh()
-      editor.flashNotification("刪除已停止；已確認刪除 " .. deleted .. " 個檔案，請檢查：" .. file.name,"error")
-      return
-    end
-    deleted=deleted+1
-  end
-  refresh()
-  editor.flashNotification("已刪除 " .. folder .. "（" .. deleted .. " 個檔案）")
+  recycle(checked)
 end
 
 -- Only exact writable Markdown paths from the current inventory may be deleted.
@@ -182,19 +297,24 @@ local function noteInventory(rows)
   return choices,plans
 end
 
-local function deleteNote()
+function corgiSpace.canManageNote(path)
+  local index=indexName()
+  return canDelete() and index and validPath(path) and path:sub(-3)==".md" and not protected(path,index)
+end
+
+local function deleteNote(target)
   if not canDelete() then return end
   local rows=readFiles()
   if not rows then return end
   local choices,offered=noteInventory(rows)
   table.sort(choices,function(a,b) return a.name<b.name end)
   if #choices==0 then editor.flashNotification("沒有可刪除的筆記，請先離開正在編輯的筆記。","info"); return end
-  local pick=editor.filterBox("刪除單篇筆記",choices)
+  local pick=target and {value=target} or editor.filterBox("刪除單篇筆記",choices)
   if not pick then return end
   local path=pick.value
   local before=offered[path]
   if not before then return end
-  if not editor.confirm("永久刪除「"..path.."」？\n只刪除此筆記，保留附件與同名資料夾。此操作無法復原。",{destructive=true}) then return end
+  if not editor.confirm("將「"..path.."」移至回收桶？\n只移動此筆記，保留附件與同名資料夾。",{destructive=true}) then return end
   if not canDelete() then editor.flashNotification("權限已變更，未刪除。","warning"); return end
   local latest=readFiles()
   if not latest then return end
@@ -202,13 +322,11 @@ local function deleteNote()
   if not samePlan(before,checked[path]) then
     editor.flashNotification("筆記、權限或目前頁面已變更，未刪除。","warning"); return
   end
-  local ok,value=pcall(space.deleteFile,path)
-  local verified,exists=pcall(space.fileExists,path)
-  refresh()
-  if not ok or value==false or not verified or exists~=false then
-    editor.flashNotification("無法確認刪除結果，請檢查 "..path,"error"); return
-  end
-  editor.flashNotification("已刪除筆記 "..path)
+  recycle(checked[path])
+end
+
+function corgiSpace.trashNote(path)
+  if corgiSpace.canManageNote(path) then deleteNote(path) end
 end
 
 function corgiSpace.deleteItem()
@@ -259,7 +377,8 @@ end
 function corgiSpace.fileTools()
   return dom.div{class="ps-file-tools",
     dom.button{type="button",onclick=function() editor.invokeCommand("Navigate: Tree") end,"資料夾樹"},
-    dom.button{type="button",onclick=corgiSpace.deleteItem,"刪除筆記或資料夾"}}
+    dom.button{type="button",onclick=corgiSpace.deleteItem,"刪除筆記或資料夾"},
+    dom.button{type="button",onclick=corgiSpace.recycleBin,"回收桶"}}
 end
 
 if command and command.define then
@@ -280,5 +399,5 @@ html[data-corgispace-width="narrow"] .corgispace-dashboard { max-width:min(100%,
 .ps-file-tools { display:grid; gap:6px; margin-block:10px; grid-template-columns:repeat(auto-fit,minmax(min(100%,120px),1fr)); }
 .ps-file-tools button { min-height:44px; padding:6px; border-radius:6px; border:1px solid var(--ui-surface-border-color); background:var(--panel-background-color); color:var(--root-color); font:500 13px/1.5 system-ui,sans-serif; cursor:pointer; }
 .ps-file-tools button:is(:hover,:focus-visible) { outline:2px solid var(--ui-accent-color); outline-offset:1px; }
-.ps-file-tools button:last-child:is(:hover,:focus-visible) { outline-color:#ce6868; background:color-mix(in srgb,#ce6868 12%,var(--panel-background-color)); }
+.ps-file-tools button:nth-child(2):is(:hover,:focus-visible) { outline-color:#ce6868; background:color-mix(in srgb,#ce6868 12%,var(--panel-background-color)); }
 ```

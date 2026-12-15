@@ -1,0 +1,18 @@
+"""Generate independently installable CorgiSpace workspace pages."""
+import sys
+from pathlib import Path
+root=Path(__file__).resolve().parents[1]/"Library/Jonas"
+for page in ("Workspace.md","FolderActions.md"):
+    text=(root/"KnowledgeBase"/page).read_text()
+    target=root/"CorgiSpace"/page
+    for old,new in [
+        ("jonasKB","corgiSpace"),("PixelSpace","CorgiSpace"),("pixelSpace","corgiSpace"),
+        ("pixelspace","corgispace"),("Library/Jonas/KnowledgeBase/","Library/Jonas/CorgiSpace/"),
+        ("jkb-dashboard","corgispace-dashboard"),("960px","920px")
+    ]:
+        text=text.replace(old,new)
+    if "--check" in sys.argv:
+        if target.read_text()!=text:
+            raise SystemExit("Run python scripts/sync_workspace.py")
+    else:
+        target.write_text(text)

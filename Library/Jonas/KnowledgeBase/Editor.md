@@ -20,7 +20,7 @@ local fonts={
 local function preferences()
   local p=clientStore.get(prefKey)
   if type(p)~="table" then p={} end
-  return {top=p.top~=false, floating=p.floating~=false, folded=p.folded==true,
+  return {tabs=p.tabs~=false,top=p.top~=false, floating=p.floating~=false, folded=p.folded==true,
     font=fonts[p.font] and p.font or "auto",
     size=type(p.size)=="number" and math.max(12,math.min(32,math.floor(p.size))) or nil}
 end
@@ -30,7 +30,7 @@ local function allowed()
   local page=editor.getCurrentPage()
   if type(page)~="string" or page=="" or page:find(":",1,true) then return false end
   local lower=page:lower()
-  if lower:match("^library/") or lower:match("^_plug/") or lower:match("^%.") or
+  if lower:match("^ps%-recycle/") or lower:match("^library/") or lower:match("^_plug/") or lower:match("^%.") or
     lower=="index" or lower=="home" or lower=="config" or lower=="jonas/home" or lower=="corgi/home" then return false end
   local home=system.getConfig("indexPage","index")
   return page~=home and page..".md"~=home
@@ -246,6 +246,10 @@ local function mount()
     end
   end
   host.addEventListener("ps-retire",retire,{once=true})
+  if p.tabs and jonasKB.tabs then
+    local ok,tabs=pcall(jonasKB.tabs)
+    if ok and tabs then host.appendChild(tabs) end
+  end
   if p.top then
     host.appendChild(dom.div{class="ps-write-row",role="toolbar",["aria-label"]="筆記編輯工具",table.unpack(controls(p,false,set))})
   end
@@ -316,7 +320,7 @@ function jonasKB.writingOptions()
     end,dom.text(label)}
     return node
   end
-  return dom.div{class="ps-writing-options",toggle("top","上方工具列"),toggle("floating","反白工具列")}
+  return dom.div{class="ps-writing-options",toggle("top","上方工具列"),toggle("floating","反白工具列"),toggle("tabs","筆記頁籤")}
 end
 
 if event and event.listen then

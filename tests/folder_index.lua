@@ -5,7 +5,7 @@ do
   local files={
     {name="開發/通用/Linux/[筆記].md"},{name="開發/通用/Linux/manual.pdf"},
     {name="開發/直屬.md"},{name="開發二/other.md"},{name="附件/a.png"},
-    {name="Library/private.md"},{name=".hidden/a.md"},{name="開發/@eaDir/x"},
+    {name="PS-Recycle/backup/x.md.psbin"},{name="Library/private.md"},{name=".hidden/a.md"},{name="開發/@eaDir/x"},
     {name="_plug/x.js"},{name="開發/.hidden.md"},{name="Home.md"},{name="Config.md"}
   }
   space={listFiles=function() return files end,fileExists=function(path)
@@ -15,6 +15,7 @@ do
   editor.navigate=function(ref) opened=ref.path end
   editor.flashNotification=function() warned=true end
   local dash=adapter.dashboardNode()
+  assert(#nodes(dash,"psw-shelf")==1)
   local function list(cls) return nodes(dash,cls) end
   local function enter(name)
     for _,b in ipairs(list(prefix.."-folder")) do

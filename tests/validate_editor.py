@@ -25,6 +25,11 @@ for name,api,owner in [('KnowledgeBase','jonasKB','pixelspace'),('CorgiSpace','c
     fixture=(tests/'editor.lua').read_text()
     code='\n'.join([f'local themeName="Library/Jonas/{name}"',f'local ownerName="{owner}"',
          (tests/'editor_dom.lua').read_text(),'do',lua,'end',f'local app={api}',fixture])
+    for page in ("FolderActions","Workspace"):
+        assert name+'/'+page+'.md' in manifest['files']
+        block=(lib/name/(page+'.md')).read_text()
+        code+='\ndo\n'+re.search(r'```space-lua\n(.*?)\n```',block,re.S)[1]+'\nend\n'
+    code+='\n'+(tests/'recycle_mock.lua').read_text()+'\n'+(tests/'workspace.lua').read_text()
     state=L.luaL_newstate()
     L.luaL_openlibs(state)
     try:

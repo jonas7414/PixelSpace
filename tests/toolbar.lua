@@ -28,6 +28,7 @@ do
   editor.getCurrentPage=function() return opened or "Start" end
   editor.confirm=function(_,opts) assert(opts.destructive); if mutate then mutate() end; return ok end
   editor.filterBox=function(_,items) return {value=table.remove(selection,1)} end
+  installBinaryMock()
   local function run(path)
     selection={"note",path}
     files[2].onclick()

@@ -3,6 +3,7 @@ name: Library/Jonas/KnowledgeBase
 tags: meta/library
 description: PixelSpace pixel-minimal light and dark themes, animated Westie, safe folder deletion and knowledge dashboard for SilverBullet 3.0.
 files:
+- KnowledgeBase/Workspace.md
 - KnowledgeBase/Editor.md
 - KnowledgeBase/AI.md
 - KnowledgeBase/Dark.md
@@ -22,4 +23,4 @@ files:
 Choose a theme using Theme: Select. Open the native folder tree with Navigate: Tree.
 Open PixelSpace: Home for the native dashboard. Set the Index page to Library/Jonas/KnowledgeBase/Home.
 
-Use PixelSpace: Delete Folder to delete a folder recursively after confirmation. Use PixelSpace: Westie for the optional sidebar.
+Use PixelSpace: Delete Folder to move a folder into the recycle bin after confirmation. Use PixelSpace: Westie for the optional sidebar.

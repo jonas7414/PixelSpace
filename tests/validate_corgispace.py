@@ -78,7 +78,7 @@ assert "corgispace-pet-spark" in css
 print("PASS: blue-gray palette, primary text contrast >= 4.5:1, decorative copy removed")
 
 
-lua = "\n".join(block(lib / f"{name}.md", "space-lua") for name in ["AI", "Companion", "Dashboard", "FolderActions", "SettingsRuntime"])
+lua = "\n".join(block(lib / f"{name}.md", "space-lua") for name in ["Workspace", "AI", "Companion", "Dashboard", "FolderActions", "SettingsRuntime"])
 pre = r'''
 local rows = {}
 jonasKB = {sentinel = "PixelSpace stays untouched"}
@@ -94,7 +94,7 @@ function query(q) assert(q:find("index.contentPages",1,true)); return rows end
 dom = setmetatable({text=function(s) return tostring(s) end}, {__index=function(_,tag) return function(n) n.tag=tag; return n end end})
 widget = {new=function(n) return n end}
 local widthSetting
-clientStore = {get=function(k) if k=="jonas.CorgiSpace.pageWidth.v1" then return widthSetting end; assert(k=="jonas.CorgiSpace.prefs.v1"); return copy(saved) end,
+clientStore = {get=function(k) if k:find(".workspace.v1.",1,true) then return {} end; if k=="jonas.CorgiSpace.pageWidth.v1" then return widthSetting end; assert(k=="jonas.CorgiSpace.prefs.v1"); return copy(saved) end,
   set=function(k,v) if k=="jonas.CorgiSpace.pageWidth.v1" then widthSetting=v; return end; assert(k=="jonas.CorgiSpace.prefs.v1"); saved=copy(v) end,
   delete=function(k) assert(k=="jonas.CorgiSpace.prefs.v1"); saved=nil end}
 event = {dispatch=function(k,_) assert(k=="jonas.corgiSpace.preferences" or k=="jonas.corgiSpace.foldersChanged"); dispatched=k end}
@@ -301,6 +301,7 @@ space={
   end,
   fileExists=function(name) return not removed[name] end
 }
+installBinaryMock()
 editor.getCurrentPage=function() return currentPage end
 editor.confirm=function(_,opts) assert(opts.destructive); return confirmChoice end
 picked={value="Notes"};prompt="wrong"
@@ -348,7 +349,7 @@ local f=assert(io.open(FIXTURE,"w"))
 f:write(html(corgiSpace.dashboardNode()),html(corgiSpace.companion()),html(corgiSpace.settingsNode()))
 f:close()
 '''
-pre += '\nlocal function indexRows() return rows end\n' + (root/'tests/folder_dom.lua').read_text() + '\n'
+pre += '\nlocal function indexRows() return rows end\n' + (root/'tests/folder_dom.lua').read_text() + '\n' + (root/'tests/recycle_mock.lua').read_text() + '\n'
 post += '\nlocal adapter=corgiSpace\n' + 'local prefix="corgispace"\n' + (root/'tests/folder_index.lua').read_text() + '\n' + (root/'tests/toolbar.lua').read_text() + '\n' + (root/'tests/managed_ai.lua').read_text() + '\n'
 L = C.CDLL("liblua5.4.so.0")
 L.luaL_newstate.restype = C.c_void_p

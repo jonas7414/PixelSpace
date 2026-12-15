@@ -16,6 +16,7 @@ local function noteButton(page, extraClass)
   return dom.button {
     type = "button",
     class = "jkb-note " .. (extraClass or ""),
+    oncontextmenu=jonasKB.context and jonasKB.context(name..".md") or nil,
     onclick = function() editor.open(name) end,
     dom.span {
       class = "jkb-note-text",
@@ -48,7 +49,7 @@ local current = ""
 local function visible(path)
   if type(path)~="string" or path:find("^/") or path:find("[%c]") or path:find(":",1,true) then return false end
   local lower=path:lower()
-  if lower:find("^library/") or lower=="config.md" or lower=="index.md" or lower=="home.md" then return false end
+  if lower:find("^ps%-recycle/") or lower:find("^library/") or lower=="config.md" or lower=="index.md" or lower=="home.md" then return false end
   for part in path:gmatch("[^/]+") do
     if part:sub(1,1)=="." or part=="_plug" or part=="@eaDir" then return false end
   end
@@ -79,7 +80,7 @@ local function fileRow(base,name)
   local note=name:sub(-3)==".md"
   local label=note and name:sub(1,-4) or name
   local kind=note and "筆記" or (name:match("%.([%w]+)$") or "檔案"):upper()
-  return dom.button{type="button",class="jfi-file",onclick=function()
+  return dom.button{type="button",class="jfi-file",oncontextmenu=jonasKB.context and jonasKB.context(path) or nil,onclick=function()
     if not space.fileExists(path) then editor.flashNotification("檔案已移動，請重新整理索引。","warning"); return end
     editor.navigate({path=path})
   end,dom.span{class="jfi-type",dom.text(kind)},dom.span{dom.text(label)}}
@@ -93,6 +94,7 @@ local function folderIndex(inventory)
   end
   local function card(base,name,count)
     return dom.button{type="button",class=prefix.."-folder",title="查看檔案清單",
+      oncontextmenu=jonasKB.context and jonasKB.context(base..name.."/") or nil,
       onclick=function() show(base..name) end,
       dom.strong{class=prefix.."-folder-title",dom.text(name)},
       dom.span{class=prefix.."-muted",tostring(count).." 個檔案"}}
@@ -128,6 +130,9 @@ local function folderIndex(inventory)
     host.replaceChildren(rows)
   end
   show(current,inventory)
+  if jonasKB.shelf then
+    return dom.div{class="psw-index",jonasKB.shelf(function(path) show(path) end),host}
+  end
   return host
 end
 

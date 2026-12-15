@@ -18,7 +18,7 @@ for n, other in [('Dark','Light'),('Light','Dark')]:
 print('PASS: manifest, YAML frontmatter, reciprocal counterpart, all paths')
 def block(p,kind):
  return re.search(r'```'+kind+r'\n(.*?)\n```',p.read_text(),re.S).group(1)
-lua='\n'.join(block(lib/f'{name}.md','space-lua') for name in ['AI','FolderActions','Westie','Dashboard'])
+lua='\n'.join(block(lib/f'{name}.md','space-lua') for name in ['Workspace','AI','FolderActions','Westie','Dashboard'])
 pre='''
 local fixtures = {}
 local result
@@ -29,7 +29,7 @@ local function copy(t)
  local o={}; for k,v in pairs(t) do o[k]=v end; return o
 end
 local widthSetting
-clientStore={get=function(k) if k=="jonas.PixelSpace.pageWidth.v1" then return widthSetting end; assert(k=="jonas.PixelSpace.westie.motion.v1"); return saved end,
+clientStore={get=function(k) if k:find(".workspace.v1.",1,true) then return {} end; if k=="jonas.PixelSpace.pageWidth.v1" then return widthSetting end; assert(k=="jonas.PixelSpace.westie.motion.v1"); return saved end,
  set=function(k,v) if k=="jonas.PixelSpace.pageWidth.v1" then widthSetting=v; return end; assert(k=="jonas.PixelSpace.westie.motion.v1"); saved=v end}
 event={dispatch=function(k,_) dispatched=k end}
 view={define=function(v) registered[v.name]=v end,open=function(n) last=n end}
@@ -210,6 +210,7 @@ space={
   end,
   fileExists=function(name) return not removed[name] end
 }
+installBinaryMock()
 editor.getCurrentPage=function() return currentPage end
 editor.confirm=function(_,opts) assert(opts.destructive); return confirmChoice end
 picked={value="Notes"};prompt="wrong"
@@ -232,7 +233,7 @@ assert(not removed["Notes2/keep.md"] and not removed["Library/Jonas/Theme.md"])
 assert(dispatched=="jonas.pixelSpace.foldersChanged")
 
 '''
-pre += '\nlocal function indexRows() return fixtures end\n' + (root/'tests/folder_dom.lua').read_text() + '\n'
+pre += '\nlocal function indexRows() return fixtures end\n' + (root/'tests/folder_dom.lua').read_text() + '\n' + (root/'tests/recycle_mock.lua').read_text() + '\n'
 post += '\nlocal adapter=jonasKB\n' + 'local prefix="jkb"\n' + (root/'tests/folder_index.lua').read_text() + '\n' + (root/'tests/toolbar.lua').read_text() + '\n' + (root/'tests/managed_ai.lua').read_text() + '\n'
 L=C.CDLL('liblua5.4.so.0')
 L.luaL_newstate.restype=C.c_void_p
