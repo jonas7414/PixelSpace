@@ -115,3 +115,22 @@ pixel heart instead of a text bubble. The hidden-pet state remains visible
 only when applicable. Unit tests verify the removed copy and key UI text
 color pairs against 4.5:1 contrast. PixelSpace baseline tests still pass.
 Actual browser rendering remains unverified.
+
+## Folder deletion (CorgiSpace only)
+
+Added a dashboard action and command using documented
+https://docs.silverbullet.md/Reference/API/space (listFiles, deleteFile, fileExists),
+https://docs.silverbullet.md/Reference/API/system (getMode, getConfig), and
+https://docs.silverbullet.md/Reference/API/editor (filterBox, confirm, prompt).
+The native Space Tree has a separate built-in Delete menu.
+
+In-memory mock regression tests pass: nested folder counts and exact prefix
+boundary, protected Library/index/Corgi home, hidden and malformed paths,
+read-only and unknown permissions, duplicate file rejection, cancellation,
+incorrect typed confirmation, open-note guard, changed file list abort,
+partial error stop, and verified successful deletion without neighboring
+folder deletion. No real notes were deleted and no real SilverBullet runtime
+was available. This is permanent per-file deletion rather than an atomic
+transaction or recycle bin; a failure can leave a partially deleted folder.
+The server's actual file metadata and permission behavior need a fresh test
+space smoke check. Empty physical directories are outside this API.

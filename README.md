@@ -94,3 +94,18 @@ when the virtual-page API is available, avoiding routine source expansion
 while navigating. Existing regular note homepages still work. On editable
 pages SilverBullet may reveal the expression when the caret moves into it;
 the ordinary editor's live-preview behavior is intentionally not changed.
+
+### CorgiSpace folder deletion
+
+Use **刪除資料夾** on the CorgiSpace dashboard or run
+`CorgiSpace: Delete Folder`. Pick a nested folder, verify the number of notes
+and other files, approve the destructive dialog, and type the exact folder
+path. This permanently deletes files under that path, including attachments.
+It does not implement a recycle bin. Keep backups. The operation is limited to
+the current space; Library, configured index, Corgi/Home, hidden paths,
+read-only files and the currently open note's folder are protected. The
+file list is rechecked after confirmation and the operation stops on error,
+reporting the verified deletion count. It is not an atomic transaction.
+SilverBullet's tree is file-based; physically empty directories may remain on
+disk, and are not managed by this operation. No files are deleted by installing
+or updating CorgiSpace. The native Space Tree also offers its own Delete action.

@@ -7,6 +7,7 @@ files:
 - CorgiSpace/Light.md
 - CorgiSpace/Companion.md
 - CorgiSpace/Dashboard.md
+- CorgiSpace/FolderActions.md
 - CorgiSpace/Settings.md
 - CorgiSpace/SettingsRuntime.md
 - CorgiSpace/Home.md

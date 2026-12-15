@@ -78,7 +78,7 @@ assert "corgispace-pet-spark" in css
 print("PASS: blue-gray palette, primary text contrast >= 4.5:1, decorative copy removed")
 
 
-lua = "\n".join(block(lib / f"{name}.md", "space-lua") for name in ["Companion", "Dashboard", "SettingsRuntime"])
+lua = "\n".join(block(lib / f"{name}.md", "space-lua") for name in ["Companion", "Dashboard", "FolderActions", "SettingsRuntime"])
 pre = r'''
 local rows = {}
 jonasKB = {sentinel = "PixelSpace stays untouched"}
@@ -96,7 +96,7 @@ widget = {new=function(n) return n end}
 clientStore = {get=function(k) assert(k=="jonas.CorgiSpace.prefs.v1"); return copy(saved) end,
   set=function(k,v) assert(k=="jonas.CorgiSpace.prefs.v1"); saved=copy(v) end,
   delete=function(k) assert(k=="jonas.CorgiSpace.prefs.v1"); saved=nil end}
-event = {dispatch=function(k,_) assert(k=="jonas.corgiSpace.preferences"); dispatched=k end}
+event = {dispatch=function(k,_) assert(k=="jonas.corgiSpace.preferences" or k=="jonas.corgiSpace.foldersChanged"); dispatched=k end}
 view = {define=function(v) registered[v.name]=v end,open=function(n) last=n; return registered[n]~=nil end}
 virtualPage={define=function(v) virtualRegistered[v.pattern]=v end}
 command={define=function(v) commands[v.name]=v end}
@@ -171,7 +171,7 @@ assert(#nodes(dash,"corgispace-empty")==0) -- empty message also has muted class
 assert(#nodes(dash,"corgispace-folder")==0)
 assert(#nodes(dash,"corgispace-note")==0)
 local actions=nodes(dash,"corgispace-button")
-assert(#actions==6)
+assert(#actions==7)
 actions[1].onclick(); assert(last=="Navigate: Tree")
 prompt="Journal/test"; actions[2].onclick(); assert(last=="Journal/test")
 actions[3].onclick(); assert(last:match("^Journal/%d%d%d%d%-%d%d%-%d%d$"))
@@ -193,6 +193,66 @@ rows={{name="Root note"}}
 dash=corgiSpace.dashboard().content()
 assert(#nodes(dash,"corgispace-folder")==0)
 assert(nodes(dash,"corgispace-date")[1][1]=="")
+
+-- Folder deletion regression: every write targets the in-memory mock only.
+local function file(name,perm,modified)
+  return {name=name,perm=perm or "rw",lastModified=modified or 1,size=20}
+end
+local inventory={file("Notes/a.md"),file("Notes/Sub/b.md"),file("Notes/Sub/photo.png"),file("Notes2/keep.md"),
+  file("Library/Jonas/Theme.md"),file("Corgi/Home.md"),file("Private/locked.md","ro"),file("System/start.md")}
+local choices=corgiSpace.folderDeleteChoices(inventory,"System/start")
+local offered={}
+for _,c in ipairs(choices) do offered[c.value]=c end
+assert(offered.Notes and offered["Notes/Sub"] and offered.Notes2)
+assert(not offered.Library and not offered.Corgi and not offered.Private and not offered.System)
+local plan=corgiSpace.folderDeletePlan(inventory,"Notes","System/start")
+assert(plan.notes==2 and #plan.files==3)
+assert(not corgiSpace.folderDeletePlan(inventory,"Library","System/start"))
+assert(not corgiSpace.folderDeletePlan(inventory,"Corgi","System/start"))
+assert(not corgiSpace.folderDeletePlan(inventory,"Private","System/start"))
+assert(not corgiSpace.folderDeletePlan(inventory,"System","System/start"))
+assert(not corgiSpace.folderDeletePlan(inventory,"../Notes","System/start"))
+assert(not corgiSpace.folderDeletePlan(inventory,"Notes/","System/start"))
+assert(not corgiSpace.folderDeletePlan({file("Notes/.hidden")},"Notes","System/start"))
+assert(not corgiSpace.folderDeletePlan({{name="Notes/unknown.md"}},"Notes","System/start"))
+assert(not corgiSpace.folderDeletePlan({file("Notes/dup.md"),file("Notes/dup.md")},"Notes","System/start"))
+local removed, reading, change, fail, mode, currentPage, confirmChoice={},0,false,false,"rw","corgispace:home",true
+system={getMode=function() return mode end,getConfig=function(k,_) assert(k=="indexPage"); return "System/start" end}
+space={
+  listFiles=function()
+    reading=reading+1
+    local out={}
+    for _,f in ipairs(inventory) do if not removed[f.name] then out[#out+1]=copy(f) end end
+    if change and reading%2==0 then out[#out+1]=file("Notes/new.md") end
+    return out
+  end,
+  deleteFile=function(name)
+    assert(name:sub(1,6)=="Notes/")
+    if fail and name=="Notes/Sub/photo.png" then error("simulated failure") end
+    removed[name]=true
+  end,
+  fileExists=function(name) return not removed[name] end
+}
+editor.getCurrentPage=function() return currentPage end
+editor.confirm=function(_,opts) assert(opts.destructive); return confirmChoice end
+picked={value="Notes"};prompt="wrong"
+commands["CorgiSpace: Delete Folder"].run(); assert(next(removed)==nil)
+prompt="Notes";confirmChoice=false
+corgiSpace.deleteFolder(); assert(next(removed)==nil)
+confirmChoice=true;mode="ro"
+corgiSpace.deleteFolder(); assert(next(removed)==nil)
+mode="rw";currentPage="Notes/a"
+corgiSpace.deleteFolder(); assert(next(removed)==nil)
+currentPage="corgispace:home";change=true;reading=0
+corgiSpace.deleteFolder(); assert(next(removed)==nil)
+change=false;fail=true;reading=0
+corgiSpace.deleteFolder(); assert(removed["Notes/Sub/b.md"] and not removed["Notes/Sub/photo.png"] and not removed["Notes/a.md"])
+removed={};fail=false;reading=0
+corgiSpace.deleteFolder()
+assert(removed["Notes/a.md"] and removed["Notes/Sub/b.md"] and removed["Notes/Sub/photo.png"])
+assert(not removed["Notes2/keep.md"] and not removed["Library/Jonas/Theme.md"])
+assert(dispatched=="jonas.corgiSpace.foldersChanged")
+
 -- Verify old runtime without the optional view API degrades safely.
 view=nil
 nodes(dash,"corgispace-button")[5].onclick()
