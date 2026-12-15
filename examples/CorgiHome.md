@@ -1,0 +1,1 @@
+${corgiSpace.dashboard()}

@@ -48,3 +48,38 @@ Change the default and device theme back first, restore the previous Index page 
 - `VALIDATION.md`: limitations
 
 Local mock Lua tests and style structural checks pass. Actual SilverBullet/browser rendering and live deployment require end-user verification. See the validation report. No user notes, credentials, or server configuration are included.
+
+## CorgiSpace (independent library)
+
+A separate warm light/dark theme family, original CSS pixel-art corgi, optional docked
+companion, note dashboard and device-only preferences. It does not require PixelSpace
+or alter the original theme files, namespace, defaults, notes or server settings.
+
+In **Workbench → Libraries → Install…**, enter:
+
+```text
+github:jonas7414/PixelSpace@main/Library/Jonas/CorgiSpace.md
+```
+
+Choose **CorgiSpace Light** or **CorgiSpace Dark** with Theme: Select. For a space-wide
+default use Workbench → Configuration → Appearance → Theme. Open
+`Library/Jonas/CorgiSpace/Home` or create a regular note `Corgi/Home` containing
+`${corgiSpace.dashboard()}` and set that note as Index page. Use **Navigate: Tree**
+for the native folder tree and **CorgiSpace: Companion** for the optional native
+right sidebar (requires the SilverBullet 3.x view API). Close it using the native
+panel controls; on small screens use the homepage instead.
+
+Open `Library/Jonas/CorgiSpace/Settings` to name or hide the pet, set animation
+frequency, local-time day/night scene, focus mode, or switch theme. These choices
+are per device. Clicking the dog toggles its interactive message and a short hop.
+Idle, blink, walking poses and sleep follow a decorative CSS loop, not monitoring
+of actual keyboard input. Reduced motion is honored. No telemetry or external assets.
+
+Update from Workbench → Libraries → Check for updates → Update. To uninstall, switch
+away from CorgiSpace, close the companion panel, restore your previous Index page,
+and remove only CorgiSpace in Libraries. Optionally use its Reset settings button
+first. PixelSpace remains installed if it was installed separately.
+
+Validation: see [CorgiSpace validation](CORGISPACE_VALIDATION.md). The separate
+`tests/validate_corgispace.py` tests the package and Lua logic; pass `--browser PATH`
+for additional browser fixture checks on a working Chromium installation.
