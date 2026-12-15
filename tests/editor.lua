@@ -100,3 +100,13 @@ print("PASS: "..ownerName.." Markdown, history, guards, AI confirmation, toolbar
 document.documentElement["data-sb-theme"]="Library/Other/Light"
 events["editor:pageLoaded"](); frame()
 assert(not ids[hostId] and not attributes["--ps-text-size"])
+for k,tag in pairs({note="NOTE",warning="WARNING",error="CAUTION",success="TIP",important="IMPORTANT"}) do
+  prepare("a\nb"); perform(k); assert(docText=="> [!"..tag.."]\n> a\n> b\n")
+end
+local grid="before\n| a | b |\n| --- | :---: |\n| 1 | 2 |\nafter"
+prepare(grid,21,21); perform("row"); assert(docText:find("|  |  |\nafter",1,true),docText)
+perform("col"); assert(docText:find("| a | b | 新欄位 |",1,true))
+review=false; local before=docText; perform("dropRow"); assert(docText==before)
+review=true; perform("dropCol"); perform("dropRow"); assert(docText==grid,docText)
+prepare("| a |\n| --- |\n| a | b |",1,1); perform("col"); assert(not tx)
+print("PASS: callouts, column alignment, append/remove, cancellation and malformed tables")

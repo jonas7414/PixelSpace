@@ -126,6 +126,33 @@ local function askAI(s,task)
   end
 end
 
+local callouts={note="NOTE",warning="WARNING",error="CAUTION",success="TIP",important="IMPORTANT"}
+local function tableEdit(value,kind)
+  if value:find("\\",1,true) or value:find(string.char(96),1,true) then return end
+  local lines,width={},nil
+  for row in (value.."\n"):gmatch("([^\n]*)\n") do
+    if not row:match("^|.*|$") then return end
+    local n=0
+    for cell in row:sub(2):gmatch("([^|]*)|") do
+      n=n+1
+      if #lines==1 and not cell:match("^%s*:?%-%-%-+:?%s*$") then return end
+    end
+    if n==0 or (width and width~=n) then return end
+    width=n
+    table.insert(lines,row)
+  end
+  if #lines<2 then return end
+  if kind=="row" then table.insert(lines,"|"..string.rep("  |",width))
+  elseif kind=="col" then
+    for i,line in ipairs(lines) do
+      lines[i]=line..(i==1 and " 新欄位 |" or i==2 and " --- |" or "  |")
+    end
+  elseif kind=="dropRow" and #lines>2 then table.remove(lines)
+  elseif kind=="dropCol" and width>1 then
+    for i,line in ipairs(lines) do lines[i]=line:match("^(.*|)[^|]*|$") end
+  else return end
+  return table.concat(lines,"\n")
+end
 local function apply(kind)
   if not allowed() then return end
   if kind=="undo" then editor.undo(); editor.focus(); return end
@@ -151,6 +178,25 @@ local function apply(kind)
   end
   local pre=s.a>0 and s.text:sub(s.a,s.a)~="\n" and "\n\n" or ""
   local post=s.b<#s.text and "\n\n" or "\n"
+  if callouts[kind] then
+    local body=v=="" and "內容" or v
+    local lead=pre.."> [!"..callouts[kind].."]\n> "
+    local quoted=body:gsub("\n","\n> ")
+    return commit(s,s.a,s.b,lead..quoted..post,#lead,#lead+#quoted)
+  elseif kind=="row" or kind=="col" or kind=="dropRow" or kind=="dropCol" then
+    local a=s.a-#(s.text:sub(1,s.a):match("[^\n]*$") or "")
+    local b=(s.text:find("\n",a+1,true) or (#s.text+1))-1
+    while a>0 do
+      local prev=s.text:sub(1,a-1):match("[^\n]*$") or ""
+      if prev:sub(1,1)~="|" then break end
+      a=a-#prev-1
+    end
+    while s.text:sub(b+2,b+2)=="|" do b=(s.text:find("\n",b+2,true) or (#s.text+1))-1 end
+    local result=tableEdit(s.text:sub(a+1,b),kind)
+    if not result or s.b>b then return warn("請在簡單管線表格內操作，至少保留一欄。") end
+    if (kind=="dropRow" or kind=="dropCol") and not editor.confirm("確定移除最後一列或一欄及其中內容？") then return end
+    return commit(s,a,b,result,0,#result)
+  end
   if kind=="block" then
     local fence=string.rep(tick,3)
     while v:find(fence,1,true) do fence=fence..tick end
@@ -200,6 +246,8 @@ local function controls(p,compact,set)
   tool("標記","螢光標記","highlight"); tool("程式","行內程式碼","code"); tool("連結","插入連結","link")
   if not compact then
     add(menu("清單",{{"bullet","項目符號"},{"number","編號"},{"task","待辦事項"},{"quote","引用"},{"indent","縮排"},{"outdent","取消縮排"}},nil,apply))
+    add(menu("提示框",{{"note","資訊"},{"warning","警告"},{"error","錯誤"},{"success","成功"},{"important","重點"}},nil,apply))
+    add(menu("表格",{{"row","新增列"},{"col","新增欄"},{"dropRow","移除末列"},{"dropCol","移除末欄"}},nil,apply))
     add(menu("插入",{{"image","圖片"},{"table","表格"},{"block","程式碼區塊"},{"rule","分隔線"}},nil,apply))
     tool("復原","復原","undo"); tool("重做","重做","redo")
   end

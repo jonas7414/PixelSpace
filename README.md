@@ -169,3 +169,9 @@ the ordinary editor's live-preview behavior is intentionally not changed.
 ### CorgiSpace folder deletion
 
 See the shared 回收桶 section above. CorgiSpace uses the same safeguards, retention policy, and restore format as PixelSpace within the current Space.
+
+### v2.1 · 編輯與閱讀（預覽）
+
+工具列「提示框」插入 Markdown 引用。「表格」支援每行有首尾管線的簡單表格，游標置於表格即可新增或確認移除末列、末欄。含反斜線、行內程式碼與不等寬表格會拒絕修改。「閱讀」可複製程式碼、顯示行號、點圖縮放與切圖，列印時在瀏覽器選另存 PDF。「並排」選第二篇，窄螢幕上下排列。縮放只影響預覽。
+
+預覽分支的驗證使用 Lua 5.4、記憶體檔案與模擬 DOM。請在隔離的 SilverBullet 3.0.1 測試 Space 確認實際渲染、觸控與列印分頁。

@@ -9,6 +9,7 @@ local function node(t)
   t.getAttribute=function(k) return t[k] end
   t.removeAttribute=function(k) t[k]=nil end
   t.remove=function() if t.id then ids[t.id]=nil end; t.isConnected=false end
+  t.querySelectorAll=function() return {length=0} end
   t.addEventListener=function(k,fn) t[k]=fn end
   t.dispatchEvent=function() end
   return t

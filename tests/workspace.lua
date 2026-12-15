@@ -118,6 +118,34 @@ assert(dialog.isConnected and not docs["Inbox/../escape.md"])
 markdown={renderToDom=function(text) return {rendered=text} end}
 app.readMode(); assert(dialog.visible and dialog[2][1].rendered==editor.getText())
 dialog[1][2].onclick(); assert(not dialog.isConnected)
+do
+  local old=dom.article
+  local buttons,printed
+  local pre=node{textContent="one\ntwo",className="language-lua",querySelector=function() end,
+    before=function(v) buttons=v end}
+  local photos={node{currentSrc="a"},node{currentSrc="b"}}
+  local quote=node{textContent="[!NOTE]"}
+  dom.article=function(t)
+    local v=old(t)
+    v.querySelectorAll=function(key)
+      local list=({img=photos,pre={pre},blockquote={quote}})[key]
+      return {length=#list,item=function(i) return list[i+1] end}
+    end
+    return v
+  end
+  js.window.print=function() printed=true end
+  action="Moved.md"; app.compare()
+  assert(dialog[3][1].rendered=="abc" and quote["data-ps-callout"]=="NOTE")
+  dialog[1][3].onclick(); assert(printed)
+  buttons[3].onclick(); assert(choice=="one\ntwo")
+  buttons[2].onclick(); assert(not pre[2].hidden and pre[2][1]=="1\n2")
+  photos[1].click({preventDefault=function() end})
+  assert(dialog[3][1].src=="a")
+  dialog[1][1].onclick(); assert(dialog[3][1].src=="b")
+  dialog[2].value="200"; dialog[2].input(); assert(dialog[3][1].style.width=="200%")
+  dom.article=old
+  print("PASS: reading comparison, print dispatch, code, callout style, gallery and zoom")
+end
 document.body.appendChild=oldAppend
 print("PASS: outline, favorites, pinned folder, copy, rename, tabs, quick notes and reading dialog")
 
