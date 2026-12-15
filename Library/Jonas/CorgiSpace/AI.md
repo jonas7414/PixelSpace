@@ -46,12 +46,12 @@ end
 local profileView = "jonas.CorgiSpace.aiProfile"
 local infoKey = "ai.chat.userInformation"
 local instructionsKey = "ai.chat.userInstructions"
-local exampleInfo = "I am an Embedded Linux and BSP engineer."
-local exampleInstructions = [[請使用繁體中文回答。
-優先參考知識庫中的筆記。
-保持技術內容精確。
-回答時盡可能附上相關筆記名稱。
-程式碼不要加入 Emoji。]]
+local exampleInfo = "I am a data analyst."
+local exampleInstructions = [[請使用繁體中文回答，先說明主要發現，再列出依據。
+優先參考知識庫中的筆記，引用時附上筆記名稱。
+比較數據時，請確認指標定義、分母、時間範圍與單位是否一致。
+區分相關性與因果關係。資料不足時，請說明限制，不要編造數字。
+需要程式碼時，請提供可重現的步驟與驗證方法，程式碼不要加入 Emoji。]]
 
 local function profileButton(label, callback, css)
   return dom.button { type = "button", class = css or "ps-profile-action", onclick = callback, label }

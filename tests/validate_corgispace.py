@@ -237,7 +237,8 @@ do
   local save=nodes(form,"ps-profile-save")[1]
   assert(info.value=="existing" and instructions.value=="previous")
   actions[1].onclick()
-  assert(info.value=="I am an Embedded Linux and BSP engineer." and instructions.value:find("繁體中文") and writes==0)
+  assert(info.value=="I am a data analyst." and instructions.value:find("繁體中文") and writes==0)
+  assert(instructions.value:find("指標定義") and instructions.value:find("因果關係"))
   actions[2].onclick()
   assert(info.value=="existing" and instructions.value=="previous")
   actions[1].onclick()
