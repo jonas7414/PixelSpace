@@ -79,13 +79,14 @@ function corgiSpace.companion()
     class = "corgispace-panel corgispace-ui",
     dom.h2 { dom.text(p.name) },
     corgiSpace.scene(p, true),
-    not p.companion and dom.p { class = "corgispace-muted", "柯基已隱藏" } or nil,
+    not p.companion and dom.p { class = "corgispace-muted", "柯基已隱藏" } or "",
     dom.button { type = "button", class = "corgispace-button", onclick = function()
       corgiSpace.setPreference("focus", not corgiSpace.preferences().focus)
     end, p.focus and "結束專注" or "開始專注" },
     dom.button { type = "button", class = "corgispace-button", onclick = function()
       corgiSpace.openSettings()
-    end, "陪伴設定" }
+    end, "陪伴設定" },
+    corgiSpace.aiControls and corgiSpace.aiControls(false) or nil
   }
 end
 

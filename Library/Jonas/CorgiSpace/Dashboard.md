@@ -82,7 +82,8 @@ function corgiSpace.dashboardNode()
         if view and view.open then view.open("jonas.corgispace.companion") else editor.flashNotification("此版本未提供側欄 API，仍可使用首頁柯基。") end
       end),
       button("設定", function() corgiSpace.openSettings() end),
-      button("刪除資料夾", function() corgiSpace.deleteFolder() end)
+      button("刪除資料夾", function() corgiSpace.deleteFolder() end),
+      corgiSpace.aiControls and corgiSpace.aiControls(true) or nil
     },
     dom.h2 { "資料夾" },
     dom.div { class = "corgispace-grid", table.unpack(cards) },

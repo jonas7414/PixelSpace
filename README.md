@@ -24,6 +24,15 @@ Alternatively add the library catalog using the following Repository URI:
 github:jonas7414/PixelSpace@main/REPO.md
 ```
 
+## Optional AI in both libraries
+
+Install [justyns/silverbullet-ai](https://github.com/justyns/silverbullet-ai) separately and configure the provider in that plug. Run `AI: Connectivity Test` first. Update each installed library and run `System: Reload`. Select a PixelSpace or CorgiSpace theme and reopen the chat.
+
+- Open **AI 助理** from either dashboard or the Westie / Corgi companion. The plug owns the right panel. Close the chat before switching to another mode. Reopen the companion if needed.
+- The companion offers full screen, model and agent pickers, prompt templates and AI search when their commands exist. Search requires the plug's own embedding configuration. Templates must already exist. Use full screen on phones.
+- Only the active theme styles the plug's chat panel, including conversations opened directly with `AI: Open Assistant`. This requires panel Space Styles and compatible upstream HTML. A changed plug layout may retain default styling. The plug's own command, history, approval dialogs and credentials stay under its control. No automatic note submission, additional provider, MCP server or Cloudflare exception is introduced. Sending content through the plug may share it with your configured provider.
+- If the plug is absent, AI controls stay hidden. To revert the styling select a different theme and reopen chat. Each library installs independently. Maintain the shared adapter in `Library/Jonas/KnowledgeBase/AI.md`, run `python3 scripts/sync_ai.py`, then verify with `python3 scripts/sync_ai.py --check` and both validation scripts.
+
 ## PixelSpace folder deletion and Westie
 
 - Run `PixelSpace: Delete Folder` or use the dashboard's 刪除資料夾 action. Select an eligible folder, review the note/attachment counts, then type the exact path to confirm permanent recursive file deletion. Protected library/config/home/index files, non-writable files and currently open descendants are blocked. The file list is checked again before deletion. Empty physical directories are not explicitly removed.

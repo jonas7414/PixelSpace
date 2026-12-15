@@ -42,7 +42,8 @@ function jonasKB.westiePanel()
     jonasKB.westieNode(true),
     dom.button { type = "button", class = "jkb-westie-control",
       onclick = function() jonasKB.setWestieMotion(not jonasKB.westieMotion()) end,
-      motion and "暫停動畫" or "啟用動畫" }
+      motion and "暫停動畫" or "啟用動畫" },
+    jonasKB.aiControls and jonasKB.aiControls(false) or nil
   }
 end
 

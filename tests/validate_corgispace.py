@@ -78,7 +78,7 @@ assert "corgispace-pet-spark" in css
 print("PASS: blue-gray palette, primary text contrast >= 4.5:1, decorative copy removed")
 
 
-lua = "\n".join(block(lib / f"{name}.md", "space-lua") for name in ["Companion", "Dashboard", "FolderActions", "SettingsRuntime"])
+lua = "\n".join(block(lib / f"{name}.md", "space-lua") for name in ["AI", "Companion", "Dashboard", "FolderActions", "SettingsRuntime"])
 pre = r'''
 local rows = {}
 jonasKB = {sentinel = "PixelSpace stays untouched"}
@@ -194,6 +194,30 @@ dash=corgiSpace.dashboard().content()
 assert(#nodes(dash,"corgispace-folder")==0)
 assert(nodes(dash,"corgispace-date")[1][1]=="")
 
+-- Test optional AI against the actual dashboard and companion DOM.
+do
+  local previousSystem = system
+  system = nil
+  assert(corgiSpace.aiControls(true)==nil)
+  local names = {"AI: Open Assistant", "AI: Open Assistant (Full Screen)", "AI: Select Text Model from Config", "AI: Select Agent", "AI: Execute AI Prompt from Custom Template", "AI: Search"}
+  local registry = {}
+  system = {listCommands=function() return registry end}
+  assert(corgiSpace.aiControls(false)==nil)
+  registry[names[1]] = {}
+  assert(#corgiSpace.aiControls(false)==1)
+  for _,name in ipairs(names) do registry[name]={} end
+  local launch=nodes(corgiSpace.dashboard().content(),"corgispace-button ps-ai-open")
+  assert(#launch==1)
+  launch[1].onclick(); assert(last==names[1])
+  local controls=nodes(corgiSpace.companion(),"ps-ai-button")
+  assert(#controls==6)
+  for i,control in ipairs(controls) do control.onclick(); assert(last==names[i]) end
+  registry[names[1]]=nil
+  controls[1].onclick(); assert(last:find("silverbullet-ai",1,true))
+  system.listCommands=function() error("not ready") end
+  assert(corgiSpace.aiControls(true)==nil)
+  system=previousSystem
+end
 -- Folder deletion regression: every write targets the in-memory mock only.
 local function file(name,perm,modified)
   return {name=name,perm=perm or "rw",lastModified=modified or 1,size=20}

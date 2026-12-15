@@ -18,7 +18,7 @@ for n, other in [('Dark','Light'),('Light','Dark')]:
 print('PASS: manifest, YAML frontmatter, reciprocal counterpart, all paths')
 def block(p,kind):
  return re.search(r'```'+kind+r'\n(.*?)\n```',p.read_text(),re.S).group(1)
-lua='\n'.join(block(lib/f'{name}.md','space-lua') for name in ['FolderActions','Westie','Dashboard'])
+lua='\n'.join(block(lib/f'{name}.md','space-lua') for name in ['AI','FolderActions','Westie','Dashboard'])
 pre='''
 local fixtures = {}
 local result
@@ -104,6 +104,30 @@ result=jonasKB.dashboard().content()
 assert(#nodes(result,"jkb-note ")==1)
 assert(#nodes(result,"jkb-folder")==0)
 assert(nodes(result,"jkb-date")[1][1]=="")
+-- Test optional AI against the actual dashboard and companion DOM.
+do
+  local previousSystem = system
+  system = nil
+  assert(jonasKB.aiControls(true)==nil)
+  local names = {"AI: Open Assistant", "AI: Open Assistant (Full Screen)", "AI: Select Text Model from Config", "AI: Select Agent", "AI: Execute AI Prompt from Custom Template", "AI: Search"}
+  local registry = {}
+  system = {listCommands=function() return registry end}
+  assert(jonasKB.aiControls(false)==nil)
+  registry[names[1]] = {}
+  assert(#jonasKB.aiControls(false)==1)
+  for _,name in ipairs(names) do registry[name]={} end
+  local launch=nodes(jonasKB.dashboard().content(),"jkb-action ps-ai-open")
+  assert(#launch==1)
+  launch[1].onclick(); assert(last==names[1])
+  local controls=nodes(jonasKB.westiePanel(),"ps-ai-button")
+  assert(#controls==6)
+  for i,control in ipairs(controls) do control.onclick(); assert(last==names[i]) end
+  registry[names[1]]=nil
+  controls[1].onclick(); assert(last:find("silverbullet-ai",1,true))
+  system.listCommands=function() error("not ready") end
+  assert(jonasKB.aiControls(true)==nil)
+  system=previousSystem
+end
 -- Folder deletion regression: every write targets the in-memory mock only.
 local function file(name,perm,modified)
   return {name=name,perm=perm or "rw",lastModified=modified or 1,size=20}

@@ -3,6 +3,7 @@ name: Library/Jonas/KnowledgeBase
 tags: meta/library
 description: PixelSpace pixel-minimal light and dark themes, animated Westie, safe folder deletion and knowledge dashboard for SilverBullet 3.0.
 files:
+- KnowledgeBase/AI.md
 - KnowledgeBase/Dark.md
 - KnowledgeBase/Light.md
 - KnowledgeBase/Dashboard.md
