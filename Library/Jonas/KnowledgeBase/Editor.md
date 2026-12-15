@@ -162,6 +162,7 @@ local function apply(kind)
   if kind=="outdent" then editor.indentLess(); editor.focus(); return end
   local s=snapshot()
   if not s then return warn("選取範圍已變更，請重試。") end
+  if jonasKB.extraEdit and jonasKB.extraEdit(kind,s,commit) then return end
   if aiTasks[kind] then return askAI(s,aiTasks[kind]) end
   if marks[kind] then return mark(s,marks[kind]) end
   if kind:match("^h[0-6]$") or kind=="bullet" or kind=="number" or kind=="task" or kind=="quote" then return lines(s,kind) end
@@ -209,6 +210,8 @@ local function apply(kind)
   end
 end
 jonasKB.formatSelection=apply
+jonasKB.capture=snapshot
+jonasKB.replaceChecked=commit
 
 local function button(label,title,callback)
   return dom.button{type="button",title=title,["aria-label"]=title,
@@ -251,6 +254,10 @@ local function controls(p,compact,set)
     add(menu("表格",{{"row","新增列"},{"col","新增欄"},{"dropRow","移除末列"},{"dropCol","移除末欄"}},nil,apply))
     add(menu("插入",{{"image","圖片"},{"table","表格"},{"block","程式碼區塊"},{"rule","分隔線"}},nil,apply))
     tool("復原","復原","undo"); tool("重做","重做","redo")
+  end
+  add(menu("色彩",{{"blue","藍字"},{"red","紅字"},{"mint","薄荷底"},{"amber","琥珀底"}},nil,apply))
+  if not compact then
+    add(menu("進階",{{"fold","摺疊區塊"},{"diagram","Mermaid"},{"snippet","程式碼設定"},{"resize","圖片尺寸"},{"arrange","段落排序"},{"toc","側邊目錄"}},nil,apply))
   end
   if system.listCommands()["AI: Open Assistant"] then
     add(menu("AI",{{"rewrite","改寫"},{"summary","摘要"},{"translate","翻成繁中"},{"explain","解釋程式碼"}},nil,apply))
@@ -311,6 +318,7 @@ local function mount()
   if p.font~="auto" then col.style.setProperty("--ps-typeface",fonts[p.font]) end
   if p.size then col.style.setProperty("--ps-text-size",tostring(p.size).."px") end
   col.prepend(host)
+  if jonasKB.progress then jonasKB.progress(col,host,ctrl.signal) end
   if not p.floating then return end
   doc.body.appendChild(pop)
   local function position()

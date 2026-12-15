@@ -49,7 +49,7 @@ local function update(key,path,action)
 end
 local function jump(path)
   if not permitted(path) or not space.fileExists(path) then return flash("檔案已移動或刪除。") end
-  editor.navigate({path=path})
+  (editor.open or editor.navigate)({path=path})
 end
 local function btn(label,fn,title)
   return dom.button{type="button",title=title or label,["aria-label"]=title or label,onclick=fn,dom.text(label)}
@@ -89,7 +89,7 @@ function app.quickNote()
   body.focus()
 end
 
-function app.outline()
+function app.headings()
   local text=editor.getText()
   local page=editor.getCurrentPage()
   local choices={}
@@ -112,6 +112,11 @@ function app.outline()
       end
     end
   end
+  return choices
+end
+function app.outline()
+  local page,text=editor.getCurrentPage(),editor.getText()
+  local choices=app.headings()
   if #choices==0 then return flash("此筆記沒有 H1–H6 標題。") end
   local pick=editor.filterBox("本頁目錄",choices)
   if pick and editor.getCurrentPage()==page and editor.getText()==text then editor.moveCursorToLine(tonumber(pick.value),1,true) end
@@ -172,6 +177,7 @@ function app.readMode(other)
     local content=dom.article{class="psw-article",contenteditable="false"}
     content.appendChild(markdown.renderToDom(text))
     enhance(content)
+    if app.decorate then app.decorate(content,text) end
     return content
   end
   local content=render(editor.getText())

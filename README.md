@@ -198,3 +198,7 @@ set -e
 for part in ai editor workspace; do python3 "scripts/sync_${part}.py" --check; done
 for suite in tests/validate*.py; do python3 "$suite"; done
 ```
+
+### v2.4 · 共用編輯核心
+
+修改 KnowledgeBase/Core.md 後執行 python3 scripts/sync_workspace.py 產生獨立的 CorgiSpace 版本。各自安裝完整清單，避免混用不同版本的 Editor、Workspace、Core。編輯器「進階」提供段落排序（也可用上移下移）、圖片寬度、程式碼設定、摺疊、圖表與側邊目錄。輸入 / 可找主題群組。圖片請選完整 Markdown 圖片，用滑桿或拖曳控制鈕，尺寸和行號高亮由主題閱讀模式解讀註解。色彩與摺疊寫入 HTML，能否顯示取決於閱讀器的 HTML 支援。Mermaid 即時繪圖需要另裝相容的 Mermaid 或 Pele Library。頁籤使用 editor.open 還原位置。
