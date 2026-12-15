@@ -1,5 +1,5 @@
 ---
-description: PixelSpace folder deletion with explicit confirmation.
+description: PixelSpace note and folder deletion with explicit confirmation.
 pageDecoration:
   hide: true
 ---
@@ -164,7 +164,121 @@ function jonasKB.deleteFolder()
   editor.flashNotification("已刪除 " .. folder .. "（" .. deleted .. " 個檔案）")
 end
 
+-- Only exact writable Markdown paths from the current inventory may be deleted.
+local function noteInventory(rows)
+  local choices,seen,plans={},{},{}
+  local index,current=indexName(),editor.getCurrentPage()
+  if type(index)~="string" or type(current)~="string" then return {},{} end
+  for _,row in ipairs(rows) do
+    if type(row)~="table" or type(row.name)~="string" or seen[row.name] then return {},{} end
+    local path=row.name
+    seen[path]=true
+    if row.perm=="rw" and validPath(path) and not protected(path,index) and
+       path:sub(-3)==".md" and current~=path and current~=path:sub(1,-4) then
+      choices[#choices+1]={name=path:sub(1,-4),value=path}
+      plans[path]={files={{name=path,modified=row.lastModified,size=row.size}}}
+    end
+  end
+  return choices,plans
+end
+
+local function deleteNote()
+  if not canDelete() then return end
+  local rows=readFiles()
+  if not rows then return end
+  local choices,offered=noteInventory(rows)
+  table.sort(choices,function(a,b) return a.name<b.name end)
+  if #choices==0 then editor.flashNotification("沒有可刪除的筆記，請先離開正在編輯的筆記。","info"); return end
+  local pick=editor.filterBox("刪除單篇筆記",choices)
+  if not pick then return end
+  local path=pick.value
+  local before=offered[path]
+  if not before then return end
+  if not editor.confirm("永久刪除「"..path.."」？\n只刪除此筆記，保留附件與同名資料夾。此操作無法復原。",{destructive=true}) then return end
+  if not canDelete() then editor.flashNotification("權限已變更，未刪除。","warning"); return end
+  local latest=readFiles()
+  if not latest then return end
+  local _,checked=noteInventory(latest)
+  if not samePlan(before,checked[path]) then
+    editor.flashNotification("筆記、權限或目前頁面已變更，未刪除。","warning"); return
+  end
+  local ok,value=pcall(space.deleteFile,path)
+  local verified,exists=pcall(space.fileExists,path)
+  refresh()
+  if not ok or value==false or not verified or exists~=false then
+    editor.flashNotification("無法確認刪除結果，請檢查 "..path,"error"); return
+  end
+  editor.flashNotification("已刪除筆記 "..path)
+end
+
+function jonasKB.deleteItem()
+  if not canDelete() then editor.flashNotification("目前無法刪除。","warning"); return end
+  local pick=editor.filterBox("刪除筆記或資料夾",{
+    {name="單篇筆記",description="保留附件和資料夾",value="note"},
+    {name="整個資料夾",description="包含子資料夾、筆記及附件",value="folder"}
+  })
+  if not pick then return end
+  if pick.value=="note" then deleteNote()
+  elseif pick.value=="folder" then jonasKB.deleteFolder() end
+end
+
+-- A per-device preference, isolated from the other library and its Space.
+local widthKey="jonas.PixelSpace.pageWidth.v1"
+local widthAttr="data-pixelspace-width"
+local function widthMode()
+  local mode=clientStore.get(widthKey)
+  if mode=="wide" then return "wide" end
+  return "narrow"
+end
+
+local function applyWidth(mode)
+  if js and js.window and js.window.document then
+    js.window.document.documentElement.setAttribute(widthAttr,mode)
+  end
+end
+
+if event and event.listen then
+  event.listen{name="system:ready",run=function() applyWidth(widthMode()) end}
+end
+
+function jonasKB.widthTools()
+  local narrow,wide
+  local function choose(mode)
+    clientStore.set(widthKey,mode)
+    applyWidth(mode)
+    narrow.setAttribute("aria-pressed",tostring(mode=="narrow"))
+    wide.setAttribute("aria-pressed",tostring(mode=="wide"))
+  end
+  local mode=widthMode()
+  applyWidth(mode)
+  narrow=dom.button{type="button",["aria-pressed"]=tostring(mode=="narrow"),onclick=function() choose("narrow") end,"窄版"}
+  wide=dom.button{type="button",["aria-pressed"]=tostring(mode=="wide"),onclick=function() choose("wide") end,"寬版"}
+  return dom.div{class="ps-width-tools",role="group",["aria-label"]="頁面寬度",narrow,wide}
+end
+
+function jonasKB.fileTools()
+  return dom.div{class="ps-file-tools",
+    dom.button{type="button",onclick=function() editor.invokeCommand("Navigate: Tree") end,"資料夾樹"},
+    dom.button{type="button",onclick=jonasKB.deleteItem,"刪除筆記或資料夾"}}
+end
+
 if command and command.define then
+  command.define {name="PixelSpace: Delete",run=jonasKB.deleteItem}
   command.define {name="PixelSpace: Delete Folder",run=jonasKB.deleteFolder}
 end
+```
+
+```space-style
+html[data-sb-theme^="Library/Jonas/KnowledgeBase/"][data-pixelspace-width="wide"] { --editor-width: 100%; }
+html[data-pixelspace-width="wide"] .jkb-dashboard { max-width:100%; }
+html[data-pixelspace-width="narrow"] .jkb-dashboard { max-width:min(100%,960px); margin-inline:auto; }
+.ps-width-tools { display:grid; grid-template-columns:1fr 1fr; gap:3px; padding:3px; margin-top:12px; border-radius:8px; background:var(--subtle-background-color); }
+.ps-width-tools button { min-height:40px; padding:4px; border:0; border-radius:6px; font:600 14px system-ui,sans-serif; background:transparent; color:var(--root-color); cursor:pointer; }
+.ps-width-tools button[aria-pressed="true"] { color:var(--ui-accent-contrast-color); background:var(--ui-accent-color); }
+.ps-width-tools button:focus-visible { outline:2px solid var(--ui-accent-color); outline-offset:1px; }
+@media(pointer:coarse) { .ps-width-tools button { min-height:44px; } }
+.ps-file-tools { display:grid; gap:6px; margin-block:10px; grid-template-columns:repeat(auto-fit,minmax(min(100%,120px),1fr)); }
+.ps-file-tools button { min-height:44px; padding:6px; border-radius:6px; border:1px solid var(--ui-surface-border-color); background:var(--panel-background-color); color:var(--root-color); font:500 13px/1.5 system-ui,sans-serif; cursor:pointer; }
+.ps-file-tools button:is(:hover,:focus-visible) { outline:2px solid var(--ui-accent-color); outline-offset:1px; }
+.ps-file-tools button:last-child:is(:hover,:focus-visible) { outline-color:#ce6868; background:color-mix(in srgb,#ce6868 12%,var(--panel-background-color)); }
 ```

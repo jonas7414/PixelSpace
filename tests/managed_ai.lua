@@ -66,10 +66,20 @@ local function get(node,k)
   if node.class==k or (node.tag=="button" and node[1]==k) then return node end
   for _,child in ipairs(node) do local v=get(child,k); if v then return v end end
 end
-get(adapter.aiControls(true),"AI 設定").onclick()
+assert(not get(adapter.aiControls(true),"AI 設定"))
 _G.assert=function(value,message) check(value,message) end
 local assert=check
-local form=mount()
+local inline=get(adapter.aiControls(false),"ps-profile-entry")
+local attached
+inline[2].replaceChildren=function(child) attached=child end
+inline.open=true
+inline.ontoggle({target=inline})
+assert(attached and pending)
+local callback=pending
+pending=nil
+attached.replaceChildren=function(child) attached[1]=child end
+callback()
+local form=attached
 get(form,"walk-all")
 local function field(name) return assert(get(form,"ps-field-"..name),name) end
 local function click(label) assert(get(form,label),label).onclick() end
@@ -77,6 +87,11 @@ assert(#field("default")==5,"expected five model options")
 assert(not next(dependencies),"file dependency would remount this panel on save")
 local draft=field("rules")
 draft.value="未儲存草稿"
+inline.open=false
+inline.ontoggle({target=inline})
+inline.open=true
+inline.ontoggle({target=inline})
+assert(form==attached and not pending)
 local section=form[1][4]
 assert(section.class=="ps-section" and get(section,"ps-field-rules")==draft)
 section.open=true

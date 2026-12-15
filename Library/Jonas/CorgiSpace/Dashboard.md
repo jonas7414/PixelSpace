@@ -78,11 +78,11 @@ function corgiSpace.dashboardNode()
         local active = theme.getActive()
         theme.setDeviceTheme("Library/Jonas/CorgiSpace/" .. (active and active.scheme == "dark" and "Light" or "Dark"))
       end),
-      button("柯基側欄", function()
+      button("功能欄", function()
         if view and view.open then view.open("jonas.corgispace.companion") else editor.flashNotification("此版本未提供側欄 API，仍可使用首頁柯基。") end
       end),
       button("設定", function() corgiSpace.openSettings() end),
-      button("刪除資料夾", function() corgiSpace.deleteFolder() end),
+      button("刪除筆記或資料夾", function() corgiSpace.deleteItem() end),
       corgiSpace.aiControls and corgiSpace.aiControls(true) or nil
     },
     dom.h2 { "資料夾" },

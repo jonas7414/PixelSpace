@@ -422,32 +422,41 @@ if view and view.define then
   }
 end
 
-local function openProfile()
-  view.open(profileView)
+-- The toolbar owns this form. Collapse keeps edits until the dock closes.
+local function inlineProfile()
+  local body=dom.div{class="ps-inline-body"}
+  local mounted=false
+  return dom.details{class="ps-profile-entry",
+    ontoggle=function(e)
+      if mounted or not e.target.open then return end
+      mounted=true
+      body.replaceChildren(jonasKB.aiProfile())
+    end,
+    dom.summary{"AI 設定"},body}
 end
 
 function jonasKB.aiControls(compact)
   local commands = available()
   if not commands[openAI] then return nil end
-  if compact then
-    return dom.div{class="ps-quick",control(actions[1],"jkb-action ps-ai-open"),
-      profileButton("AI 設定",openProfile,"jkb-action ps-quick-settings")}
-  end
+  if compact then return control(actions[1],"jkb-action ps-ai-open") end
   local buttons = {}
   for _, item in ipairs(actions) do
     if commands[item[2]] then
       table.insert(buttons, control(item, "ps-ai-button"))
     end
   end
-  if view and view.open and view.define then
-    table.insert(buttons, profileButton("AI 設定",openProfile,"ps-ai-button ps-profile-entry"))
-  end
+  table.insert(buttons, inlineProfile())
   return dom.div { class = "ps-ai-tools", table.unpack(buttons) }
 end
 ```
 
 ```space-style
-.ps-quick { display:contents; }
+.ps-profile-entry { min-width:0; border:1px solid var(--ui-surface-border-color); border-radius:6px; }
+.ps-profile-entry > summary { padding:12px; cursor:pointer; color:var(--root-color); font:600 14px/1.5 system-ui,sans-serif; background:var(--panel-background-color); }
+.ps-profile-entry > summary::marker { color:var(--ui-accent-color); }
+.ps-profile-entry > summary:focus-visible { outline:2px solid var(--ui-accent-color); outline-offset:-2px; }
+.ps-inline-body .ps-profile { padding:8px; gap:10px; }
+.ps-inline-body .ps-section-body { padding:8px; }
 .ps-section { border:1px solid var(--ui-surface-border-color); border-radius:8px; min-width:0; overflow:hidden; }
 .ps-section summary { cursor:pointer; padding:12px; font-weight:600; background:var(--panel-background-color); }
 .ps-section summary::marker { color:var(--ui-accent-color); }

@@ -33,9 +33,15 @@ Install [justyns/silverbullet-ai](https://github.com/justyns/silverbullet-ai) se
 - Only the active theme styles the plug's chat panel, including conversations opened directly with `AI: Open Assistant`. This requires panel Space Styles and compatible upstream HTML. A changed plug layout may retain default styling. The plug's own command, history, approval dialogs and credentials stay under its control. No automatic note submission, additional provider, MCP server or Cloudflare exception is introduced. Sending content through the plug may share it with your configured provider.
 - If the plug is absent, AI controls stay hidden. To revert the styling select a different theme and reopen chat. Each library installs independently. Maintain the shared adapter in `Library/Jonas/KnowledgeBase/AI.md`, run `python3 scripts/sync_ai.py`, then verify with `python3 scripts/sync_ai.py --check` and both validation scripts.
 
+### 功能欄
+
+在功能欄切換 **窄版**（沿用 PixelSpace 960px、CorgiSpace 920px）與 **寬版**（填滿可用編輯區）。請先套用對應的深色或淺色主題。寬度由目前裝置的 Space 保存。
+
+首頁與功能欄的 **刪除筆記或資料夾** 共用同一個選單。單篇模式只永久刪除選定的 Markdown 檔，確認前請核對完整路徑。附件和同名資料夾會保留。正在編輯、唯讀、隱藏、Library 與受保護的首頁不列入選單。整個資料夾模式需要二次確認，會一併刪除附件。舊版 Delete Folder 指令仍只處理資料夾。
+
 ### AI 設定
 
-在 PixelSpace 或 CorgiSpace 的首頁、西高地或柯基側欄按 **AI 設定**。右側面板只讀寫目前 Space。Jonas Notes 和 Clay Notes 需要分別更新主題和設定。使用前請備份設定頁。
+在 PixelSpace 或 CorgiSpace 的首頁按 **功能欄**，再展開 **AI 設定**。收合再展開會保留草稿，關閉或重建功能欄前請先儲存。右側面板只讀寫目前 Space。Jonas Notes 和 Clay Notes 需要分別更新主題和設定。使用前請備份設定頁。
 
 | 展開區域 | 儲存位置 | 用法 |
 | --- | --- | --- |
@@ -49,8 +55,8 @@ Install [justyns/silverbullet-ai](https://github.com/justyns/silverbullet-ai) se
 
 ## PixelSpace folder deletion and Westie
 
-- Run `PixelSpace: Delete Folder` or use the dashboard's 刪除資料夾 action. Select an eligible folder, review the note/attachment counts, then type the exact path to confirm permanent recursive file deletion. Protected library/config/home/index files, non-writable files and currently open descendants are blocked. The file list is checked again before deletion. Empty physical directories are not explicitly removed.
-- The dashboard includes a white pixel Westie alongside the original cat scene. Use `PixelSpace: Westie` or the dashboard's 西高地側欄 action to open a native right dock. Click the dog to hop, or use 暫停動畫 to disable its animation per device. The CSS routine cycles through idle, blink, walking poses and sleep, not actual activity tracking. System reduced motion is respected. No external assets.
+- Run `PixelSpace: Delete Folder` or use the dashboard's 刪除筆記或資料夾 action. Select an eligible folder, review the note/attachment counts, then type the exact path to confirm permanent recursive file deletion. Protected library/config/home/index files, non-writable files and currently open descendants are blocked. The file list is checked again before deletion. Empty physical directories are not explicitly removed.
+- The dashboard includes a white pixel Westie alongside the original cat scene. Use `PixelSpace: Westie` or the dashboard's 功能欄 action to open a native right dock. Click the dog to hop, or use 暫停動畫 to disable its animation per device. The CSS routine cycles through idle, blink, walking poses and sleep, not actual activity tracking. System reduced motion is respected. No external assets.
 - Back up your Space before deleting folders; this operation has no built-in trash. If any deletion fails, subsequent files are not deleted. The two libraries remain independent.
 
 ## Existing Jonas Knowledge Base installations
@@ -124,7 +130,7 @@ the ordinary editor's live-preview behavior is intentionally not changed.
 
 ### CorgiSpace folder deletion
 
-Use **刪除資料夾** on the CorgiSpace dashboard or run
+Use **刪除筆記或資料夾** on the CorgiSpace dashboard or run
 `CorgiSpace: Delete Folder`. Pick a nested folder, verify the number of notes
 and other files, approve the destructive dialog, and type the exact folder
 path. This permanently deletes files under that path, including attachments.

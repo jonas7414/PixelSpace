@@ -105,9 +105,8 @@ function jonasKB.dashboardNode()
         action("資料夾", function() editor.invokeCommand("Navigate: Tree") end),
         action("指令搜尋", function() editor.openCommandPalette() end),
         action("切換深淺色", function() editor.invokeCommand("Theme: Toggle Light/Dark") end),
-        action("套用 PixelSpace Dark", function() theme.setDeviceTheme("Library/Jonas/KnowledgeBase/Dark") end),
-        action("刪除資料夾", function() jonasKB.deleteFolder() end),
-        action("西高地側欄", function() if view and view.open then view.open("jonas.pixelspace.westie") else editor.flashNotification("此版本不支援側欄。","warning") end end),
+        action("刪除筆記或資料夾", function() jonasKB.deleteItem() end),
+        action("功能欄", function() if view and view.open then view.open("jonas.pixelspace.westie") else editor.flashNotification("此版本不支援側欄。","warning") end end),
         jonasKB.aiControls and jonasKB.aiControls(true) or nil
       }
     },

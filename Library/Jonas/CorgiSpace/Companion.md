@@ -86,6 +86,8 @@ function corgiSpace.companion()
     dom.button { type = "button", class = "corgispace-button", onclick = function()
       corgiSpace.openSettings()
     end, "陪伴設定" },
+    corgiSpace.widthTools(),
+    corgiSpace.fileTools(),
     corgiSpace.aiControls and corgiSpace.aiControls(false) or nil
   }
 end
@@ -94,12 +96,12 @@ end
 if view and view.define then
   view.define {
     name = "jonas.corgispace.companion",
-    title = "CorgiSpace",
+    title = "功能欄",
     command = "CorgiSpace: Companion",
     dock = "rhs",
     content = function() return corgiSpace.companion() end,
-    refreshOnOpen = true,
-    refreshOn = {"jonas.corgiSpace.preferences", "cron:minutePassed"}
+    refreshOnOpen = false,
+    refreshOn = {"jonas.corgiSpace.preferences"}
   }
 end
 ```

@@ -43,14 +43,16 @@ function jonasKB.westiePanel()
     dom.button { type = "button", class = "jkb-westie-control",
       onclick = function() jonasKB.setWestieMotion(not jonasKB.westieMotion()) end,
       motion and "暫停動畫" or "啟用動畫" },
+    jonasKB.widthTools(),
+    jonasKB.fileTools(),
     jonasKB.aiControls and jonasKB.aiControls(false) or nil
   }
 end
 
 if view and view.define then
   view.define {
-    name = "jonas.pixelspace.westie", title = "Westie", command = "PixelSpace: Westie",
-    dock = "rhs", content = jonasKB.westiePanel, refreshOnOpen = true,
+    name = "jonas.pixelspace.westie", title = "功能欄", command = "PixelSpace: Westie",
+    dock = "rhs", content = jonasKB.westiePanel, refreshOnOpen = false,
     refreshOn = {"jonas.pixelSpace.westieChanged"}
   }
 end

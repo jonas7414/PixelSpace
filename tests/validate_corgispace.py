@@ -93,8 +93,9 @@ end
 function query(q) assert(q:find("index.contentPages",1,true)); return rows end
 dom = setmetatable({text=function(s) return tostring(s) end}, {__index=function(_,tag) return function(n) n.tag=tag; return n end end})
 widget = {new=function(n) return n end}
-clientStore = {get=function(k) assert(k=="jonas.CorgiSpace.prefs.v1"); return copy(saved) end,
-  set=function(k,v) assert(k=="jonas.CorgiSpace.prefs.v1"); saved=copy(v) end,
+local widthSetting
+clientStore = {get=function(k) if k=="jonas.CorgiSpace.pageWidth.v1" then return widthSetting end; assert(k=="jonas.CorgiSpace.prefs.v1"); return copy(saved) end,
+  set=function(k,v) if k=="jonas.CorgiSpace.pageWidth.v1" then widthSetting=v; return end; assert(k=="jonas.CorgiSpace.prefs.v1"); saved=copy(v) end,
   delete=function(k) assert(k=="jonas.CorgiSpace.prefs.v1"); saved=nil end}
 event = {dispatch=function(k,_) assert(k=="jonas.corgiSpace.preferences" or k=="jonas.corgiSpace.foldersChanged"); dispatched=k end}
 view = {define=function(v) registered[v.name]=v end,open=function(n) last=n; return registered[n]~=nil end}
@@ -212,11 +213,9 @@ do
   local controls=nodes(corgiSpace.companion(),"ps-ai-button")
   assert(#controls==6)
   for i,control in ipairs(controls) do control.onclick(); assert(last==names[i]) end
-  local entry=nodes(corgiSpace.aiControls(false),"ps-ai-button ps-profile-entry")
-  assert(#entry==1)
-  entry[1].onclick()
-  assert(last=="jonas.CorgiSpace.aiProfile")
-  local profile=registered[last]
+  local entry=nodes(corgiSpace.aiControls(false),"ps-profile-entry")
+  assert(#entry==1 and entry[1].tag=="details")
+  local profile=registered["jonas.CorgiSpace.aiProfile"]
   assert(profile and profile.dock=="rhs" and profile.command=="CorgiSpace: AI Profile")
   local originalConfig=config
   local infoKey,instKey="ai.chat.userInformation","ai.chat.userInstructions"
@@ -349,7 +348,7 @@ local f=assert(io.open(FIXTURE,"w"))
 f:write(html(corgiSpace.dashboardNode()),html(corgiSpace.companion()),html(corgiSpace.settingsNode()))
 f:close()
 '''
-post += '\nlocal adapter=corgiSpace\n' + (root/'tests/managed_ai.lua').read_text() + '\n'
+post += '\nlocal adapter=corgiSpace\n' + (root/'tests/toolbar.lua').read_text() + '\n' + (root/'tests/managed_ai.lua').read_text() + '\n'
 L = C.CDLL("liblua5.4.so.0")
 L.luaL_newstate.restype = C.c_void_p
 L.luaL_openlibs.argtypes=[C.c_void_p]

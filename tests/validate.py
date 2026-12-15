@@ -28,8 +28,9 @@ corgiSpace = {sentinel="untouched"}
 local function copy(t)
  local o={}; for k,v in pairs(t) do o[k]=v end; return o
 end
-clientStore={get=function(k) assert(k=="jonas.PixelSpace.westie.motion.v1"); return saved end,
- set=function(k,v) assert(k=="jonas.PixelSpace.westie.motion.v1"); saved=v end}
+local widthSetting
+clientStore={get=function(k) if k=="jonas.PixelSpace.pageWidth.v1" then return widthSetting end; assert(k=="jonas.PixelSpace.westie.motion.v1"); return saved end,
+ set=function(k,v) if k=="jonas.PixelSpace.pageWidth.v1" then widthSetting=v; return end; assert(k=="jonas.PixelSpace.westie.motion.v1"); saved=v end}
 event={dispatch=function(k,_) dispatched=k end}
 view={define=function(v) registered[v.name]=v end,open=function(n) last=n end}
 command={define=function(v) commands[v.name]=v end}
@@ -66,19 +67,19 @@ current=last; assert(home.content()==nil)
 body=""; assert(home.content().class=="jkb-dashboard")
 result=jonasKB.dashboard().content()
 assert(#nodes(result,"jkb-empty")==2)
-assert(#nodes(result,"jkb-action")==6)
+assert(#nodes(result,"jkb-action")==5)
 assert(#nodes(result,"jkb-pixel-scene")==1)
 assert(nodes(result,"jkb-pixel-scene")[1]["aria-hidden"]=="true")
 assert(#nodes(result,"jkb-pixel-cat")==1)
 nodes(result,"jkb-action")[1].onclick(); assert(last=="Navigate: Tree")
 nodes(result,"jkb-action")[2].onclick(); assert(last=="palette")
 nodes(result,"jkb-action")[3].onclick(); assert(last=="Theme: Toggle Light/Dark")
-nodes(result,"jkb-action")[4].onclick(); assert(last=="Library/Jonas/KnowledgeBase/Dark")
+assert(nodes(result,"jkb-action")[4][1]=="刪除筆記或資料夾")
 assert(corgiSpace.sentinel=="untouched")
 assert(#nodes(result,"jkb-westie-sprite")==1)
 assert(jonasKB.dashboard().refreshOn[1]=="jonas.pixelSpace.foldersChanged")
 assert(jonasKB.dashboard().refreshOn[2]=="jonas.pixelSpace.westieChanged")
-nodes(result,"jkb-action")[6].onclick(); assert(last=="jonas.pixelspace.westie")
+nodes(result,"jkb-action")[5].onclick(); assert(last=="jonas.pixelspace.westie")
 local panel=registered["jonas.pixelspace.westie"]
 assert(panel.dock=="rhs" and panel.command=="PixelSpace: Westie")
 assert(jonasKB.westieMotion())
@@ -122,11 +123,9 @@ do
   local controls=nodes(jonasKB.westiePanel(),"ps-ai-button")
   assert(#controls==6)
   for i,control in ipairs(controls) do control.onclick(); assert(last==names[i]) end
-  local entry=nodes(jonasKB.aiControls(false),"ps-ai-button ps-profile-entry")
-  assert(#entry==1)
-  entry[1].onclick()
-  assert(last=="jonas.PixelSpace.aiProfile")
-  local profile=registered[last]
+  local entry=nodes(jonasKB.aiControls(false),"ps-profile-entry")
+  assert(#entry==1 and entry[1].tag=="details")
+  local profile=registered["jonas.PixelSpace.aiProfile"]
   assert(profile and profile.dock=="rhs" and profile.command=="PixelSpace: AI Profile")
   local originalConfig=config
   local infoKey,instKey="ai.chat.userInformation","ai.chat.userInstructions"
@@ -214,7 +213,7 @@ space={
 editor.getCurrentPage=function() return currentPage end
 editor.confirm=function(_,opts) assert(opts.destructive); return confirmChoice end
 picked={value="Notes"};prompt="wrong"
-nodes(result,"jkb-action")[5].onclick(); assert(next(removed)==nil)
+nodes(result,"jkb-action")[4].onclick(); assert(next(removed)==nil)
 commands["PixelSpace: Delete Folder"].run(); assert(next(removed)==nil)
 prompt="Notes";confirmChoice=false
 jonasKB.deleteFolder(); assert(next(removed)==nil)
@@ -233,7 +232,7 @@ assert(not removed["Notes2/keep.md"] and not removed["Library/Jonas/Theme.md"])
 assert(dispatched=="jonas.pixelSpace.foldersChanged")
 
 '''
-post += '\nlocal adapter=jonasKB\n' + (root/'tests/managed_ai.lua').read_text() + '\n'
+post += '\nlocal adapter=jonasKB\n' + (root/'tests/toolbar.lua').read_text() + '\n' + (root/'tests/managed_ai.lua').read_text() + '\n'
 L=C.CDLL('liblua5.4.so.0')
 L.luaL_newstate.restype=C.c_void_p
 L.luaL_openlibs.argtypes=[C.c_void_p]
@@ -250,7 +249,7 @@ css=block(lib/'Dashboard.md','space-style')+'\n'+block(lib/'Westie.md','space-st
 assert all(f'--jkb-westie-{pose}:' in css for pose in ('idle','blink','step','sleep'))
 assert 'jkb-westie-hop' in css and 'jkb-westie-still' in css
 def fixture():
- return """<div class="jkb-dashboard"><div class="jkb-hero"><div class="jkb-pixel-scene" aria-hidden="true"><span class="jkb-pixel-monitor"></span><span class="jkb-pixel-plant"></span><span class="jkb-pixel-cat"></span><span class="jkb-pixel-spark"></span></div><h1>PixelSpace</h1><div class="jkb-subtitle">技術筆記與專案知識</div><div class="jkb-actions"><button class="jkb-action">資料夾</button><button class="jkb-action">指令搜尋</button><button class="jkb-action">切換深淺色</button><button class="jkb-action">套用 PixelSpace Dark</button><button class="jkb-action">刪除資料夾</button><button class="jkb-action">西高地側欄</button></div></div><div class="jkb-summary-row"><div class="jkb-stats"><div class="jkb-stat"><div class="jkb-muted">筆記</div><div class="jkb-stat-value">42</div></div><div class="jkb-stat"><div class="jkb-muted">頂層資料夾</div><div class="jkb-stat-value">5</div></div></div><div class="jkb-westie-scene"><span class="jkb-westie-rug"></span><span class="jkb-westie-ball"></span><details class="jkb-westie-pet"><summary><span class="jkb-westie-sprite"></span></summary><span class="jkb-westie-spark"></span></details></div></div><h2>資料夾</h2><div class="jkb-muted jkb-section-caption">依最新修改排序；點選可開啟該資料夾最近更新的筆記。</div><div class="jkb-grid">"""+''.join(f'<button class="jkb-folder"><span class="jkb-folder-title">{n}</span><span class="jkb-muted">8 篇筆記</span><span class="jkb-folder-hint">開啟最近更新</span></button>' for n in ['Embedded Linux','Yocto','SBOM','Kernel Driver','Projects'])+'</div><h2>最近更新</h2><div class="jkb-list">'+''.join(f'<button class="jkb-note"><span class="jkb-note-text"><span class="jkb-note-title">{n}</span><span class="jkb-muted">Embedded Linux</span></span><span class="jkb-date">2026-12-15</span></button>' for n in ['Device Tree','Kernel Configuration','A_very_long_page_name_that_must_wrap_on_a_mobile_screen_0123456789','Docker deployment'])+'</div></div>'
+ return """<div class="jkb-dashboard"><div class="jkb-hero"><div class="jkb-pixel-scene" aria-hidden="true"><span class="jkb-pixel-monitor"></span><span class="jkb-pixel-plant"></span><span class="jkb-pixel-cat"></span><span class="jkb-pixel-spark"></span></div><h1>PixelSpace</h1><div class="jkb-subtitle">技術筆記與專案知識</div><div class="jkb-actions"><button class="jkb-action">資料夾</button><button class="jkb-action">指令搜尋</button><button class="jkb-action">切換深淺色</button><button class="jkb-action">刪除筆記或資料夾</button><button class="jkb-action">功能欄</button></div></div><div class="jkb-summary-row"><div class="jkb-stats"><div class="jkb-stat"><div class="jkb-muted">筆記</div><div class="jkb-stat-value">42</div></div><div class="jkb-stat"><div class="jkb-muted">頂層資料夾</div><div class="jkb-stat-value">5</div></div></div><div class="jkb-westie-scene"><span class="jkb-westie-rug"></span><span class="jkb-westie-ball"></span><details class="jkb-westie-pet"><summary><span class="jkb-westie-sprite"></span></summary><span class="jkb-westie-spark"></span></details></div></div><h2>資料夾</h2><div class="jkb-muted jkb-section-caption">依最新修改排序；點選可開啟該資料夾最近更新的筆記。</div><div class="jkb-grid">"""+''.join(f'<button class="jkb-folder"><span class="jkb-folder-title">{n}</span><span class="jkb-muted">8 篇筆記</span><span class="jkb-folder-hint">開啟最近更新</span></button>' for n in ['Embedded Linux','Yocto','SBOM','Kernel Driver','Projects'])+'</div><h2>最近更新</h2><div class="jkb-list">'+''.join(f'<button class="jkb-note"><span class="jkb-note-text"><span class="jkb-note-title">{n}</span><span class="jkb-muted">Embedded Linux</span></span><span class="jkb-date">2026-12-15</span></button>' for n in ['Device Tree','Kernel Configuration','A_very_long_page_name_that_must_wrap_on_a_mobile_screen_0123456789','Docker deployment'])+'</div></div>'
 for mode in ['Dark','Light']:
  theme=block(lib/f'{mode}.md','space-style')
  for stylesheet in (theme,css):
