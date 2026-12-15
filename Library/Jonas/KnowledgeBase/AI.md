@@ -59,12 +59,18 @@ end
 
 -- Parse only literal values in executable fences. Never evaluate page text.
 local prefix = "Library/justyns/AI"
+-- SilverBullet 3.0.1 assert checks its argument but returns no value.
+local function requiredValue(value)
+  assert(value)
+  return value
+end
+
 local function tokens(src)
   local list, fence, pos = {}, string.rep(string.char(96),3), 1
   while true do
     local first, start = src:find(fence.."space%-lua[ \t]*\r?\n",pos)
     if not first then break end
-    local stop = assert(src:find("\n"..fence,start+1,true))
+    local stop = requiredValue(src:find("\n"..fence,start+1,true))
     local i = start+1
     while i < stop do
       local c = src:sub(i,i)
@@ -74,11 +80,11 @@ local function tokens(src)
       local last,value,kind
       if eq then
         local a,b = src:find("]"..eq.."]",i+#eq+2,true)
-        last=assert(b)
+        last=requiredValue(b)
         value=src:sub(i+#eq+2,a-1):gsub("^\r?\n","")
         kind="long"
       elseif comment then
-        last=assert(src:find("\n",i,true))-1
+        last=requiredValue(src:find("\n",i,true))-1
       elseif c=='"' or c=="'" then
         last=i+1
         while last<stop and src:sub(last,last)~=c do
@@ -123,7 +129,7 @@ local function field(t,name)
     assert(x.key=="{")
     local models={}
     while t[j].key~="}" do
-      table.insert(models,assert(t[j].value))
+      table.insert(models,requiredValue(t[j].value))
       j=j+1
       if t[j].key=="," then j=j+1 else assert(t[j].key=="}") end
     end
@@ -144,11 +150,11 @@ end
 local function parsePage(part,src)
   local t=tokens(src)
   if part=="Settings" then
-    return {url=assert(field(t,"baseUrl")),model=assert(field(t,"defaultTextModel"))}
+    return {url=requiredValue(field(t,"baseUrl")),model=requiredValue(field(t,"defaultTextModel"))}
   elseif part=="Models" then
-    return {models=assert(field(t,"preferredModels")),embedding=assert(field(t,"defaultEmbeddingModel")),index=assert(field(t,"indexEmbeddings"))}
+    return {models=requiredValue(field(t,"preferredModels")),embedding=requiredValue(field(t,"defaultEmbeddingModel")),index=requiredValue(field(t,"indexEmbeddings"))}
   end
-  return {rules=assert(field(t,"rules")),info=field(t,"userInformation")}
+  return {rules=requiredValue(field(t,"rules")),info=field(t,"userInformation")}
 end
 
 local function longText(s)
@@ -161,7 +167,7 @@ end
 local function edit(src,fields,changes)
   local patches={}
   for k,v in pairs(changes) do
-    local x=assert(fields[k])
+    local x=requiredValue(fields[k])
     table.insert(patches,{a=x.a,b=x.b,value=v})
   end
   table.sort(patches,function(a,b) return a.a>b.a end)
@@ -318,7 +324,7 @@ local function managedPanel()
       control({"刷新 AI","AI: Refresh Config"},"ps-profile-action")}}
 end
 
-function jonasKB.aiProfile()
+local function buildProfile()
   if space and space.readPage then
     if not space.fileExists then return managedPanel() end
     for _,part in ipairs({"Settings","Models","Instructions"}) do
@@ -389,6 +395,24 @@ function jonasKB.aiProfile()
     },
     profileButton("儲存設定",save,"ps-profile-save")
   }
+end
+
+function jonasKB.aiProfile()
+  -- The navigator tracks readPage AND fileExists until content returns.
+  -- Do both in a DOM callback after that scope closes. The form stays
+  -- mounted across its own writes; the original source still guards saves.
+  if not (js and js.window and js.window.requestAnimationFrame) then
+    return buildProfile()
+  end
+  local host=dom.div{class="ps-profile-host",dom.p{"讀取 AI 設定中…"}}
+  js.window.requestAnimationFrame(function()
+    local ok,form=pcall(buildProfile)
+    if not ok then
+      form=dom.p{"無法建立設定面板。請關閉後重新開啟。"}
+    end
+    host.replaceChildren(form)
+  end)
+  return host
 end
 
 if view and view.define then

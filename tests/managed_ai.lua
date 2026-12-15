@@ -16,6 +16,7 @@ docs[root.."Models"]=page([==[
 config.set("ai.providers.openrouter.preferredModels", {
   "openai/old",
   "google/new",
+  "openai/third", "google/fourth", "anthropic/fifth",
 })
 config.set("ai.defaultEmbeddingModel","openrouter:openai/text-embedding-3-small")
 config.set("ai.indexEmbeddings",true)
@@ -24,11 +25,36 @@ docs[root.."Instructions"]=page([==[
 local rules = [[原有規則]]
 config.set("ai.chat.userInstructions",rules)
 ]==])
+local originalSettings=docs[root.."Settings"]
 local writes,last,confirmed=0,"",false
+-- Model SB 3.0.1: successful assert has no return value. Keep the
+-- harness's own assertions and fixture reads on stock Lua.
+local check=assert
+local tracking,dependencies,pending=false,{},nil
+local function track(path)
+  if tracking then dependencies[path]=true end
+end
+js={window={requestAnimationFrame=function(callback)
+  check(not pending)
+  pending=callback
+end}}
+local function mount()
+  dependencies={}
+  tracking=true
+  local shell=adapter.aiProfile()
+  tracking=false
+  if pending then
+    local callback=pending
+    pending=nil
+    shell.replaceChildren=function(child) shell[1]=child end
+    callback()
+  end
+  return shell
+end
 space={
- fileExists=function(path) return docs[path:sub(1,-4)]~=nil end,
- readPage=function(path) return assert(docs[path]) end,
- writePage=function(path,value) assert(docs[path]); writes=writes+1; docs[path]=value end
+ fileExists=function(path) track(path); return docs[path:sub(1,-4)]~=nil end,
+ readPage=function(path) track(path..".md"); return check(docs[path]) end,
+ writePage=function(path,value) check(docs[path]); writes=writes+1; docs[path]=value end
 }
 system={listCommands=function() return {["AI: Open Assistant"]={},["AI: Refresh Config"]={},["System: Reload"]={}} end}
 editor={invokeCommand=function(s) last=s end,flashNotification=function(s) last=s end,confirm=function() return confirmed end}
@@ -41,14 +67,30 @@ local function get(node,k)
   for _,child in ipairs(node) do local v=get(child,k); if v then return v end end
 end
 get(adapter.aiControls(true),"AI 設定").onclick()
-local form=adapter.aiProfile()
+_G.assert=function(value,message) check(value,message) end
+local assert=check
+local form=mount()
 get(form,"walk-all")
 local function field(name) return assert(get(form,"ps-field-"..name),name) end
 local function click(label) assert(get(form,label),label).onclick() end
+assert(#field("default")==5,"expected five model options")
+assert(not next(dependencies),"file dependency would remount this panel on save")
+local draft=field("rules")
+draft.value="未儲存草稿"
+local section=form[1][4]
+assert(section.class=="ps-section" and get(section,"ps-field-rules")==draft)
+section.open=true
+local function unchanged()
+  assert(not next(dependencies) and not pending)
+  assert(section.open and section==form[1][4])
+  assert(field("rules")==draft and draft.value=="未儲存草稿")
+end
 assert(field("default").value=="openrouter:openai/old")
 field("default").value="openrouter:google/new"
 click("儲存連線")
 assert(writes==1,last)
+unchanged()
+assert(docs[root.."Settings"]==originalSettings:gsub("openrouter:openai/old","openrouter:google/new"))
 assert(docs[root.."Settings"]:find('apiKey="fixture-sensitive"',1,true))
 assert(docs[root.."Settings"]:find('openrouter:google/new',1,true))
 field("url").value="https://example.com/"
@@ -58,6 +100,7 @@ click("儲存模型"); assert(writes==1)
 field("models").value="google/new\nopenai/next"
 field("index").value="false"
 click("儲存模型"); assert(writes==2,last)
+unchanged()
 field("index").value="true"
 click("儲存模型"); assert(writes==2)
 confirmed=true
@@ -67,7 +110,7 @@ local content="new ]] ]=] rules\n用繁體中文"
 field("rules").value=content
 click("儲存指令"); assert(writes==4,last)
 assert(docs[root.."Instructions"]:find('config.set("ai.chat.userInstructions",rules)',1,true))
-form=adapter.aiProfile()
+form=mount()
 assert(field("rules").value==content and field("info").value=="測試")
 assert(field("models").value=="google/new\nopenai/next")
 field("rules").value="bad\n```space-lua"
@@ -79,6 +122,23 @@ system.getMode=function() return "ro" end
 field("index").value="false"
 click("儲存模型"); assert(writes==4)
 docs[root.."Instructions"]=page("local rules=loadElsewhere()")
-assert(not get(adapter.aiProfile(),"儲存指令"))
+assert(not get(mount(),"儲存指令"))
+docs[root.."Settings"]=page('local baseUrl=getUrl()')
+docs[root.."Models"]=page('local preferredModels={badVariable}')
+local invalid=mount()
+assert(not get(invalid,"儲存模型") and not get(invalid,"儲存連線"))
+assert(writes==4)
+-- A separate space opens a fresh form; no prior draft or credential is reused.
+docs={[root.."Settings"]=originalSettings:gsub("fixture%-sensitive","other-fake"),
+  [root.."Instructions"]=page("local rules=[[獨立設定]]"),
+  [root.."Models"]=page('local preferredModels={"openai/old"};local defaultEmbeddingModel="openrouter:openai/other";local indexEmbeddings=false')}
+local other=mount()
+assert(get(other,"ps-field-rules").value=="獨立設定")
+assert(get(other,"ps-field-default").value=="openrouter:openai/old")
+assert(not other[1][4].open)
+assert(not next(dependencies))
 click("重新載入"); assert(last=="System: Reload")
 click("刷新 AI"); assert(last=="AI: Refresh Config")
+
+_G.assert=check
+print("PASS: SB assert semantics, five models, untracked reads, drafts, sequential saves, stale/invalid data and credential checks")
