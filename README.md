@@ -83,3 +83,14 @@ first. PixelSpace remains installed if it was installed separately.
 Validation: see [CorgiSpace validation](CORGISPACE_VALIDATION.md). The separate
 `tests/validate_corgispace.py` tests the package and Lua logic; pass `--browser PATH`
 for additional browser fixture checks on a working Chromium installation.
+
+### CorgiSpace interface-only navigation
+
+The CorgiSpace library landing page now provides action buttons instead of
+links to theme source. **CorgiSpace: Settings** opens an independent native
+settings sidebar; the existing Settings page is a UI-only fallback.
+**CorgiSpace: Home** opens a read-only virtual homepage (`corgispace:home`)
+when the virtual-page API is available, avoiding routine source expansion
+while navigating. Existing regular note homepages still work. On editable
+pages SilverBullet may reveal the expression when the caret moves into it;
+the ordinary editor's live-preview behavior is intentionally not changed.

@@ -1,5 +1,7 @@
 ---
 description: Original pixel-art companion and device settings for CorgiSpace.
+pageDecoration:
+  hide: true
 ---
 
 # CorgiSpace Companion
@@ -82,7 +84,7 @@ function corgiSpace.companion()
       corgiSpace.setPreference("focus", not corgiSpace.preferences().focus)
     end, p.focus and "結束專注" or "開始專注" },
     dom.button { type = "button", class = "corgispace-button", onclick = function()
-      editor.navigate("Library/Jonas/CorgiSpace/Settings")
+      corgiSpace.openSettings()
     end, "陪伴設定" }
   }
 end

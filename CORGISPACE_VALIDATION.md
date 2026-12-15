@@ -83,3 +83,24 @@ Original art is CSS pixel shadows and simple CSS shapes, without HTTP assets.
 Actual idle-event detection is intentionally not used: sleep/walk/blink are
 decorative poses and timed cycles. Platform-specific panel APIs and animation
 rendering need the live acceptance check. Preferences are local, not cross-device.
+
+## Interface-only navigation regression
+
+Settings implementation is isolated in SettingsRuntime.md, listed in the
+manifest; Settings.md contains only a heading and widget expression. Both
+dashboard and companion settings actions open a native view first, with a
+UI-only fallback. The landing page uses direct theme actions; no theme source
+links. Internal implementation pages are hidden from ordinary navigation via
+pageDecoration (still available in All). CorgiSpace: Home navigates to the
+read-only virtual page corgispace:home when the supported API exists.
+
+Added Lua mock assertions for native settings registration, all launcher
+actions, virtual homepage registration/command, and both fallback paths;
+the original PixelSpace and CorgiSpace unit suites pass. Live integration
+remains unverified for the reasons noted above.
+
+Official references:
+- https://docs.silverbullet.md/Features/Live%20Preview
+- https://docs.silverbullet.md/Reference/Concepts/Virtual%20Pages
+- https://docs.silverbullet.md/Reference/Theming/Page%20Decorations
+- https://docs.silverbullet.md/Reference/API/view

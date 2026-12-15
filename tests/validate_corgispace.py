@@ -37,7 +37,11 @@ for f in [lib/"Home.md", root/"examples/CorgiHome.md"]:
 catalog = (root/"REPO.md").read_text()
 assert "github:jonas7414/PixelSpace@main/Library/Jonas/KnowledgeBase.md" in catalog
 assert "github:jonas7414/PixelSpace@main/Library/Jonas/CorgiSpace.md" in catalog
-print("PASS: independent manifest, exact file closure, theme metadata, counterpart, catalog and homepage")
+assert "```space-lua" not in (lib/"Settings.md").read_text()
+assert "```space-lua" not in (lib/"Home.md").read_text()
+assert "${corgiSpace.launcher()}" in lib.with_suffix(".md").read_text()
+assert "[[Library/Jonas/CorgiSpace/Dark" not in lib.with_suffix(".md").read_text()
+print("PASS: independent manifest, exact file closure, theme metadata, counterpart, catalog, UI-only pages and launcher")
 
 css = block(lib / "Companion.md", "space-style")
 for sheet in [css, *themes.values()]:
@@ -54,12 +58,13 @@ for match in re.finditer(r"(?:^|\})\s*([^{}]+)\{", css, re.M):
     assert ".corgispace-" in sel, sel
 print("PASS: CSS scope, balanced blocks, no external assets, reduced-motion and responsive rules")
 
-lua = "\n".join(block(lib / f"{name}.md", "space-lua") for name in ["Companion", "Dashboard", "Settings"])
+lua = "\n".join(block(lib / f"{name}.md", "space-lua") for name in ["Companion", "Dashboard", "SettingsRuntime"])
 pre = r'''
 local rows = {}
 jonasKB = {sentinel = "PixelSpace stays untouched"}
 local saved = nil
-local last, dispatched, registered, prompt, picked
+local last, dispatched, prompt, picked
+local registered, virtualRegistered, commands = {}, {}, {}
 local active = {scheme="dark"}
 local function copy(t)
   if type(t) ~= "table" then return t end
@@ -72,7 +77,9 @@ clientStore = {get=function(k) assert(k=="jonas.CorgiSpace.prefs.v1"); return co
   set=function(k,v) assert(k=="jonas.CorgiSpace.prefs.v1"); saved=copy(v) end,
   delete=function(k) assert(k=="jonas.CorgiSpace.prefs.v1"); saved=nil end}
 event = {dispatch=function(k,_) assert(k=="jonas.corgiSpace.preferences"); dispatched=k end}
-view = {define=function(v) registered=v end,open=function(n) last=n end}
+view = {define=function(v) registered[v.name]=v end,open=function(n) last=n; return registered[n]~=nil end}
+virtualPage={define=function(v) virtualRegistered[v.pattern]=v end}
+command={define=function(v) commands[v.name]=v end}
 editor = {navigate=function(n) last=n end,invokeCommand=function(n) last=n end,
   prompt=function() return prompt end,filterBox=function() return picked end,
   flashNotification=function(n) last=n end,confirm=function() return true end}
@@ -92,9 +99,21 @@ end
 '''
 post = r'''
 assert(jonasKB.sentinel=="PixelSpace stays untouched")
-assert(registered.name=="jonas.corgispace.companion" and registered.dock=="rhs")
-assert(registered.command=="CorgiSpace: Companion")
-assert(registered.content().class=="corgispace-panel corgispace-ui")
+local companion=registered["jonas.corgispace.companion"]
+assert(companion and companion.dock=="rhs" and companion.command=="CorgiSpace: Companion")
+assert(companion.content().class=="corgispace-panel corgispace-ui")
+local settingsView=registered["jonas.corgispace.settings"]
+assert(settingsView and settingsView.dock=="rhs" and settingsView.command=="CorgiSpace: Settings")
+assert(settingsView.content().class=="corgispace-ui corgispace-settings")
+assert(virtualRegistered["^corgispace:(home)$"].run()=="${corgiSpace.dashboard()}")
+commands["CorgiSpace: Home"].run(); assert(last=="corgispace:home")
+corgiSpace.openSettings(); assert(last=="jonas.corgispace.settings")
+local launch=nodes(corgiSpace.launcher(),"corgispace-button")
+assert(#launch==4)
+launch[1].onclick(); assert(last=="corgispace:home")
+launch[2].onclick(); assert(last=="Library/Jonas/CorgiSpace/Light")
+launch[3].onclick(); assert(last=="Library/Jonas/CorgiSpace/Dark")
+launch[4].onclick(); assert(last=="jonas.corgispace.settings")
 local p=corgiSpace.preferences()
 assert(p.name=="Corgi" and p.companion and p.daylight and not p.focus and p.motion=="gentle")
 assert(corgiSpace.setPreference("companion",false))
@@ -139,7 +158,7 @@ actions[3].onclick(); assert(last:match("^Journal/%d%d%d%d%-%d%d%-%d%d$"))
 actions[4].onclick(); assert(last=="Library/Jonas/CorgiSpace/Light")
 active={scheme="light"}; actions[4].onclick(); assert(last=="Library/Jonas/CorgiSpace/Dark")
 actions[5].onclick(); assert(last=="jonas.corgispace.companion")
-actions[6].onclick(); assert(last=="Library/Jonas/CorgiSpace/Settings")
+actions[6].onclick(); assert(last=="jonas.corgispace.settings")
 for i=1,12 do rows[i]={name="Folder"..i.."/Note"..i,lastModified="2026-12-15T01:00:00Z"} end
 rows[13]={name="Folder1/Another"}
 rows[14]={name="<script>literal & long note name</script>"}
@@ -158,6 +177,9 @@ assert(nodes(dash,"corgispace-date")[1][1]=="")
 view=nil
 nodes(dash,"corgispace-button")[5].onclick()
 assert(last:find("API"))
+corgiSpace.openSettings(); assert(last=="Library/Jonas/CorgiSpace/Settings")
+virtualPage=nil
+corgiSpace.openHome(); assert(last=="Library/Jonas/CorgiSpace/Home")
 -- Render actual mocked Lua DOM, not hand-written dashboard markup.
 local function escape(s)
  return tostring(s):gsub("&","&amp;"):gsub("<","&lt;"):gsub(">","&gt;"):gsub('"',"&quot;")

@@ -8,14 +8,13 @@ files:
 - CorgiSpace/Companion.md
 - CorgiSpace/Dashboard.md
 - CorgiSpace/Settings.md
+- CorgiSpace/SettingsRuntime.md
 - CorgiSpace/Home.md
 ---
 
 # CorgiSpace
 
-- [[Library/Jonas/CorgiSpace/Home|Home]]
-- [[Library/Jonas/CorgiSpace/Dark|CorgiSpace Dark]]
-- [[Library/Jonas/CorgiSpace/Light|CorgiSpace Light]]
-- [[Library/Jonas/CorgiSpace/Settings|Companion settings]]
+${corgiSpace.launcher()}
 
-Select a CorgiSpace theme using Theme: Select. Open Navigate: Tree for folders, and CorgiSpace: Companion for the optional right sidebar. Device preferences are local.
+使用上方按鈕直接套用主題或開啟設定，不必開啟主題原始碼。
+使用 Navigate: Tree 開啟資料夾，或 CorgiSpace: Companion 開啟陪伴側欄。

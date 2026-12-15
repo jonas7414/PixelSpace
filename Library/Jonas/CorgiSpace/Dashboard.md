@@ -1,5 +1,7 @@
 ---
 description: Dynamic note dashboard for CorgiSpace.
+pageDecoration:
+  hide: true
 ---
 
 # CorgiSpace Dashboard
@@ -80,7 +82,7 @@ function corgiSpace.dashboardNode()
       button("柯基側欄", function()
         if view and view.open then view.open("jonas.corgispace.companion") else editor.flashNotification("此版本未提供側欄 API，仍可使用首頁柯基。") end
       end),
-      button("設定", function() editor.navigate("Library/Jonas/CorgiSpace/Settings") end)
+      button("設定", function() corgiSpace.openSettings() end)
     },
     dom.div { class = "corgispace-stats",
       dom.div { class = "corgispace-stat", dom.span { class = "corgispace-muted", "筆記" }, dom.strong { tostring(#rows) } },
