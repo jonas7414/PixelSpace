@@ -1,6 +1,6 @@
 # Validation
 
-Target: SilverBullet 3.0.0 documented interfaces. Pixel v2 retains v1 APIs; new decoration is CSS only with noninteractive DOM spans. Review date: 2026-12-15.
+Target: SilverBullet 3.0.0 documented interfaces. PixelSpace includes the original scene, an independent Westie companion, and confirmed recursive folder deletion. Review date: 2026-12-15.
 
 | Check | Result |
 | --- | --- |
@@ -9,6 +9,8 @@ Target: SilverBullet 3.0.0 documented interfaces. Pixel v2 retains v1 APIs; new 
 | Empty index, root-only note, missing date, 10-note and 8-folder limits, counts | PASS (mock query results) |
 | Folder/note callbacks, command palette, theme and native tree actions | PASS (mock APIs) |
 | CSS balanced rules, pixel art, only local assets, responsive and reduced-motion rules present | PASS (structural check, not visual) |
+| Westie idle/blink/step/sleep sprites, sidebar command, animation toggle, event refresh | PASS (structural and mocked Lua) |
+| Folder deletion: protected paths, read-only files, wrong confirmation, stale inventory, current page, partial failure, successful recursion | PASS (in-memory Lua mock only) |
 | Actual SilverBullet Lua query parsing and UI runtime | NOT RUN |
 | Browser rendering and touch layout | NOT RUN: local Chromium launcher exists but its executable is missing |
 | NAS installation, sync, Cloudflare Access | NOT RUN: no live instance access |

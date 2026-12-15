@@ -26,6 +26,12 @@ Alternatively add the library catalog using the following Repository URI:
 github:jonas7414/PixelSpace@main/REPO.md
 ```
 
+## PixelSpace folder deletion and Westie
+
+- Run `PixelSpace: Delete Folder` or use the dashboard's 刪除資料夾 action. Select an eligible folder, review the note/attachment counts, then type the exact path to confirm permanent recursive file deletion. Protected library/config/home/index files, non-writable files and currently open descendants are blocked. The file list is checked again before deletion. Empty physical directories are not explicitly removed.
+- The dashboard includes a white pixel Westie alongside the original cat scene. Use `PixelSpace: Westie` or the dashboard's 西高地側欄 action to open a native right dock. Click the dog to hop, or use 暫停動畫 to disable its animation per device. The CSS routine cycles through idle, blink, walking poses and sleep, not actual activity tracking. System reduced motion is respected. No external assets.
+- Back up your Space before deleting folders; this operation has no built-in trash. If any deletion fails, subsequent files are not deleted. The two libraries remain independent.
+
 ## Existing Jonas Knowledge Base installations
 
 The package retains the existing internal page paths under `Library/Jonas/KnowledgeBase` to avoid breaking selected theme IDs or the existing `Jonas/Home` expression. Only the display names change.

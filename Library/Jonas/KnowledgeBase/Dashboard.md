@@ -5,7 +5,7 @@ description: Dashboard component for PixelSpace.
 # Jonas Dashboard
 
 ```space-lua
-jonasKB = {}
+jonasKB = jonasKB or {}
 
 
 local function noteButton(page, extraClass)
@@ -43,7 +43,7 @@ local function stat(label, value)
   }
 end
 
-function jonasKB.dashboard()
+function jonasKB.dashboardNode()
   local rows = query[[
     from p = index.contentPages()
     where p.name ~= "Jonas/Home"
@@ -86,7 +86,7 @@ function jonasKB.dashboard()
     table.insert(recent, dom.div { class = "jkb-empty", "尚無筆記，或索引仍在建立中。" })
   end
 
-  return widget.htmlBlock(dom.div {
+  return dom.div {
     class = "jkb-dashboard",
     dom.div {
       class = "jkb-hero",
@@ -105,20 +105,27 @@ function jonasKB.dashboard()
         action("資料夾", function() editor.invokeCommand("Navigate: Tree") end),
         action("指令搜尋", function() editor.openCommandPalette() end),
         action("切換深淺色", function() editor.invokeCommand("Theme: Toggle Light/Dark") end),
-        action("套用 PixelSpace Dark", function() theme.setDeviceTheme("Library/Jonas/KnowledgeBase/Dark") end)
+        action("套用 PixelSpace Dark", function() theme.setDeviceTheme("Library/Jonas/KnowledgeBase/Dark") end),
+        action("刪除資料夾", function() jonasKB.deleteFolder() end),
+        action("西高地側欄", function() if view and view.open then view.open("jonas.pixelspace.westie") else editor.flashNotification("此版本不支援側欄。","warning") end end)
       }
     },
     dom.div {
-      class = "jkb-stats",
-      stat("筆記", #rows),
-      stat("頂層資料夾", #folderOrder)
+      class = "jkb-summary-row",
+      dom.div { class = "jkb-stats", stat("筆記", #rows), stat("頂層資料夾", #folderOrder) },
+      jonasKB.westieNode(false)
     },
     dom.h2 { "資料夾" },
     dom.div { class = "jkb-muted jkb-section-caption", "依最新修改排序；點選可開啟該資料夾最近更新的筆記。" },
     dom.div { class = "jkb-grid", table.unpack(cards) },
     dom.h2 { "最近更新" },
     dom.div { class = "jkb-list", table.unpack(recent) }
-  })
+  }
+end
+
+function jonasKB.dashboard()
+  return widget.new { display = "block", content = jonasKB.dashboardNode,
+    refreshOn = {"jonas.pixelSpace.foldersChanged", "jonas.pixelSpace.westieChanged"} }
 end
 ```
 
