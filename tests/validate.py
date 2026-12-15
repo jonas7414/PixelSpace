@@ -93,13 +93,13 @@ for i=1,12 do fixtures[i]={name="F"..i.."/Note"..i,lastModified="2026-12-15T01:0
 fixtures[13]={name="F1/Second",lastModified="2026-12-14T01:00:00Z"}
 fixtures[14]={name="Root note"}
 result=jonasKB.dashboard().content()
-assert(#nodes(result,"jkb-folder")==8)
+assert(#nodes(result,"jkb-folder")==12)
 assert(#nodes(result,"jkb-note ")==10)
 assert(nodes(result,"jkb-stat-value")[1][1]=="14")
 assert(nodes(result,"jkb-stat-value")[2][1]=="12")
-nodes(result,"jkb-folder")[2].onclick(); assert(last=="F2/Note2")
+
 nodes(result,"jkb-note ")[3].onclick(); assert(last=="F3/Note3")
-assert(nodes(result,"jkb-folder")[1][2][1]=="2 篇筆記")
+assert(nodes(result,"jkb-folder")[1][2][1]=="2 個檔案")
 fixtures={{name="根目錄筆記"}}
 result=jonasKB.dashboard().content()
 assert(#nodes(result,"jkb-note ")==1)
@@ -232,7 +232,8 @@ assert(not removed["Notes2/keep.md"] and not removed["Library/Jonas/Theme.md"])
 assert(dispatched=="jonas.pixelSpace.foldersChanged")
 
 '''
-post += '\nlocal adapter=jonasKB\n' + (root/'tests/toolbar.lua').read_text() + '\n' + (root/'tests/managed_ai.lua').read_text() + '\n'
+pre += '\nlocal function indexRows() return fixtures end\n' + (root/'tests/folder_dom.lua').read_text() + '\n'
+post += '\nlocal adapter=jonasKB\n' + 'local prefix="jkb"\n' + (root/'tests/folder_index.lua').read_text() + '\n' + (root/'tests/toolbar.lua').read_text() + '\n' + (root/'tests/managed_ai.lua').read_text() + '\n'
 L=C.CDLL('liblua5.4.so.0')
 L.luaL_newstate.restype=C.c_void_p
 L.luaL_openlibs.argtypes=[C.c_void_p]

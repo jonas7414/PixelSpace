@@ -19,8 +19,8 @@ local function noteButton(page, extraClass)
     onclick = function() editor.open(name) end,
     dom.span {
       class = "jkb-note-text",
-      dom.span { class = "jkb-note-title", title },
-      dom.span { class = "jkb-muted", folder }
+      dom.span { class = "jkb-note-title", dom.text(title) },
+      dom.span { class = "jkb-muted", dom.text(folder) }
     },
     dom.span { class = "jkb-date", changed }
   }
@@ -43,6 +43,94 @@ local function stat(label, value)
   }
 end
 
+local prefix = "jkb"
+local current = ""
+local function visible(path)
+  if type(path)~="string" or path:find("^/") or path:find("[%c]") or path:find(":",1,true) then return false end
+  local lower=path:lower()
+  if lower:find("^library/") or lower=="config.md" or lower=="index.md" or lower=="home.md" then return false end
+  for part in path:gmatch("[^/]+") do
+    if part:sub(1,1)=="." or part=="_plug" or part=="@eaDir" then return false end
+  end
+  return true
+end
+
+local function contents(path,entries)
+  local base=path=="" and "" or path.."/"
+  local folders,counts,files={},{},{}
+  for _,entry in ipairs(entries) do
+    local key=entry.name
+    if visible(key) and (base=="" or key:sub(1,#base)==base) then
+      local rest=key:sub(#base+1)
+      local child=rest:match("^([^/]+)/")
+      if child then
+        if not counts[child] then table.insert(folders,child); counts[child]=0 end
+        counts[child]=counts[child]+1
+      elseif rest~="" then table.insert(files,rest) end
+    end
+  end
+  table.sort(folders)
+  table.sort(files)
+  return folders,counts,files
+end
+
+local function fileRow(base,name)
+  local path=base..name
+  local note=name:sub(-3)==".md"
+  local label=note and name:sub(1,-4) or name
+  local kind=note and "筆記" or (name:match("%.([%w]+)$") or "檔案"):upper()
+  return dom.button{type="button",class="jfi-file",onclick=function()
+    if not space.fileExists(path) then editor.flashNotification("檔案已移動，請重新整理索引。","warning"); return end
+    editor.navigate({path=path})
+  end,dom.span{class="jfi-type",dom.text(kind)},dom.span{dom.text(label)}}
+end
+
+local function folderIndex(inventory)
+  local host=dom.div{class="jfi"}
+  local show
+  local function nav(label,target)
+    return dom.button{type="button",onclick=function() show(target) end,dom.text(label)}
+  end
+  local function card(base,name,count)
+    return dom.button{type="button",class=prefix.."-folder",title="查看檔案清單",
+      onclick=function() show(base..name) end,
+      dom.strong{class=prefix.."-folder-title",dom.text(name)},
+      dom.span{class=prefix.."-muted",tostring(count).." 個檔案"}}
+  end
+  show=function(path,initial)
+    local entries=initial or space.listFiles()
+    local folders,counts,files=contents(path,entries)
+    local base=path=="" and "" or path.."/"
+    local rows=dom.div{class="jfi-content"}
+    local bar=dom.div{class="jfi-nav"}
+    if path~="" then
+      bar.appendChild(nav("上一層",path:match("^(.*)/[^/]+$") or ""))
+      bar.appendChild(nav("全部資料夾",""))
+      local part=""
+      for name in path:gmatch("[^/]+") do
+        part=part=="" and name or part.."/"..name
+        bar.appendChild(dom.span{"／"})
+        bar.appendChild(nav(name,part))
+      end
+      bar.appendChild(nav("重新整理",path))
+      rows.appendChild(bar)
+    end
+    local cards=dom.div{class=prefix.."-grid"}
+    for _,name in ipairs(folders) do cards.appendChild(card(base,name,counts[name])) end
+    if #folders>0 then rows.appendChild(cards) end
+    if path~="" then
+      rows.appendChild(dom.div{class="jfi-count",tostring(#folders).." 個子資料夾 · 本層 "..#files.." 個檔案"})
+      local list=dom.div{class="jfi-list"}
+      for _,name in ipairs(files) do list.appendChild(fileRow(base,name)) end
+      rows.appendChild(list)
+    elseif #folders==0 then rows.appendChild(dom.p{class=prefix.."-empty","尚無資料夾。"}) end
+    current=path
+    host.replaceChildren(rows)
+  end
+  show(current,inventory)
+  return host
+end
+
 function jonasKB.dashboardNode()
   local rows = query[[
     from p = index.contentPages()
@@ -50,38 +138,10 @@ function jonasKB.dashboardNode()
     order by p.lastModified desc
     select {name = p.name, lastModified = p.lastModified}
   ]]
-  local folders, folderOrder, recent = {}, {}, {}
-  for _, page in ipairs(rows) do
-    if #recent < 10 then
-      table.insert(recent, noteButton(page))
-    end
-    local folder = page.name:match("^([^/]+)/")
-    if folder then
-      if not folders[folder] then
-        folders[folder] = { count = 0, latest = page }
-        table.insert(folderOrder, folder)
-      end
-      folders[folder].count = folders[folder].count + 1
-    end
-  end
-
-  local cards = {}
-  for i = 1, math.min(#folderOrder, 8) do
-    local folder = folderOrder[i]
-    local data = folders[folder]
-    local target = data.latest.name
-    table.insert(cards, dom.button {
-      class = "jkb-folder",
-      type = "button",
-      onclick = function() editor.open(target) end,
-      dom.span { class = "jkb-folder-title", folder },
-      dom.span { class = "jkb-muted", tostring(data.count) .. " 篇筆記" },
-      dom.span { class = "jkb-folder-hint", "開啟最近更新" }
-    })
-  end
-  if #cards == 0 then
-    table.insert(cards, dom.div { class = "jkb-empty", "尚未建立資料夾；可透過左側 Space Tree 建立筆記。" })
-  end
+  local recent = {}
+  for i=1,math.min(#rows,10) do recent[i]=noteButton(rows[i]) end
+  local inventory = space.listFiles()
+  local topFolders = contents("",inventory)
   if #recent == 0 then
     table.insert(recent, dom.div { class = "jkb-empty", "尚無筆記，或索引仍在建立中。" })
   end
@@ -112,12 +172,12 @@ function jonasKB.dashboardNode()
     },
     dom.div {
       class = "jkb-summary-row",
-      dom.div { class = "jkb-stats", stat("筆記", #rows), stat("頂層資料夾", #folderOrder) },
+      dom.div { class = "jkb-stats", stat("筆記", #rows), stat("頂層資料夾", #topFolders) },
       jonasKB.westieNode(false)
     },
     dom.h2 { "資料夾" },
-    dom.div { class = "jkb-muted jkb-section-caption", "依最新修改排序；點選可開啟該資料夾最近更新的筆記。" },
-    dom.div { class = "jkb-grid", table.unpack(cards) },
+    dom.div { class = "jkb-muted jkb-section-caption", "點選資料夾查看檔案，數量包含子資料夾內的檔案。" },
+    folderIndex(inventory),
     dom.h2 { "最近更新" },
     dom.div { class = "jkb-list", table.unpack(recent) }
   }
@@ -158,6 +218,16 @@ end
 ```
 
 ```space-style
+.jfi { margin-bottom:24px; min-width:0; overflow-wrap:anywhere; }
+.jfi .jfi-nav { display:flex; flex-wrap:wrap; align-items:center; gap:6px; margin:0 0 12px; }
+.jfi .jfi-nav button,.jfi .jfi-file { font:inherit; color:var(--root-color); background:var(--panel-background-color); cursor:pointer; border:1px solid var(--ui-surface-border-color); border-radius:6px; padding:8px 12px; text-align:left; min-width:0; max-width:100%; overflow-wrap:anywhere; }
+.jfi .jfi-nav button { font-size:14px; }
+.jfi .jfi-nav button:last-child { margin-inline-start:auto; }
+.jfi .jfi-count { margin:14px 0 8px; font-size:13px; color:var(--subtle-color); }
+.jfi .jfi-list { display:grid; grid-template-columns:minmax(0,1fr); gap:5px; }
+.jfi .jfi-file { display:flex; align-items:center; gap:12px; min-height:44px; font-size:15px; }
+.jfi .jfi-type { flex:none; min-width:3em; text-align:center; font-size:12px; color:var(--ui-accent-color); }
+.jfi .jfi-file:hover,.jfi .jfi-nav button:hover,.jfi button:focus-visible { outline:1px solid var(--ui-accent-color); }
 .jkb-dashboard {
   box-sizing: border-box;
   width: 100%;

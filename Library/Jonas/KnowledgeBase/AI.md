@@ -404,7 +404,7 @@ function jonasKB.aiProfile()
   if not (js and js.window and js.window.requestAnimationFrame) then
     return buildProfile()
   end
-  local host=dom.div{class="ps-profile-host",dom.p{"讀取 AI 設定中…"}}
+  local host=dom.div{class="ps-profile-host sb-nav-native",dom.p{"讀取 AI 設定中…"}}
   js.window.requestAnimationFrame(function()
     local ok,form=pcall(buildProfile)
     if not ok then

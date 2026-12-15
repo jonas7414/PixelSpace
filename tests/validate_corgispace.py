@@ -168,7 +168,7 @@ controls[7].onclick(); assert(last=="Library/Jonas/CorgiSpace/Dark")
 controls[8].onclick(); assert(last==nil)
 controls[9].onclick(); assert(corgiSpace.preferences().name=="Corgi" and corgiSpace.preferences().companion)
 local dash=corgiSpace.dashboard().content()
-assert(#nodes(dash,"corgispace-empty")==0) -- empty message also has muted class
+assert(#nodes(dash,"corgispace-empty")==1) -- empty folder list
 assert(#nodes(dash,"corgispace-folder")==0)
 assert(#nodes(dash,"corgispace-note")==0)
 local actions=nodes(dash,"corgispace-button")
@@ -184,9 +184,9 @@ for i=1,12 do rows[i]={name="Folder"..i.."/Note"..i,lastModified="2026-12-15T01:
 rows[13]={name="Folder1/Another"}
 rows[14]={name="<script>literal & long note name</script>"}
 dash=corgiSpace.dashboard().content()
-assert(#nodes(dash,"corgispace-folder")==8)
+assert(#nodes(dash,"corgispace-folder")==13)
 assert(#nodes(dash,"corgispace-note")==10)
-nodes(dash,"corgispace-folder")[2].onclick(); assert(last=="Folder2/Note2")
+
 nodes(dash,"corgispace-note")[3].onclick(); assert(last=="Folder3/Note3")
 assert(nodes(dash,"corgispace-stat")[1][2][1]=="14")
 assert(nodes(dash,"corgispace-stat")[2][2][1]=="13") -- slash in literal name is a folder separator
@@ -348,7 +348,8 @@ local f=assert(io.open(FIXTURE,"w"))
 f:write(html(corgiSpace.dashboardNode()),html(corgiSpace.companion()),html(corgiSpace.settingsNode()))
 f:close()
 '''
-post += '\nlocal adapter=corgiSpace\n' + (root/'tests/toolbar.lua').read_text() + '\n' + (root/'tests/managed_ai.lua').read_text() + '\n'
+pre += '\nlocal function indexRows() return rows end\n' + (root/'tests/folder_dom.lua').read_text() + '\n'
+post += '\nlocal adapter=corgiSpace\n' + 'local prefix="corgispace"\n' + (root/'tests/folder_index.lua').read_text() + '\n' + (root/'tests/toolbar.lua').read_text() + '\n' + (root/'tests/managed_ai.lua').read_text() + '\n'
 L = C.CDLL("liblua5.4.so.0")
 L.luaL_newstate.restype = C.c_void_p
 L.luaL_openlibs.argtypes=[C.c_void_p]

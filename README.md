@@ -33,6 +33,10 @@ Install [justyns/silverbullet-ai](https://github.com/justyns/silverbullet-ai) se
 - Only the active theme styles the plug's chat panel, including conversations opened directly with `AI: Open Assistant`. This requires panel Space Styles and compatible upstream HTML. A changed plug layout may retain default styling. The plug's own command, history, approval dialogs and credentials stay under its control. No automatic note submission, additional provider, MCP server or Cloudflare exception is introduced. Sending content through the plug may share it with your configured provider.
 - If the plug is absent, AI controls stay hidden. To revert the styling select a different theme and reopen chat. Each library installs independently. Maintain the shared adapter in `Library/Jonas/KnowledgeBase/AI.md`, run `python3 scripts/sync_ai.py`, then verify with `python3 scripts/sync_ai.py --check` and both validation scripts.
 
+### 首頁資料夾索引
+
+兩套 Dashboard 都能逐層展開資料夾。卡片顯示子樹檔案總數，清單只列目前層級。只有附件的資料夾也會列出，空資料夾不顯示。已使用獨立擴充的 Space 請先在隔離環境驗證，再於切換時停用舊的 `Library/Jonas/FolderIndex.md`，保留 `Library/Jonas/SpaceHomepage.md`。回滾時先還原舊 Dashboard，再啟用獨立索引。
+
 ### 功能欄
 
 在功能欄切換 **窄版**（沿用 PixelSpace 960px、CorgiSpace 920px）與 **寬版**（填滿可用編輯區）。請先套用對應的深色或淺色主題。寬度由目前裝置的 Space 保存。

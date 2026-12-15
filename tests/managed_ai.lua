@@ -74,7 +74,7 @@ local attached
 inline[2].replaceChildren=function(child) attached=child end
 inline.open=true
 inline.ontoggle({target=inline})
-assert(attached and pending)
+assert(attached and pending and attached.class=="ps-profile-host sb-nav-native")
 local callback=pending
 pending=nil
 attached.replaceChildren=function(child) attached[1]=child end
