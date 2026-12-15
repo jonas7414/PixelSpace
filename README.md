@@ -33,11 +33,19 @@ Install [justyns/silverbullet-ai](https://github.com/justyns/silverbullet-ai) se
 - Only the active theme styles the plug's chat panel, including conversations opened directly with `AI: Open Assistant`. This requires panel Space Styles and compatible upstream HTML. A changed plug layout may retain default styling. The plug's own command, history, approval dialogs and credentials stay under its control. No automatic note submission, additional provider, MCP server or Cloudflare exception is introduced. Sending content through the plug may share it with your configured provider.
 - If the plug is absent, AI controls stay hidden. To revert the styling select a different theme and reopen chat. Each library installs independently. Maintain the shared adapter in `Library/Jonas/KnowledgeBase/AI.md`, run `python3 scripts/sync_ai.py`, then verify with `python3 scripts/sync_ai.py --check` and both validation scripts.
 
-### AI personal settings
+### AI 設定
 
-Open **個人化設定** from the companion, or run `PixelSpace: AI Profile` or `CorgiSpace: AI Profile`. Edit **關於我** and **回覆指示**, then choose **儲存設定**. **套用範例** only fills the form. **還原編輯** discards unsaved edits. Clear either field and save to remove that preference.
+在 PixelSpace 或 CorgiSpace 的首頁、西高地或柯基側欄按 **AI 設定**。右側面板只讀寫目前 Space。Jonas Notes 和 Clay Notes 需要分別更新主題和設定。使用前請備份設定頁。
 
-This requires SilverBullet's `config.persist`. Only changed `ai.chat.userInformation` and `ai.chat.userInstructions` values are written, separately, to the current Space's managed Library/Config. The two packages share these values within one Space. They are visible to others with access and sent to the configured chat model. Do not enter secrets. If another Space Lua block overrides either key, resolve that duplicate before retrying. Reopen the settings after a partial save and check both fields.
+| 展開區域 | 儲存位置 | 用法 |
+| --- | --- | --- |
+| 連線與預設模型 | `Library/justyns/AISettings.md` | 選擇預設模型。Gateway 限本機 `http://127.0.0.1:連接埠/api/v1`，只有服務確實更換連接埠時才修改。 |
+| 模型清單與向量索引 | `Library/justyns/AIModels.md` | 每行一個模型 ID。新增後儲存並重開面板，再選為預設。移除前先切換預設模型。Gateway 必須允許該模型。啟用或更換向量模型可能傳送筆記並產生費用，開關不代表建索引進度。 |
+| 個人資料與全域指令 | `Library/justyns/AIInstructions.md` | 編輯 `local rules` 文字，保留外層載入程式。首次更改「關於我」且檔案未定義該欄位時，會附加 userInformation 設定。 |
+
+每區各自儲存。完成後按 **重新載入**，重開 **AI 設定** 按 **刷新 AI**，再開新對話核對模型。設定頁可由 Space 成員讀取，請勿在表單填寫金鑰。面板不顯示或編輯 apiKey、useProxy、fetchModels，也不修改插件。舊版 Library/Config 如果另有相同鍵，可能覆蓋這些設定，請確認只保留一份生效的設定。
+
+支援 space-lua 內的直接字串、布林值、純字串模型表及 Lua 長字串。缺檔、動態運算、重複欄位或混合格式可能停用相關區域。只在三個檔案都不存在時沿用舊版個人化面板。寫入前再次比對原文，請避免同時從不同裝置修改同一頁。
 
 ## PixelSpace folder deletion and Westie
 

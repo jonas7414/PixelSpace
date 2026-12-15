@@ -349,6 +349,7 @@ local f=assert(io.open(FIXTURE,"w"))
 f:write(html(corgiSpace.dashboardNode()),html(corgiSpace.companion()),html(corgiSpace.settingsNode()))
 f:close()
 '''
+post += '\nlocal adapter=corgiSpace\n' + (root/'tests/managed_ai.lua').read_text() + '\n'
 L = C.CDLL("liblua5.4.so.0")
 L.luaL_newstate.restype = C.c_void_p
 L.luaL_openlibs.argtypes=[C.c_void_p]

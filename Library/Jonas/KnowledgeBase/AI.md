@@ -9,7 +9,7 @@ pageDecoration:
 ```space-lua
 jonasKB = jonasKB or {}
 
--- Do not inspect provider settings, chat history or API keys.
+-- Keep Gateway credentials out of the UI and notifications.
 local openAI = "AI: Open Assistant"
 local actions = {
   {"AI 助理", openAI},
@@ -33,11 +33,11 @@ local function control(item, css)
     type = "button", class = css, title = name,
     onclick = function()
       if not available()[name] then
-        editor.flashNotification("AI 指令未載入，請檢查 silverbullet-ai。", "warning")
+        editor.flashNotification("尚未載入功能 "..name.."，請確認 SilverBullet 和 silverbullet-ai 已載入。", "warning")
         return
       end
       local ok = pcall(editor.invokeCommand, name)
-      if not ok then editor.flashNotification("無法開啟 AI 功能，請執行 AI: Connectivity Test。", "error") end
+      if not ok then editor.flashNotification("無法開啟 "..name, "error") end
     end,
     item[1]
   }
@@ -57,7 +57,276 @@ local function profileButton(label, callback, css)
   return dom.button { type = "button", class = css or "ps-profile-action", onclick = callback, label }
 end
 
+-- Parse only literal values in executable fences. Never evaluate page text.
+local prefix = "Library/justyns/AI"
+local function tokens(src)
+  local list, fence, pos = {}, string.rep(string.char(96),3), 1
+  while true do
+    local first, start = src:find(fence.."space%-lua[ \t]*\r?\n",pos)
+    if not first then break end
+    local stop = assert(src:find("\n"..fence,start+1,true))
+    local i = start+1
+    while i < stop do
+      local c = src:sub(i,i)
+      local comment = src:sub(i,i+1)=="--"
+      if comment then i=i+2 end
+      local eq = src:sub(i,i+80):match("^%[(=*)%[")
+      local last,value,kind
+      if eq then
+        local a,b = src:find("]"..eq.."]",i+#eq+2,true)
+        last=assert(b)
+        value=src:sub(i+#eq+2,a-1):gsub("^\r?\n","")
+        kind="long"
+      elseif comment then
+        last=assert(src:find("\n",i,true))-1
+      elseif c=='"' or c=="'" then
+        last=i+1
+        while last<stop and src:sub(last,last)~=c do
+          if src:sub(last,last)=="\\" then last=last+1 end
+          last=last+1
+        end
+        value=src:sub(i+1,last-1)
+        kind="quoted"
+      elseif c:match("[%a_]") then
+        local _,e=src:find("[%a_][%w_]*",i)
+        last=e
+      else last=i end
+      assert(last<stop)
+      if not comment and not c:match("%s") then
+        table.insert(list,{a=i,b=last,key=src:sub(i,last),value=value,kind=kind})
+      end
+      i=last+1
+    end
+    table.insert(list,{key="END"})
+    pos=stop+1+#fence
+  end
+  return list
+end
+
+local function field(t,name)
+  local found
+  for i,x in ipairs(t) do
+    local nextKey=t[i+1] and t[i+1].key
+    local n
+    if x.key==name and nextKey=="=" and t[i+2].key~="=" then
+      if name~="rules" or (i>1 and t[i-1].key=="local") then n=i+2 end
+    elseif x.value and (x.value==name or x.value:sub(-#name-1)=="."..name) then
+      if nextKey=="," and i>1 and t[i-1].key=="(" then n=i+2 end
+      if nextKey=="]" and t[i+2].key=="=" then n=i+3 end
+    end
+    if n then assert(not found); found=n end
+  end
+  if not found then return nil end
+  local x=t[found]
+  local j=found+1
+  if name=="preferredModels" then
+    assert(x.key=="{")
+    local models={}
+    while t[j].key~="}" do
+      table.insert(models,assert(t[j].value))
+      j=j+1
+      if t[j].key=="," then j=j+1 else assert(t[j].key=="}") end
+    end
+    x.b=t[j].b
+    x.value=table.concat(models,"\n")
+    j=j+1
+  elseif name=="indexEmbeddings" then
+    assert(x.key=="true" or x.key=="false")
+    x.value=x.key
+  else
+    assert(x.value and (x.kind=="long" or not x.value:find("\\",1,true)))
+  end
+  local after=t[j].key
+  assert(after=="," or after=="}" or after==")" or after==";" or after=="END" or after:match("^[%a_]"))
+  return x
+end
+
+local function parsePage(part,src)
+  local t=tokens(src)
+  if part=="Settings" then
+    return {url=assert(field(t,"baseUrl")),model=assert(field(t,"defaultTextModel"))}
+  elseif part=="Models" then
+    return {models=assert(field(t,"preferredModels")),embedding=assert(field(t,"defaultEmbeddingModel")),index=assert(field(t,"indexEmbeddings"))}
+  end
+  return {rules=assert(field(t,"rules")),info=field(t,"userInformation")}
+end
+
+local function longText(s)
+  assert(not s:find(string.rep(string.char(96),3),1,true) and not s:find("%z"))
+  local eq="="
+  while (s.."]"):find("]"..eq.."]",1,true) do eq=eq.."=" end
+  return "["..eq.."[\n"..s.."]"..eq.."]"
+end
+
+local function edit(src,fields,changes)
+  local patches={}
+  for k,v in pairs(changes) do
+    local x=assert(fields[k])
+    table.insert(patches,{a=x.a,b=x.b,value=v})
+  end
+  table.sort(patches,function(a,b) return a.a>b.a end)
+  for _,p in ipairs(patches) do src=src:sub(1,p.a-1)..p.value..src:sub(p.b+1) end
+  return src
+end
+
+local function modelList(lines)
+  local ids,seen={},{}
+  for id in lines:gmatch("[^\r\n]+") do
+    id=id:match("^%s*(.-)%s*$")
+    if id~="" then
+      assert(id:match("^[%w_.%-]+/[%w_.:/%-]+$") and not seen[id])
+      seen[id]=true
+      table.insert(ids,id)
+    end
+  end
+  assert(#ids>0)
+  return ids,seen
+end
+
+local function managedPanel()
+  local function read(part)
+    local src=space.readPage(prefix..part)
+    return src,parsePage(part,src)
+  end
+  local busy=false
+  local function section(part,title,build)
+    local ok,node=pcall(function()
+      local src,f=read(part)
+      local function save(make)
+        if busy then return end
+        busy=true
+        local reason="欄位格式有誤，未儲存。"
+        local success=pcall(function()
+          local function check(test,msg)
+            if not test then reason=msg; error("invalid") end
+          end
+          check(not system.getMode or system.getMode()=="rw","目前為唯讀。")
+          check(not editor.getCurrentPage or editor.getCurrentPage()~=prefix..part,"請先關閉正在編輯的設定筆記。")
+          local updated=make(f,src,check)
+          check(updated~=src,"設定沒有變更。")
+          local parsed=parsePage(part,updated)
+          reason="設定已變更或無法讀取，請重新開啟面板。"
+          assert(space.readPage(prefix..part)==src)
+          reason="無法確認儲存結果，請重新開啟面板。"
+          assert(space.writePage(prefix..part,updated)~=false)
+          assert(space.readPage(prefix..part)==updated)
+          src,f=updated,parsed
+        end)
+        busy=false
+        if success then editor.flashNotification("已儲存「"..title.."」。完成編輯後按「重新載入」。")
+        else editor.flashNotification(reason,"warning") end
+      end
+      return build(f,save)
+    end)
+    if not ok then node=dom.p{"無法讀取或辨識 AI"..part..".md，已停用此區寫入。"} end
+    return dom.details{class="ps-section",dom.summary{title},node}
+  end
+  local function input(key,value,rows)
+    local el=dom.textarea{class="ps-field-"..key,rows=tostring(rows),spellcheck="false"}
+    el.value=value
+    return el
+  end
+  local function submit(label,save,make)
+    return profileButton(label,function() save(make) end,"ps-profile-save")
+  end
+  local settings=section("Settings","連線與預設模型",function(f,save)
+    assert(f.url.value:match("^http://127%.0%.0%.1:%d+/api/v1$"))
+    local url=input("url",f.url.value,2)
+    local _,m=read("Models")
+    local ids,initial=modelList(m.models.value)
+    local options={}
+    for _,id in ipairs(ids) do
+      table.insert(options,dom.option{value="openrouter:"..id,selected=f.model.value=="openrouter:"..id and "selected" or nil,id})
+    end
+    if not initial[f.model.value:match("^openrouter:(.+)$")] then
+      table.insert(options,1,dom.option{value="",selected="selected","請選擇清單內的模型"})
+    end
+    local model=dom.select{class="ps-field-default",table.unpack(options)}
+    model.value=initial[f.model.value:match("^openrouter:(.+)$")] and f.model.value or ""
+    return dom.div{class="ps-section-body",
+      dom.label{"預設對話模型",model},dom.label{"OpenRouter Gateway",url},
+      dom.p{"僅限 NAS 本機 Gateway。變更連接埠會改變憑證接收服務，請確認目的地可信。"},
+      submit("儲存連線",save,function(old,src,check)
+        local _,latest=read("Models")
+        local _,allowed=modelList(latest.models.value)
+        check(allowed[model.value:match("^openrouter:(.+)$")],"請重新開啟面板並選擇清單內的模型。")
+        local port=tonumber(url.value:match("^http://127%.0%.0%.1:(%d+)/api/v1$") or "")
+        check(port and port>0 and port<=65535,"僅接受 http://127.0.0.1:連接埠/api/v1。")
+        local changes={}
+        if model.value~=old.model.value then changes.model='"'..model.value..'"' end
+        if url.value~=old.url.value then
+          check(editor.confirm("確認此 NAS 連接埠由可信任的 Gateway 使用？"),"已取消。")
+          changes.url='"'..url.value..'"'
+        end
+        return edit(src,old,changes)
+      end)}
+  end)
+  local models=section("Models","模型清單與向量索引",function(f,save)
+    local list=input("models",f.models.value,6)
+    local embedding=input("embedding",f.embedding.value,2)
+    local index=dom.select{class="ps-field-index",dom.option{value="false",selected=f.index.value=="false" and "selected" or nil,"關閉"},dom.option{value="true",selected=f.index.value=="true" and "selected" or nil,"啟用"}}
+    index.value=f.index.value
+    return dom.div{class="ps-section-body",
+      dom.label{"對話模型，每行一個 ID",list},dom.p{"新增後須由 Gateway 允許。儲存後重新開啟面板即可選取。"},
+      dom.label{"向量模型",embedding},dom.label{"向量索引",index},
+      dom.p{"開關只代表設定。索引可能傳送筆記並產生費用。"},
+      submit("儲存模型",save,function(old,src,check)
+        local ids,allowed=modelList(list.value)
+        local _,settingsNow=read("Settings")
+        check(allowed[settingsNow.model.value:match("^openrouter:(.+)$")],"請先切換預設模型，再移除目前使用的模型。")
+        assert(embedding.value:match("^openrouter:[%w_.%-]+/[%w_.:/%-]+$"))
+        assert(index.value=="true" or index.value=="false")
+        local changes={}
+        if table.concat(ids,"\n")~=old.models.value then
+          check(not src:sub(old.models.a,old.models.b):find("--",1,true),"清單內有註解，已停止覆寫。")
+          changes.models='{"'..table.concat(ids,'", "')..'"}'
+        end
+        if embedding.value~=old.embedding.value then changes.embedding='"'..embedding.value..'"' end
+        if index.value~=old.index.value then changes.index=index.value end
+        if index.value=="true" and (changes.index or changes.embedding) then
+          check(editor.confirm("索引可能將筆記送至模型服務並產生費用。確認繼續？"),"已取消。")
+        end
+        return edit(src,old,changes)
+      end)}
+  end)
+  local instructions=section("Instructions","個人資料與全域指令",function(f,save)
+    local original=f.info and f.info.value or config.get(infoKey,"")
+    local info=input("info",original,3)
+    local rules=input("rules",f.rules.value,12)
+    return dom.div{class="ps-section-body",
+      dom.label{"關於我",info},dom.label{"回答、搜尋與歸檔規則",rules},
+      dom.p{"保留原有載入邏輯。請勿輸入憑證。"},
+      profileButton("套用職業範例",function() info.value=exampleInfo end),
+      submit("儲存指令",save,function(old,src,check)
+        local changes={}
+        local append=""
+        if rules.value~=old.rules.value then changes.rules=longText(rules.value) end
+        if old.info then
+          if info.value~=old.info.value then changes.info=longText(info.value) end
+        elseif info.value~=original then
+          check(not src:find("userInformation",1,true),"個人資料載入方式不明，未寫入。")
+          local fence=string.rep(string.char(96),3)
+          append="\n\n"..fence.."space-lua\nconfig.set(\"ai.chat.userInformation\", "..longText(info.value)..")\n"..fence.."\n"
+        end
+        return edit(src,old,changes)..append
+      end)}
+  end)
+  return dom.div{class="ps-profile",dom.p{"僅修改目前 Space。各區分別儲存，關閉面板會捨棄未儲存的內容。"},
+    settings,models,instructions,
+    dom.p{"全部儲存後先重新載入，再開啟此面板刷新 AI，並開始新對話。"},
+    dom.div{class="ps-profile-row",control({"重新載入","System: Reload"},"ps-profile-action"),
+      control({"刷新 AI","AI: Refresh Config"},"ps-profile-action")}}
+end
+
 function jonasKB.aiProfile()
+  if space and space.readPage then
+    if not space.fileExists then return managedPanel() end
+    for _,part in ipairs({"Settings","Models","Instructions"}) do
+      local ok,exists=pcall(space.fileExists,prefix..part..".md")
+      if not ok or exists then return managedPanel() end
+    end
+  end
+  -- Legacy profile for spaces without any managed files.
   if not config or not config.get or not config.persist then
     return dom.p { "此版本缺少 config.persist，請更新 SilverBullet。" }
   end
@@ -124,7 +393,7 @@ end
 
 if view and view.define then
   view.define {
-    name = profileView, title = "AI 個人化設定", command = "PixelSpace: AI Profile",
+    name = profileView, title = "AI 設定", command = "PixelSpace: AI Profile",
     dock = "rhs", content = jonasKB.aiProfile
   }
 end
@@ -136,7 +405,10 @@ end
 function jonasKB.aiControls(compact)
   local commands = available()
   if not commands[openAI] then return nil end
-  if compact then return control(actions[1], "jkb-action ps-ai-open") end
+  if compact then
+    return dom.div{class="ps-quick",control(actions[1],"jkb-action ps-ai-open"),
+      profileButton("AI 設定",openProfile,"jkb-action ps-quick-settings")}
+  end
   local buttons = {}
   for _, item in ipairs(actions) do
     if commands[item[2]] then
@@ -144,14 +416,21 @@ function jonasKB.aiControls(compact)
     end
   end
   if view and view.open and view.define then
-    table.insert(buttons, profileButton("個人化設定",openProfile,"ps-ai-button ps-profile-entry"))
+    table.insert(buttons, profileButton("AI 設定",openProfile,"ps-ai-button ps-profile-entry"))
   end
   return dom.div { class = "ps-ai-tools", table.unpack(buttons) }
 end
 ```
 
 ```space-style
-.ps-profile { display:grid; gap:14px; padding:12px; color:var(--root-color); font:14px/1.55 system-ui,sans-serif; }
+.ps-quick { display:contents; }
+.ps-section { border:1px solid var(--ui-surface-border-color); border-radius:8px; min-width:0; overflow:hidden; }
+.ps-section summary { cursor:pointer; padding:12px; font-weight:600; background:var(--panel-background-color); }
+.ps-section summary::marker { color:var(--ui-accent-color); }
+.ps-section-body { display:grid; gap:12px; padding:12px; grid-template-columns:minmax(0,1fr); }
+.ps-profile select { box-sizing:border-box; min-height:42px; width:100%; min-width:0; border-radius:6px; padding:6px; color:inherit; background:var(--root-background-color); border:1px solid var(--ui-surface-border-color); font:inherit; }
+.ps-profile :is(summary,select):focus-visible { outline:2px solid var(--ui-accent-color); outline-offset:-2px; }
+.ps-profile { display:grid; grid-template-columns:minmax(0,1fr); gap:14px; padding:12px; color:var(--root-color); font:14px/1.55 system-ui,sans-serif; }
 .ps-profile p { margin:0; font-size:12px; color:var(--subtle-color); }
 .ps-profile label { display:grid; min-width:0; gap:6px; font-weight:600; }
 .ps-profile textarea { box-sizing:border-box; width:100%; min-width:0; resize:vertical; padding:10px; border:1px solid var(--ui-surface-border-color); border-radius:6px; background:var(--root-background-color); color:inherit; font:400 14px/1.6 system-ui,sans-serif; }

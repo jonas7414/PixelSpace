@@ -233,6 +233,7 @@ assert(not removed["Notes2/keep.md"] and not removed["Library/Jonas/Theme.md"])
 assert(dispatched=="jonas.pixelSpace.foldersChanged")
 
 '''
+post += '\nlocal adapter=jonasKB\n' + (root/'tests/managed_ai.lua').read_text() + '\n'
 L=C.CDLL('liblua5.4.so.0')
 L.luaL_newstate.restype=C.c_void_p
 L.luaL_openlibs.argtypes=[C.c_void_p]
