@@ -36,7 +36,7 @@ command={define=function(v) commands[v.name]=v end}
 function query(q) assert(q:find("index.contentPages",1,true)); return fixtures end
 dom = setmetatable({}, {__index = function(_, tag) return function(spec) spec.tag = tag; return spec end end})
 widget={new=function(n) return n end}
-editor={open=function(p) last=p end,invokeCommand=function(p) last=p end,openCommandPalette=function() last="palette" end, prompt=function() return prompt end, filterBox=function() return picked end, flashNotification=function(n) last=n end}
+editor={navigate=function(p) last=p end,open=function(p) last=p end,invokeCommand=function(p) last=p end,openCommandPalette=function() last="palette" end, prompt=function() return prompt end, filterBox=function() return picked end, flashNotification=function(n) last=n end}
 theme={setDeviceTheme=function(p) last=p end}
 local function find(node, cls, out)
  if type(node) ~= "table" then return end
@@ -48,6 +48,22 @@ post='''
 local function nodes(node, cls)
  local out = {}; find(node, cls, out); return out
 end
+local home = registered["jonas.pixelspace.dashboard"]
+assert(home.dock=="page-top" and home.frame=="minimal" and home.defaultOpen)
+commands["PixelSpace: Home"].run()
+assert(last=="Library/Jonas/KnowledgeBase/Home")
+local current, body = last, "<!-- pixelspace-home -->"
+editor.getCurrentPage=function() return current end
+editor.getText=function() return body end
+assert(home.content().class=="jkb-dashboard")
+assert(home.refreshOn[1]=="jonas.pixelSpace.foldersChanged" and home.refreshOn[2]=="jonas.pixelSpace.westieChanged")
+current="Corgi/Home"; assert(home.content()==nil)
+current="Notes/A"; assert(home.content()==nil)
+current="Jonas/Home"; assert(home.content().class=="jkb-dashboard")
+body="My own home"; assert(home.content()==nil)
+body="${jonasKB.dashboard()}"; assert(home.content()==nil)
+current=last; assert(home.content()==nil)
+body=""; assert(home.content().class=="jkb-dashboard")
 result=jonasKB.dashboard().content()
 assert(#nodes(result,"jkb-empty")==2)
 assert(#nodes(result,"jkb-action")==6)
@@ -173,8 +189,8 @@ for mode in ['Dark','Light']:
   assert 'http://' not in stylesheet and 'https://' not in stylesheet
 assert 'prefers-reduced-motion' in css and 'max-width: 600px' in css
 assert 'prefers-reduced-motion: reduce' in css and 'jkb-idle' in css and 'jkb-twinkle' in css
-assert (root/'examples/Home.md').read_text().strip().endswith('${jonasKB.dashboard()}')
-assert (lib/'Home.md').read_text().strip().endswith('${jonasKB.dashboard()}')
+assert (root/'examples/Home.md').read_text().strip().endswith('<!-- pixelspace-home -->')
+assert (lib/'Home.md').read_text().strip().endswith('<!-- pixelspace-home -->')
 print('PASS: CSS structural checks, local-only styles, mobile/reduced-motion rules, dashboard reference')
 if args.browser:
  from playwright.sync_api import sync_playwright

@@ -10,11 +10,9 @@ In SilverBullet, open **Workbench → Libraries → Install** and enter:
 github:jonas7414/PixelSpace@main/Library/Jonas/KnowledgeBase.md
 ```
 
-Select **PixelSpace Dark** or **PixelSpace Light** via `Theme: Select`. To set the Space default, use Workbench → Configuration → Appearance → Theme. Open the dashboard at `Library/Jonas/KnowledgeBase/Home`, or create a content page named `Jonas/Home` with the expression below, then set that page as the Index page in Space settings.
+Select **PixelSpace Dark** or **PixelSpace Light** via `Theme: Select`. To set the Space default, use Workbench → Configuration → Appearance → Theme. Run `PixelSpace: Home` to open the native page-top dashboard. Set **Space settings → General → Index page** to `Library/Jonas/KnowledgeBase/Home` (without .md). Requires SilverBullet with page-docked `view.define` support.
 
-```text
-${jonasKB.dashboard()}
-```
+To keep `Jonas/Home` as your index, replace only the old inline expression with the marker `<!-- pixelspace-home -->` as shown in examples/Home.md, then reopen the page. Other notes are untouched. For older builds or rollback, restore `${jonasKB.dashboard()}` in your personal home. The inline version can show source when clicked.
 
 Enable the native folder tree with `Navigate: Tree`. Save your layout in Workbench → Configuration → Layout.
 
@@ -34,7 +32,7 @@ github:jonas7414/PixelSpace@main/REPO.md
 
 ## Existing Jonas Knowledge Base installations
 
-The package retains the existing internal page paths under `Library/Jonas/KnowledgeBase` to avoid breaking selected theme IDs or the existing `Jonas/Home` expression. Only the display names change.
+The package retains the existing internal page paths under `Library/Jonas/KnowledgeBase` to avoid breaking selected theme IDs or the existing `Jonas/Home` expression.
 
 Back up the old library pages outside the Space before installing from the remote URI. If the existing locally copied library prevents installation, move only those old package files out of the Space first, then install via Workbench. Do not remove existing notes or the entire Library. Existing `Jonas/Home` can remain untouched.
 

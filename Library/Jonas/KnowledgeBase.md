@@ -18,6 +18,6 @@ files:
 - [[Library/Jonas/KnowledgeBase/Home|PixelSpace Dashboard]]
 
 Choose a theme using Theme: Select. Open the native folder tree with Navigate: Tree.
-Existing Jonas/Home pages may keep using the same dashboard expression.
+Open PixelSpace: Home for the native dashboard. Set the Index page to Library/Jonas/KnowledgeBase/Home.
 
 Use PixelSpace: Delete Folder to delete a folder recursively after confirmation. Use PixelSpace: Westie for the optional sidebar.

@@ -2,4 +2,4 @@
 description: PixelSpace dashboard.
 ---
 
-${jonasKB.dashboard()}
+<!-- pixelspace-home -->
