@@ -33,6 +33,12 @@ Install [justyns/silverbullet-ai](https://github.com/justyns/silverbullet-ai) se
 - Only the active theme styles the plug's chat panel, including conversations opened directly with `AI: Open Assistant`. This requires panel Space Styles and compatible upstream HTML. A changed plug layout may retain default styling. The plug's own command, history, approval dialogs and credentials stay under its control. No automatic note submission, additional provider, MCP server or Cloudflare exception is introduced. Sending content through the plug may share it with your configured provider.
 - If the plug is absent, AI controls stay hidden. To revert the styling select a different theme and reopen chat. Each library installs independently. Maintain the shared adapter in `Library/Jonas/KnowledgeBase/AI.md`, run `python3 scripts/sync_ai.py`, then verify with `python3 scripts/sync_ai.py --check` and both validation scripts.
 
+### AI personal settings
+
+Open **個人化設定** from the companion, or run `PixelSpace: AI Profile` or `CorgiSpace: AI Profile`. Edit **關於我** and **回覆指示**, then choose **儲存設定**. **套用範例** only fills the form. **還原編輯** discards unsaved edits. Clear either field and save to remove that preference.
+
+This requires SilverBullet's `config.persist`. Only changed `ai.chat.userInformation` and `ai.chat.userInstructions` values are written, separately, to the current Space's managed Library/Config. The two packages share these values within one Space. They are visible to others with access and sent to the configured chat model. Do not enter secrets. If another Space Lua block overrides either key, resolve that duplicate before retrying. Reopen the settings after a partial save and check both fields.
+
 ## PixelSpace folder deletion and Westie
 
 - Run `PixelSpace: Delete Folder` or use the dashboard's 刪除資料夾 action. Select an eligible folder, review the note/attachment counts, then type the exact path to confirm permanent recursive file deletion. Protected library/config/home/index files, non-writable files and currently open descendants are blocked. The file list is checked again before deletion. Empty physical directories are not explicitly removed.

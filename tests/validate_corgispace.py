@@ -204,7 +204,7 @@ do
   system = {listCommands=function() return registry end}
   assert(corgiSpace.aiControls(false)==nil)
   registry[names[1]] = {}
-  assert(#corgiSpace.aiControls(false)==1)
+  assert(#corgiSpace.aiControls(false)==2)
   for _,name in ipairs(names) do registry[name]={} end
   local launch=nodes(corgiSpace.dashboard().content(),"corgispace-button ps-ai-open")
   assert(#launch==1)
@@ -212,6 +212,50 @@ do
   local controls=nodes(corgiSpace.companion(),"ps-ai-button")
   assert(#controls==6)
   for i,control in ipairs(controls) do control.onclick(); assert(last==names[i]) end
+  local entry=nodes(corgiSpace.aiControls(false),"ps-ai-button ps-profile-entry")
+  assert(#entry==1)
+  entry[1].onclick()
+  assert(last=="jonas.CorgiSpace.aiProfile")
+  local profile=registered[last]
+  assert(profile and profile.dock=="rhs" and profile.command=="CorgiSpace: AI Profile")
+  local originalConfig=config
+  local infoKey,instKey="ai.chat.userInformation","ai.chat.userInstructions"
+  local values={[infoKey]="existing",[instKey]="previous",["ai.chat.enableTools"]=true}
+  local writes=0
+  config={get=function(k,d) return values[k] or d end,persist=function(k,v)
+    assert(k==infoKey or k==instKey)
+    writes=writes+1
+    values[k]=v
+  end}
+  registry["AI: Refresh Config"]={}
+  local invoke,refreshed=editor.invokeCommand,false
+  editor.invokeCommand=function(n) refreshed=n=="AI: Refresh Config" end
+  local form=profile.content()
+  local info=nodes(form,"ps-profile-info")[1]
+  local instructions=nodes(form,"ps-profile-instructions")[1]
+  local actions=nodes(form,"ps-profile-action")
+  local save=nodes(form,"ps-profile-save")[1]
+  assert(info.value=="existing" and instructions.value=="previous")
+  actions[1].onclick()
+  assert(info.value=="I am an Embedded Linux and BSP engineer." and instructions.value:find("繁體中文") and writes==0)
+  actions[2].onclick()
+  assert(info.value=="existing" and instructions.value=="previous")
+  actions[1].onclick()
+  save.onclick()
+  assert(writes==2 and refreshed and values["ai.chat.enableTools"])
+  assert(nodes(profile.content(),"ps-profile-instructions")[1].value==instructions.value)
+  instructions.value='line one'..string.char(10)..'繁體中文 "quotes" ]]'
+  save.onclick()
+  assert(writes==3 and values[instKey]==instructions.value)
+  info.value=""
+  system.getMode=function() return "ro" end
+  save.onclick(); assert(writes==3)
+  system.getMode=nil
+  save.onclick(); assert(writes==4 and values[infoKey]=="")
+  values[instKey]="another edit"
+  save.onclick(); assert(writes==4)
+  editor.invokeCommand=invoke
+  config=originalConfig
   registry[names[1]]=nil
   controls[1].onclick(); assert(last:find("silverbullet-ai",1,true))
   system.listCommands=function() error("not ready") end

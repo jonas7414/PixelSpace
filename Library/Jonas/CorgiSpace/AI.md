@@ -43,6 +43,96 @@ local function control(item, css)
   }
 end
 
+local profileView = "jonas.CorgiSpace.aiProfile"
+local infoKey = "ai.chat.userInformation"
+local instructionsKey = "ai.chat.userInstructions"
+local exampleInfo = "I am an Embedded Linux and BSP engineer."
+local exampleInstructions = [[請使用繁體中文回答。
+優先參考知識庫中的筆記。
+保持技術內容精確。
+回答時盡可能附上相關筆記名稱。
+程式碼不要加入 Emoji。]]
+
+local function profileButton(label, callback, css)
+  return dom.button { type = "button", class = css or "ps-profile-action", onclick = callback, label }
+end
+
+function corgiSpace.aiProfile()
+  if not config or not config.get or not config.persist then
+    return dom.p { "此版本缺少 config.persist，請更新 SilverBullet。" }
+  end
+  local originalInfo = config.get(infoKey, "")
+  local originalInstructions = config.get(instructionsKey, "")
+  if type(originalInfo) ~= "string" or type(originalInstructions) ~= "string" then
+    return dom.p { "AI 設定格式異常，請檢查 Library/Config。" }
+  end
+  local info = dom.textarea { class = "ps-profile-info", rows = "3", placeholder = "職業、專長或常用技術" }
+  local instructions = dom.textarea { class = "ps-profile-instructions", rows = "9", placeholder = "回答語言、格式與偏好" }
+  local function fill(a, b)
+    info.value = a
+    instructions.value = b
+  end
+  fill(originalInfo, originalInstructions)
+  local busy = false
+  local function save()
+    if busy then return end
+    local a,b = info.value,instructions.value
+    if type(a) ~= "string" or type(b) ~= "string" then
+      editor.flashNotification("無法讀取欄位，未儲存。","error")
+      return
+    end
+    if system and system.getMode and system.getMode() ~= "rw" then
+      editor.flashNotification("目前無法寫入此 Space。","warning")
+      return
+    end
+    if config.get(infoKey,"") ~= originalInfo or config.get(instructionsKey,"") ~= originalInstructions then
+      editor.flashNotification("設定已變更，請重新開啟面板再編輯。","warning")
+      return
+    end
+    if a == originalInfo and b == originalInstructions then
+      editor.flashNotification("設定沒有變更。","info")
+      return
+    end
+    busy = true
+    local ok = pcall(function()
+      if a ~= originalInfo then config.persist(infoKey,a) end
+      if b ~= originalInstructions then config.persist(instructionsKey,b) end
+    end)
+    busy = false
+    if not ok or config.get(infoKey,"") ~= a or config.get(instructionsKey,"") ~= b then
+      editor.flashNotification("設定可能只儲存了一部分，請檢查 Library/Config 是否有重複設定，再重新開啟面板。","error")
+      return
+    end
+    originalInfo,originalInstructions = a,b
+    if available()["AI: Refresh Config"] and pcall(editor.invokeCommand,"AI: Refresh Config") then
+      editor.flashNotification("已儲存並重新載入 AI 設定。")
+    else
+      editor.flashNotification("已儲存，請執行 AI: Refresh Config。","warning")
+    end
+  end
+  return dom.div { class = "ps-profile",
+    dom.p { "同一 Space 共用。聊天時會傳送給模型，請勿填入密鑰。" },
+    dom.label { "關於我", info },
+    dom.label { "回覆指示", instructions },
+    dom.div { class = "ps-profile-row",
+      profileButton("套用範例",function() fill(exampleInfo,exampleInstructions) end),
+      profileButton("還原編輯",function() fill(originalInfo,originalInstructions) end)
+    },
+    profileButton("儲存設定",save,"ps-profile-save")
+  }
+end
+
+if view and view.define then
+  view.define {
+    name = profileView, title = "AI 個人化設定", command = "CorgiSpace: AI Profile",
+    dock = "rhs", content = corgiSpace.aiProfile
+  }
+end
+
+local function openProfile()
+  view.open(profileView)
+end
+
 function corgiSpace.aiControls(compact)
   local commands = available()
   if not commands[openAI] then return nil end
@@ -53,11 +143,24 @@ function corgiSpace.aiControls(compact)
       table.insert(buttons, control(item, "ps-ai-button"))
     end
   end
+  if view and view.open and view.define then
+    table.insert(buttons, profileButton("個人化設定",openProfile,"ps-ai-button ps-profile-entry"))
+  end
   return dom.div { class = "ps-ai-tools", table.unpack(buttons) }
 end
 ```
 
 ```space-style
+.ps-profile { display:grid; gap:14px; padding:12px; color:var(--root-color); font:14px/1.55 system-ui,sans-serif; }
+.ps-profile p { margin:0; font-size:12px; color:var(--subtle-color); }
+.ps-profile label { display:grid; min-width:0; gap:6px; font-weight:600; }
+.ps-profile textarea { box-sizing:border-box; width:100%; min-width:0; resize:vertical; padding:10px; border:1px solid var(--ui-surface-border-color); border-radius:6px; background:var(--root-background-color); color:inherit; font:400 14px/1.6 system-ui,sans-serif; }
+.ps-profile-row { display:flex; gap:6px; flex-wrap:wrap; }
+.ps-profile button { flex:1; font:inherit; min-height:40px; padding:6px; border-radius:5px; background:var(--panel-background-color); border:1px solid var(--ui-surface-border-color); color:inherit; cursor:pointer; }
+.ps-profile .ps-profile-save { background:var(--ui-accent-color); color:var(--ui-accent-contrast-color); font-weight:600; }
+.ps-profile :is(button,textarea):focus-visible { outline:2px solid var(--ui-accent-color); outline-offset:1px; }
+.ps-ai-tools .ps-profile-entry { grid-column:1/-1; }
+@media (pointer:coarse) { .ps-profile textarea { font-size:16px; } .ps-profile button { min-height:44px; } }
 .corgispace-panel .ps-ai-tools {
   display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,104px),1fr));
   gap:6px; margin-top:12px; padding-top:12px; border-top:1px solid var(--ui-surface-border-color);
