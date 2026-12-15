@@ -6,6 +6,7 @@ for page in ("Workspace.md","FolderActions.md"):
     text=(root/"KnowledgeBase"/page).read_text()
     target=root/"CorgiSpace"/page
     for old,new in [
+        (".jkb-westie-scene:not(.jkb-westie-still) .jkb-westie-pet",".corgispace-scene:not(.corgispace-motion-off) .corgispace-pet-toggle"),
         ("jonasKB","corgiSpace"),("PixelSpace","CorgiSpace"),("pixelSpace","corgiSpace"),
         ("pixelspace","corgispace"),("Library/Jonas/KnowledgeBase/","Library/Jonas/CorgiSpace/"),
         ("jkb-dashboard","corgispace-dashboard"),("960px","920px")

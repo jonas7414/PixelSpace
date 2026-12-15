@@ -180,11 +180,14 @@ function jonasKB.dashboardNode()
       dom.div { class = "jkb-stats", stat("筆記", #rows), stat("頂層資料夾", #topFolders) },
       jonasKB.westieNode(false)
     },
+    jonasKB.layout(dom.div {
     dom.h2 { "資料夾" },
     dom.div { class = "jkb-muted jkb-section-caption", "點選資料夾查看檔案，數量包含子資料夾內的檔案。" },
-    folderIndex(inventory),
+    folderIndex(inventory)
+    }, dom.div {
     dom.h2 { "最近更新" },
     dom.div { class = "jkb-list", table.unpack(recent) }
+    }, rows)
   }
 end
 

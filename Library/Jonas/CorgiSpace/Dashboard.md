@@ -157,10 +157,13 @@ function corgiSpace.dashboardNode()
       button("刪除筆記或資料夾", function() corgiSpace.deleteItem() end),
       corgiSpace.aiControls and corgiSpace.aiControls(true) or nil
     },
+    corgiSpace.layout(dom.div {
     dom.h2 { "資料夾" },
-    folderIndex(inventory),
+    folderIndex(inventory)
+    }, dom.div {
     dom.h2 { "最近筆記" },
     dom.div { class = "corgispace-list", table.unpack(recent) }
+    }, rows)
   }
 end
 

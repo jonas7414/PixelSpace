@@ -177,6 +177,50 @@ do
   editor.filterBox,system.invokeFunction=originalFilter,originalInvoke
   print("PASS: related, exact duplicate, nested folder boundary, cancellation, no matches, tags and usage")
 end
+do
+  local oldTime=os.time
+  local clock=1700000000
+  os.time=function() return clock end
+  local date=os.date("%Y-%m-%d",clock)
+  local function layout()
+    return app.layout("folders","recent",{{lastModified=date},{lastModified=date},{}})
+  end
+  local home=layout()
+  assert(home[2]=="folders" and home[3]=="recent")
+  local heat=home[4][3]
+  assert(#heat==56 and heat[56].title==date.." · 2 篇" and heat[1].class=="psw-level-0")
+  home[1][1].onclick()
+  dialog[2][1][1][4].onclick()
+  dialog[2][1][2][2].onclick()
+  dialog[3][3].onclick()
+  home=layout()
+  assert(home[2]=="recent" and #home==4)
+  app.customize(); dialog[3][1].onclick(); dialog[3][2].onclick()
+  assert(layout()[2]=="recent" and #layout()==4)
+  app.customize(); dialog[3][1].onclick(); dialog[3][3].onclick()
+  assert(layout()[2]=="folders" and #layout()==5)
+  local intervals={}
+  js.window.setInterval=function(fn,ms) assert(ms==1000); table.insert(intervals,fn);return #intervals end
+  js.window.clearInterval=function(id) intervals[id]=false end
+  app.focusClock()
+  local timer=dialog[1]
+  timer[2].onclick(); assert(timer[1].textContent=="專注 25:00")
+  clock=clock+62; intervals[1](); assert(timer[1].textContent=="專注 23:58")
+  timer[1].isConnected=false; intervals[1](); assert(not intervals[1])
+  timer=app.timer(); assert(timer[1].textContent=="專注 23:58")
+  clock=clock+1500; intervals[2](); assert(timer[1].textContent=="專注結束" and not intervals[2])
+  timer[3].onclick(); assert(timer[1].textContent=="休息 05:00")
+  timer[4].onclick(); assert(not intervals[3] and timer[1].textContent=="專注 25:00")
+  local cb
+  js.window.setTimeout=function(fn) cb=fn;return 1 end
+  js.window.clearTimeout=function() cb=nil end
+  local attr="data-"..ownerName.."-action"
+  events["editor:pageModified"](); assert(document.documentElement[attr]=="typing")
+  events["editor:pageSaved"](); assert(document.documentElement[attr]=="saved")
+  cb(); assert(not document.documentElement[attr])
+  os.time=oldTime
+  print("PASS: home order, visibility, cancel/reset, 56 days, countdown resume/cleanup, pet events")
+end
 document.body.appendChild=oldAppend
 print("PASS: outline, favorites, pinned folder, copy, rename, tabs, quick notes and reading dialog")
 

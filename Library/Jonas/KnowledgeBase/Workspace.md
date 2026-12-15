@@ -421,6 +421,153 @@ function app.knowledge()
   report("已檢查 "..n.." 篇 · 符合 "..#hits.." 筆",#hits==0 and "沒有符合的筆記。" or table.concat(lines,"\n"),refs)
 end
 
+local titles={folders="資料夾",recent="最近更新",heat="筆記最後更新",timer="專注計時"}
+local defaults={"folders","recent","heat","timer"}
+local function layoutPrefs()
+  local stored=clientStore.get(prefix.."layout")
+  local prefs={order={},hidden={}}
+  local seen={}
+  if type(stored)=="table" and type(stored.order)=="table" then
+    for _,id in ipairs(stored.order) do
+      if titles[id] and not seen[id] then
+        table.insert(prefs.order,id)
+        seen[id]=true
+        if type(stored.hidden)=="table" and stored.hidden[id]==true then prefs.hidden[id]=true end
+      end
+    end
+  end
+  for _,id in ipairs(defaults) do if not seen[id] then table.insert(prefs.order,id) end end
+  return prefs
+end
+
+function app.customize()
+  local prefs=layoutPrefs()
+  local dialog
+  local list=dom.div{}
+  local function draw()
+    local rows=dom.div{}
+    for i,id in ipairs(prefs.order) do
+      local pos,key=i,id
+      local function move(step)
+        local other=pos+step
+        if not prefs.order[other] then return end
+        local item=prefs.order[other]
+        prefs.order[other]=key
+        prefs.order[pos]=item
+        draw()
+      end
+      rows.appendChild(dom.div{class="psw-row psw-layout",dom.strong{dom.text(titles[key])},
+        btn(prefs.hidden[key] and "顯示" or "隱藏",function() prefs.hidden[key]=not prefs.hidden[key]; draw() end),
+        btn("上移",function() move(-1) end),btn("下移",function() move(1) end)})
+    end
+    list.replaceChildren(rows)
+  end
+  draw()
+  dialog=dom.dialog{class="psw-dialog",onclose=function() dialog.remove() end,
+    dom.h2{"自訂首頁"},list,dom.div{class="psw-row",
+      btn("還原預設",function() prefs={order={"folders","recent","heat","timer"},hidden={}}; draw() end),
+      btn("取消",function() dialog.close() end),
+      btn("儲存",function() clientStore.set(prefix.."layout",prefs); dialog.close(); changed() end)}}
+  js.window.document.body.appendChild(dialog)
+  dialog.showModal()
+end
+
+local function heatmap(rows)
+  local counts={}
+  for _,row in ipairs(rows) do
+    if type(row.lastModified)=="string" then
+      local day=row.lastModified:sub(1,10)
+      counts[day]=(counts[day] or 0)+1
+    end
+  end
+  local grid=dom.div{class="psw-heat"}
+  local now=os.time()
+  for i=55,0,-1 do
+    local day=os.date("%Y-%m-%d",now-i*86400)
+    local n=counts[day] or 0
+    local label=day.." · "..n.." 篇"
+    local level=math.min(n,4)
+    grid.appendChild(dom.button{type="button",title=label,["aria-label"]=label,
+      class="psw-level-"..level,onclick=function() editor.flashNotification(label) end})
+  end
+  return dom.div{dom.h2{"筆記最後更新"},dom.small{"近 56 天 · 每篇只計最新一次，左上最早，右下今天"},grid}
+end
+
+function app.timer()
+  local label=dom.strong{}
+  local key=prefix.."timer"
+  local ticker=nil
+  local function stop()
+    if ticker then js.window.clearInterval(ticker); ticker=nil end
+  end
+  local function tick()
+    local state=clientStore.get(key)
+    if type(state)~="table" or type(state.untilTime)~="number" then
+      label.textContent="專注 25:00"
+      stop()
+      return
+    end
+    local seconds=math.max(0,state.untilTime-os.time())
+    label.textContent=state.name.." "..string.format("%02d:%02d",math.floor(seconds/60),seconds%60)
+    if seconds==0 then
+      label.textContent=state.name.."結束"
+      stop()
+    elseif not ticker and js and js.window and js.window.setInterval then
+      ticker=js.window.setInterval(function()
+        if not label.isConnected then stop() else tick() end
+      end,1000)
+    end
+  end
+  local function start(name,minutes)
+    clientStore.set(key,{name=name,untilTime=os.time()+minutes*60})
+    tick()
+  end
+  tick()
+  return dom.div{class="psw-row psw-clock",label,
+    btn("專注 25 分",function() start("專注",25) end),
+    btn("休息 5 分",function() start("休息",5) end),
+    btn("重設",function() clientStore.set(key,{}); tick() end)}
+end
+
+function app.focusClock()
+  local dialog
+  dialog=dom.dialog{class="psw-dialog",onclose=function() dialog.remove() end,
+    app.timer(),dom.div{class="psw-row",btn("返回編輯",function() dialog.close() end)}}
+  js.window.document.body.appendChild(dialog)
+  dialog.showModal()
+end
+
+function app.layout(folders,recent,rows)
+  local prefs=layoutPrefs()
+  local parts={dom.div{class="psw-row",btn("自訂首頁",app.customize)}}
+  for _,id in ipairs(prefs.order) do
+    if not prefs.hidden[id] then
+      if id=="folders" then table.insert(parts,folders)
+      elseif id=="recent" then table.insert(parts,recent)
+      elseif id=="heat" then table.insert(parts,heatmap(rows))
+      elseif id=="timer" then table.insert(parts,app.timer()) end
+    end
+  end
+  return dom.div{class="psw-layout-root",table.unpack(parts)}
+end
+
+local resetPet=nil
+local function react(state)
+  if not js or not js.window then return end
+  local win=js.window
+  local root=win.document.documentElement
+  if resetPet then win.clearTimeout(resetPet) end
+  root.setAttribute("data-pixelspace-action",state)
+  resetPet=win.setTimeout(function()
+    root.removeAttribute("data-pixelspace-action")
+    resetPet=nil
+  end,1500)
+end
+if event and event.listen then
+  event.listen{name="editor:pageModified",run=function() react("typing") end}
+  event.listen{name="editor:pageSaved",run=function() react("saved") end}
+end
+
 function app.shelf(browse)
   local cards={}
   local function card(path)
@@ -480,6 +627,7 @@ function app.tabs()
   strip.appendChild(btn("閱讀",app.readMode))
   strip.appendChild(btn("並排",app.compare))
   strip.appendChild(btn("知識工具",app.knowledge))
+  strip.appendChild(btn("專注",app.focusClock))
   return strip
 end
 ```
@@ -526,6 +674,20 @@ end
   body:has(>.psw-reading[open]),.psw-reading[open] { position:static!important; overflow:visible!important; max-height:none!important; height:auto!important; width:100%; border:none; }
   .psw-reading::backdrop { background:transparent; }
   .psw-article pre,.psw-article pre code { white-space:pre-wrap; }
+}
+.psw-layout strong,.psw-clock strong { margin-right:auto; font-variant-numeric:tabular-nums; }
+.psw-layout-root { min-width:0; }
+.psw-heat { display:grid; grid-template-rows:repeat(7,1fr); grid-auto-flow:column; gap:4px; max-width:300px; margin:12px 0 18px; }
+.psw-heat button { aspect-ratio:1.6; min-width:0; padding:0; cursor:pointer; border:1px solid var(--ui-surface-border-color); border-radius:3px; background:var(--ui-accent-color); }
+.psw-heat button.psw-level-0 { background:var(--panel-background-color); }
+.psw-level-1 { opacity:.35; }
+.psw-level-2 { opacity:.57; }
+.psw-level-3 { opacity:.78; }
+@keyframes pixelspace-bob { 50% { translate:0 -3px; } }
+@keyframes pixelspace-cheer { 45% { translate:0 -10px; } }
+@media (prefers-reduced-motion:no-preference) {
+  [data-pixelspace-action=typing] .jkb-westie-scene:not(.jkb-westie-still) .jkb-westie-pet { animation:pixelspace-bob .55s steps(3) infinite; }
+  [data-pixelspace-action=saved] .jkb-westie-scene:not(.jkb-westie-still) .jkb-westie-pet { animation:pixelspace-cheer .5s steps(5); }
 }
 @media (pointer:coarse) { .psw-row button { min-height:44px; } }
 ```

@@ -181,3 +181,20 @@ See the shared 回收桶 section above. CorgiSpace uses the same safeguards, ret
 在頁籤列或首頁收藏區點「知識工具」。相關筆記以關鍵字比對，完全重複以整篇正文比對，只讀取已儲存的候選。每次最多檢查最近 80 篇、單篇上限 128 KiB，略過 Library、隱藏路徑、回收桶、常見設定頁、含 space-lua 或 apiKey 的候選。結果最多顯示 12 筆，並非全庫查重。
 
 資料夾問答會搜尋子目錄，每篇比對開頭 8000 字元，最多送出 4 段各 900 字元及路徑。分類和標籤僅建議，使用目前頁名及前 2400 字元。請在確認框逐一檢查內容，敏感資料請取消。模型引用需自行核對。需已設定 silverbullet-ai，使用當前 Space 的連線，工具調用關閉。用量只計此裝置的知識工具和編輯器選取文字請求次數與文字長度，不含其他聊天和索引。測試以模擬插件完成。
+
+### v2.3 · 個人化首頁（預覽）
+
+首頁「自訂首頁」能重排或隱藏資料夾、最近更新、56 天熱圖及專注計時，點儲存後生效。設定依裝置、Space 和主題套件分開。熱圖使用索引日期，每篇筆記只貢獻一次，點方格看日期與篇數。專注 25 分鐘、休息 5 分鐘，需手動切換。編輯時可從頁籤列點「專注」查看倒數，關閉面板保留截止時間，不會發出背景通知。輸入和儲存時寵物會短暫回應，遵守停止動畫和減少動態效果設定。
+
+分支測試請用隔離 Space，匯入對應的一份 Library，兩者擇一。
+
+- PixelSpace `github:jonas7414/PixelSpace@v2-workspace-preview/Library/Jonas/KnowledgeBase.md`
+- CorgiSpace `github:jonas7414/PixelSpace@v2-workspace-preview/Library/Jonas/CorgiSpace.md`
+
+本機驗證需 Python 3、PyYAML 和 liblua5.4.so.0，於專案根目錄執行以下命令。
+
+```sh
+set -e
+for part in ai editor workspace; do python3 "scripts/sync_${part}.py" --check; done
+for suite in tests/validate*.py; do python3 "$suite"; done
+```

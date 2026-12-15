@@ -3,6 +3,7 @@ local function node(t)
   t=t or {}
   t.isConnected=true
   t.style={setProperty=function(k,v) attributes[k]=v end,removeProperty=function(k) attributes[k]=nil end}
+  t.replaceChildren=function(v) for i=#t,1,-1 do t[i]=nil end; t[1]=v end
   t.appendChild=function(v) table.insert(t,v); if v.id then ids[v.id]=v end end
   t.prepend=t.appendChild
   t.setAttribute=function(k,v) t[k]=v end
