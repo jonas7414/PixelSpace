@@ -72,3 +72,83 @@ do
   editor.filterBox=original
   print("PASS: graph, references, aliases, excluded files, orphan, attachment, history, saved filters and templates")
 end
+do
+  local original=system.invokeFunction
+  local sent,answer,calls=nil,"reply",0
+  system.invokeFunction=function(cmd,args)
+    if cmd=="index.renamePageCommand" then return original(cmd,args) end
+    assert(cmd=="silverbullet-ai.chat" and not args.useTools)
+    calls=calls+1
+    sent=args.messages
+    return {response=answer}
+  end
+  page="Work/Source"; writeMock("old\n\nkeep")
+  docs={["Work/Source.md"]=docText,["Work/Other.md"]="driver",["Library/Config.md"]="secret",
+    ["Work2/B.md"]="private",["Dest/X.md"]="target"}
+  dom.textarea=function(t) return node(t) end
+  local chat=app.assistant()
+  local actions=chat[7]
+  chat[4].value="summary"
+  confirmResult=false; actions[1].onclick(); assert(calls==0)
+  confirmResult=true; chat[6][1].onclick(); actions[1].onclick()
+  assert(calls==1 and sent[1].content:find("old") and not sent[1].content:find("secret"))
+  chat[4].value="again"; actions[1].onclick(); assert(#sent==3)
+  chat[6][2].onclick()
+  local list=dialog[2]
+  for _,label in ipairs(list) do
+    if label[2]=="Work/" then label[1].checked=true; label[1].change() end
+  end
+  list[#list].onclick()
+  actions[6].onclick(); assert(sent[1].content:find("driver") and not sent[1].content:find("private"))
+  answer="new\n\nreplace"; actions[2].onclick()
+  local body=dialog[2]
+  body[1][3][1].onclick(); body[2][3][2].onclick(); body[3][1].onclick()
+  assert(docText=="new\n\nkeep",docText)
+  writeMock("old"); answer="changed"; actions[2].onclick()
+  dialog[2][1][3][1].onclick(); docText="external"; dialog[2][2][1].onclick()
+  assert(docText=="external")
+  writeMock("log"); actions[3].onclick(); assert(sent[1].content:find("log"))
+  actions[4].onclick(); assert(sent[1].content:find("Work/Source"))
+  local oldList=space.listFiles
+  space.listFiles=function()
+    local rows=oldList()
+    for _,r in ipairs(rows) do if r.name=="Work/Other.md" then r.lastModified=os.time()*1000 end end
+    return rows
+  end
+  actions[5].onclick(); assert(sent[1].content:find("driver") and not sent[1].content:find("private"))
+  space.listFiles=oldList
+  manual="saved"; chat[1][2].onclick(); chat[1][3].onclick()
+  local history=dialog[2][2][1]
+  assert(history[1][1][1]=="saved")
+  history[1][2].onclick()
+  chat[6][3].onclick(); dialog[2][1][1].onclick(); dialog[2][6].onclick()
+  assert(chat[4].value:find("技術摘要") or chat[4].value:find("整理重點"))
+  chat[1][4].onclick(); assert(dialog[2][2][1]:find("未連接"))
+  app.gatewayUsage=function() return {tokens=127,cost_usd=0.12,period="test"} end
+  chat[1][4].onclick(); assert(dialog[2][2][1]:find("127 tokens"))
+  local plan={{path="Work/Other.md",body="driver"}}
+  local function move(reply) app.archiveReview(plan,{"Dest/"},reply) end
+  move("1:9"); move("1:1\n1:1"); move("../"); assert(docs["Work/Other.md"]=="driver")
+  confirmResult=false;move("1:1");confirmResult=true; assert(not docs["Dest/Other.md"])
+  docs["Dest/Other.md"]="existing"; move("1:1"); assert(docs["Dest/Other.md"]=="existing")
+  docs["Dest/Other.md"]=nil; docs["Work/Other.md"]="edit"; move("1:1"); assert(not docs["Dest/Other.md"])
+  docs["Work/Other.md"]="driver"; move("1:1"); assert(docs["Dest/Other.md"]=="driver" and not docs["Work/Other.md"],lastMsg)
+  system.invokeFunction=function() error("offline") end
+  actions[3].onclick(); assert(lastMsg:find("無法取得回答"))
+  system.invokeFunction=original
+  print("PASS: chat consent, multi-turn, folders, partial diff, stale guard, tasks, history, billing, archive validation and offline handling")
+end
+do
+  local chat=app.assistant()
+  chat[4].value="apiKey = fake"
+  chat[7][1].onclick()
+  assert(lastMsg:find("敏感欄位"))
+  local oldNew=js.new
+  js.new=function() return {decode=function(bytes) assert(bytes=="bytes"); return "fixture" end} end
+  js.window.JSON={parse=function(text) assert(text=="fixture"); return {tokens=42,cost_usd=0.01,period="demo"} end}
+  app.gatewayUsage=nil
+  docs["Library/justyns/GatewayUsage.json"]="bytes"
+  chat[1][4].onclick(); assert(dialog[2][2][1]:find("42 tokens",1,true))
+  js.new=oldNew
+  print("PASS: sensitive-field rejection and per-Space Gateway aggregate file adapter")
+end

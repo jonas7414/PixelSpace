@@ -213,6 +213,7 @@ local function migrate(old,new)
   changed()
 end
 
+app.migrate=migrate
 function app.pageMenu(path)
   if not permitted(path) then return end
   local starred=locate(entries("stars"),path)
@@ -633,6 +634,7 @@ function app.tabs()
   strip.appendChild(btn("閱讀",app.readMode))
   strip.appendChild(btn("並排",app.compare))
   strip.appendChild(btn("知識工具",app.knowledge))
+  if app.openChat then strip.appendChild(btn("AI 工作區",app.openChat)) end
   if app.library then strip.appendChild(btn("筆記管理",app.library)) end
   strip.appendChild(btn("專注",app.focusClock))
   return strip

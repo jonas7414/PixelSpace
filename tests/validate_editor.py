@@ -29,6 +29,10 @@ for name,api,owner in [('KnowledgeBase','jonasKB','pixelspace'),('CorgiSpace','c
     for page in ("FolderActions","Workspace","Core"):
         assert name+'/'+page+'.md' in manifest['files']
         block=(lib/name/(page+'.md')).read_text()
+        if page=="Core":
+            style=re.search(r'```space-style\n(.*?)\n```',block,re.S)[1]
+            assert style.count('{')==style.count('}') and 'url(' not in style
+            assert block.count('```')==4
         code+='\ndo\n'+re.search(r'```space-lua\n(.*?)\n```',block,re.S)[1]+'\nend\n'
     code+='\n'+(tests/'recycle_mock.lua').read_text()+'\n'+(tests/'workspace.lua').read_text()
     code+='\n'+(tests/'core.lua').read_text()
