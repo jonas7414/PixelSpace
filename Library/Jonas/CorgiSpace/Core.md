@@ -175,6 +175,7 @@ function app.decorate(article,text)
 end
 function app.progress(col,host,signal)
   if not col.querySelector then return end
+  if app.hover and col.addEventListener then app.hover(col,signal) end
   local pending=nil
   js.window.document.addEventListener("selectionchange",function()
     if pending then js.window.clearTimeout(pending) end
@@ -218,6 +219,264 @@ if view and view.define then
   view.define{name="corgispace.sections",title="文章目錄",dock="rhs",content=app.sections,
     refreshOn={"editor:pageLoaded","editor:pageSaved","corgispace.cursor"}}
 end
+local function saved(key)
+  local value=clientStore.get(prefix..key)
+  if type(value)=="table" then return value end
+  return {}
+end
+local function put(key,data) clientStore.set(prefix..key,data) end
+local function libraryPath(path)
+  if type(path)~="string" or path=="" or path:find("[:%c]") or path:find("\\",1,true)
+    or path:sub(1,1)=="/" or path:find("//",1,true) then return false end
+  local name=path:lower()
+  local home=system.getConfig("indexPage","index")
+  if type(home)~="string" or name==home:lower() or name==home:lower()..".md" then return false end
+  for part in name:gmatch("[^/]+") do
+    if part:find("^[%._@]") or part=="library" or part=="ps-recycle" or part=="system" or
+      part=="home.md" or part=="index.md" or part=="config.md" or part=="settings.md" then return false end
+  end
+  return true
+end
+local function read(path)
+  if not libraryPath(path) or path:sub(-3)~=".md" then return end
+  local ok,t=pcall(space.readPage,path:sub(1,-4))
+  if ok and type(t)=="string" and not t:find("space%-lua") and not t:find("apiKey") then return t end
+end
+function app.hover(col,signal)
+  col.addEventListener("mouseover",function(e)
+    local link=e.target.closest(".sb-wiki-link")
+    if not link or link.getAttribute("data-ps-preview") then return end
+    local href=link.getAttribute("href")
+    if not href or href:find(":",1,true) then return end
+    local ok,path=pcall(js.window.decodeURIComponent,href:match("^[^#?]+") or "")
+    if not ok then return end
+    path=path:gsub("^/",""):gsub("%.md$","")
+    local text=read(path..".md")
+    if text and link.isConnected then
+      link.title=text:sub(1,420)
+      link.setAttribute("data-ps-preview","1")
+    end
+  end,{signal=signal})
+end
+local function pageButton(path,box)
+  local b=btn(path,function()
+    if not space.fileExists(path) then return warn("來源已移動。") end
+    if box then box.close() end
+    editor.open({path=path})
+  end)
+  if path:sub(-3)==".md" then
+    b.addEventListener("mouseenter",function() b.title=(read(path) or ""):sub(1,420) end)
+  end
+  return b
+end
+local function catalog()
+  local map,rows,attachments={},{},{}
+  for _,f in ipairs(space.listFiles()) do
+    if libraryPath(f.name) then
+      map[f.name]={file=f,links={},back={}}
+      if f.name:sub(-3)==".md" then table.insert(rows,f.name) else table.insert(attachments,f.name) end
+    end
+  end
+  table.sort(rows); table.sort(attachments)
+  local skipped=0
+  local function link(row,target)
+    target=target:match("^([^|#@]+)") or ""
+    target=target:gsub("^<",""):gsub(">$","")
+    if target=="" or target:find("^[%w+.-]+:") or target:sub(1,2)=="//" then return end
+    local dir=row.file.name:match("^(.*/)") or ""
+    local relative=dir..target:gsub("^%./","")
+    target=target:gsub("^/","")
+    for _,path in ipairs({target,target..".md",relative,relative..".md"}) do
+      if map[path] then
+        if row~=map[path] then row.links[path]=true; map[path].back[row.file.name]=true end
+        return
+      end
+    end
+    if libraryPath(target) then row.missing[target]=true end
+  end
+  for i,path in ipairs(rows) do
+    local row=map[path]
+    row.missing={}
+    if i<=300 and (row.file.size or 0)<=262144 then row.body=read(path) end
+    if row.body then
+      local inside=false
+      for line in (row.body.."\n"):gmatch("([^\n]*)\n") do
+        if line:match("^%s*"..fence) or line:match("^%s*~~~") then inside=not inside
+        elseif not inside then
+          for ref in line:gmatch("%[%[([^%]]+)%]%]") do link(row,ref) end
+          for ref in line:gmatch("%]%(([^%)]+)%)") do link(row,ref) end
+        end
+      end
+    else skipped=skipped+1 end
+  end
+  return {map=map,rows=rows,attachments=attachments,skipped=skipped}
+end
+app.catalog=catalog
+
+local function results(title)
+  local list=dom.div{class="psw-row psx-sections"}
+  return list,panel(title,list)
+end
+local function graph(data,path)
+  local list,box=results("關聯圖 · 點節點展開")
+  local function draw(center)
+    local row=data.map[center]
+    if not row then return warn("請從一般筆記開啟關聯圖。") end
+    local group=dom.div{}
+    local plot=dom.div{class="psx-plot"}
+    local paths={}
+    for _,name in ipairs(data.rows) do
+      if row.links[name] or row.back[name] then table.insert(paths,name) end
+    end
+    local size=math.min(#paths,8)
+    local root=pageButton(center,box)
+    root.className="psx-node"
+    plot.appendChild(root)
+    for i,name in ipairs(paths) do
+      local target=name
+      local b=btn((row.back[target] and "← " or "→ ")..target,function() draw(target) end)
+      if i<=size then
+        local angle=(i-1)*2*math.pi/size
+        local edge=dom.span{class="psx-edge"}
+        edge.style.transform="rotate("..angle.."rad)"
+        plot.appendChild(edge)
+        b.className="psx-node"
+        b.style.left=(50+37*math.cos(angle)).."%"
+        b.style.top=(50+37*math.sin(angle)).."%"
+        b.title=target
+        plot.appendChild(b)
+      else group.appendChild(b) end
+    end
+    group.prepend(plot)
+    list.replaceChildren(group)
+  end
+  draw(path)
+end
+local function history(path)
+  local ok,info=pcall(space.listRevisions,path)
+  if not ok or not info or info.mode=="disabled" then return warn("此 Space 未啟用版本記錄。") end
+  local choices={}
+  if info.uncommitted then table.insert(choices,{name="尚未提交",value=""}) end
+  for _,r in ipairs(info.revisions) do table.insert(choices,{name=r.message.." · "..r.rev:sub(1,8),value=r.rev}) end
+  if #choices==0 then return warn("尚無版本。") end
+  local item=editor.filterBox("選擇版本",choices)
+  if not item then return end
+  local success,diff=pcall(space.getRevisionDiff,path,item.value~="" and item.value or nil)
+  if not success or type(diff)~="string" then return warn("讀取差異失敗。") end
+  local body=dom.pre{class="psx-diff"}
+  for line in (diff.."\n"):gmatch("([^\n]*)\n") do
+    local sign=line:sub(1,1)
+    body.appendChild(dom.span{class=sign=="+" and "psx-mint" or sign=="-" and "psx-minus" or "",dom.text(line.."\n")})
+  end
+  panel("此版本相對前一版",body)
+end
+
+local function snippets(key,title,defaults,use)
+  local data=saved(key)
+  if not data.ready then data={ready=true,items=defaults} end
+  local list,box=results(title)
+  local name=dom.input{placeholder="名稱"}
+  local value=dom.textarea{rows="8",placeholder="內容"}
+  local function draw()
+    local group=dom.div{}
+    for _,item in ipairs(data.items) do
+      local entry=item
+      group.appendChild(btn(entry.name,function() name.value=entry.name; value.value=entry.value end))
+    end
+    list.replaceChildren(group)
+  end
+  draw()
+  list.appendChild(name); list.appendChild(value)
+  local function save(remove)
+    if not name.value:match("%S") or not value.value:match("%S") then return warn("名稱與內容不可空白。") end
+    if remove and not editor.confirm("移除「"..name.value.."」？") then return end
+    for i,item in ipairs(data.items) do if item.name==name.value then table.remove(data.items,i); break end end
+    if not remove then table.insert(data.items,{name=name.value,value=value.value}) end
+    put(key,data)
+    box.close()
+  end
+  list.appendChild(btn("儲存同名項目",function() save(false) end))
+  list.appendChild(btn("移除",function() save(true) end))
+  list.appendChild(btn("套用",function()
+    if value.value:match("%S") then local text=value.value; box.close(); use(text) end
+  end))
+end
+local function template()
+  local s=app.capture()
+  if not s then return end
+  local defaults={{name="每週報告",value="## 本週進度\n\n## 過程\n\n## 下週計畫\n"}}
+  if prefix:find("Pixel",1,true) then
+    table.insert(defaults,{name="BSP Debug",value="## 平台與版本\n\n## 重現步驟\n\n## Kernel Log\n\n## 根因與驗證\n"})
+    table.insert(defaults,{name="Yocto Build",value="## Machine / Image\n\n## Recipe\n\n## Build Log\n\n## 修正\n"})
+  else
+    table.insert(defaults,{name="資料分析",value="## 問題與指標\n\n## 資料來源\n\n## 清洗與限制\n\n## 結論\n"})
+    table.insert(defaults,{name="SQL 查詢",value="## 資料表\n\n"..fence.."sql\n\n"..fence.."\n\n## 結果\n"})
+  end
+  snippets("templates","模板中心",defaults,function(v)
+    if s.value~="" and not editor.confirm("以模板取代選取內容？") then return end
+    replace(s,v)
+  end)
+end
+local function findNotes(q)
+  local data=catalog()
+  local list,box=results("搜尋 · 略過 "..data.skipped.." 篇")
+  local count=0
+  for _,path in ipairs(data.rows) do
+    local row=data.map[path]
+    local match=row.body~=nil
+    for word in q:lower():gmatch("%S+") do
+      local date=word:match("^after:(%d%d%d%d%-%d%d%-%d%d)$")
+      local folder=word:match("^in:(.+)$")
+      if date then
+        local t=tonumber(row.file.lastModified) or 0
+        if t>100000000000 then t=math.floor(t/1000) end
+        if os.date("%Y-%m-%d",t)<date then match=false end
+      elseif folder then
+        if path:lower():sub(1,#folder+1)~=folder.."/" then match=false end
+      elseif not (path.." "..(row.body or "")):lower():find(word,1,true) then match=false end
+    end
+    if match then list.appendChild(pageButton(path,box)); count=count+1 end
+  end
+  if count==0 then list.appendChild(dom.p{"沒有符合的筆記。"}) end
+end
+
+function app.library()
+  local mode=pick("筆記管理",{"關聯圖","反向連結","孤立筆記","失效連結","附件","版本差異","智慧資料夾","模板中心"})
+  if not mode then return end
+  local path=editor.getCurrentPage()..".md"
+  if mode=="模板中心" then return template() end
+  if mode=="智慧資料夾" then return snippets("search","智慧資料夾",{{name="待辦",value="- [ ]"}},findNotes) end
+  if mode=="版本差異" then return history(path) end
+  local data=catalog()
+  if mode=="關聯圖" then return graph(data,path) end
+  local list,box=results(mode.." · 略過 "..data.skipped.." 篇")
+  local count=0
+  local function add(p,label)
+    count=count+1
+    if label then list.appendChild(dom.small{dom.text(label)}) end
+    list.appendChild(pageButton(p,box))
+  end
+  if mode=="附件" then
+    for _,p in ipairs(data.attachments) do add(p,next(data.map[p].back) and "已引用" or "未找到引用") end
+  else
+    for _,p in ipairs(data.rows) do
+      local r=data.map[p]
+      if mode=="反向連結" and r.links[path] then add(p)
+      elseif mode=="孤立筆記" and r.body and not next(r.back) and not next(r.links) then add(p)
+      elseif mode=="失效連結" then for target,_ in pairs(r.missing) do add(p,target) end end
+    end
+  end
+  if count==0 then list.appendChild(dom.p{"沒有結果。"}) end
+end
+function app.sidebar()
+  local group=dom.div{class="psw-row psx-sections",btn("筆記管理",app.library),btn("模板中心",template)}
+  for _,item in ipairs(saved("search").items or {}) do
+    local queryText=item.value
+    group.appendChild(btn(item.name,function() findNotes(queryText) end))
+  end
+  return group
+end
+
 ```
 
 ```space-style
@@ -231,4 +490,9 @@ end
 .psx-progress { height:2px; background:var(--ui-accent-color); }
 .psx-sections button { width:100%; text-align:left; white-space:pre-wrap; }
 .psx-sections [aria-current] { border-color:var(--ui-accent-color); }
+.psx-diff { overflow:auto; white-space:pre-wrap; }
+.psx-minus { background:#e9697044; }
+.psx-plot { position:relative; aspect-ratio:1; isolation:isolate; }
+.psx-plot .psx-node { position:absolute; top:50%; left:50%; transform:translate(-50%,-50%); width:25%; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.psx-edge { position:absolute; top:50%; left:50%; width:37%; height:1px; background:currentColor; opacity:.4; transform-origin:left; z-index:-1; }
 ```

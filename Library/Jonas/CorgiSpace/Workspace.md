@@ -633,6 +633,7 @@ function app.tabs()
   strip.appendChild(btn("閱讀",app.readMode))
   strip.appendChild(btn("並排",app.compare))
   strip.appendChild(btn("知識工具",app.knowledge))
+  if app.library then strip.appendChild(btn("筆記管理",app.library)) end
   strip.appendChild(btn("專注",app.focusClock))
   return strip
 end

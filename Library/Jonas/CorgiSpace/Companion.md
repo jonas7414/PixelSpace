@@ -89,6 +89,7 @@ function corgiSpace.companion()
     corgiSpace.widthTools(),
     corgiSpace.writingOptions and corgiSpace.writingOptions() or "",
     corgiSpace.fileTools(),
+    corgiSpace.sidebar and corgiSpace.sidebar() or "",
     corgiSpace.aiControls and corgiSpace.aiControls(false) or nil
   }
 end

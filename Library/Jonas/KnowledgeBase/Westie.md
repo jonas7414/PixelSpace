@@ -46,6 +46,7 @@ function jonasKB.westiePanel()
     jonasKB.widthTools(),
     jonasKB.writingOptions and jonasKB.writingOptions() or "",
     jonasKB.fileTools(),
+    jonasKB.sidebar and jonasKB.sidebar() or "",
     jonasKB.aiControls and jonasKB.aiControls(false) or nil
   }
 end
