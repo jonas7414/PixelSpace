@@ -1,0 +1,36 @@
+"""Run actual Space Lua blocks against a local, in-memory editor and DOM."""
+import ctypes as C
+from pathlib import Path
+import re
+import yaml
+
+root=Path(__file__).resolve().parents[1]
+tests=root/'tests'
+lib=root/'Library/Jonas'
+L=C.CDLL("liblua5.4.so.0")
+L.luaL_newstate.restype=C.c_void_p
+L.luaL_openlibs.argtypes=[C.c_void_p]
+L.luaL_loadstring.argtypes=[C.c_void_p,C.c_char_p]
+L.lua_pcallk.argtypes=[C.c_void_p,C.c_int,C.c_int,C.c_int,C.c_longlong,C.c_void_p]
+L.lua_tolstring.argtypes=[C.c_void_p,C.c_int,C.c_void_p]
+L.lua_tolstring.restype=C.c_char_p
+L.lua_close.argtypes=[C.c_void_p]
+for name,api,owner in [('KnowledgeBase','jonasKB','pixelspace'),('CorgiSpace','corgiSpace','corgispace')]:
+    manifest=yaml.safe_load((lib/(name+'.md')).read_text().split('---',2)[1])
+    assert name+'/Editor.md' in manifest['files']
+    src=(lib/name/'Editor.md').read_text()
+    lua=re.search(r'```space-lua\n(.*?)\n```',src,re.S)[1]
+    css=re.search(r'```space-style\n(.*?)\n```',src,re.S)[1]
+    assert css.count('{')==css.count('}') and 'overflow-x:auto' in css
+    fixture=(tests/'editor.lua').read_text()
+    code='\n'.join([f'local themeName="Library/Jonas/{name}"',f'local ownerName="{owner}"',
+         (tests/'editor_dom.lua').read_text(),'do',lua,'end',f'local app={api}',fixture])
+    state=L.luaL_newstate()
+    L.luaL_openlibs(state)
+    try:
+        if L.luaL_loadstring(state,code.encode()) or L.lua_pcallk(state,0,0,0,0,None):
+            msg=L.lua_tolstring(state,-1,None).decode()
+            line=int(re.search(r':(\d+):',msg)[1])
+            raise RuntimeError(msg+'\n'+code.splitlines()[line-1])
+    finally:
+        L.lua_close(state)

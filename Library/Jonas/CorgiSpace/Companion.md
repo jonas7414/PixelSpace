@@ -87,6 +87,7 @@ function corgiSpace.companion()
       corgiSpace.openSettings()
     end, "陪伴設定" },
     corgiSpace.widthTools(),
+    corgiSpace.writingOptions and corgiSpace.writingOptions() or "",
     corgiSpace.fileTools(),
     corgiSpace.aiControls and corgiSpace.aiControls(false) or nil
   }

@@ -1,0 +1,102 @@
+local docText,sel,tx,history,review,changed,called
+local page,mode,active,configHome="Work/Test","rw","page","Start"
+local function prepare(value,a,b)
+  docText=value
+  sel={from=a or 0,to=b or #value,text=value:sub((a or 0)+1,b or #value)}
+  tx=nil
+end
+editor={
+ getCurrentPage=function() return page end,getCurrentEditor=function() return active end,
+ getSelection=function() return sel end,getText=function() return docText end,
+ dispatch=function(t)
+   local c=t.changes
+   local text=docText:sub(1,c.from)..c.insert..docText:sub(c.to+1)
+   prepare(text,t.selection.anchor,t.selection.head)
+   tx=t
+ end,
+ focus=function() end,flashNotification=function() end,
+ confirm=function() return review end,prompt=function() return "https://example.org/a b" end,
+ undo=function() history="undo" end,redo=function() history="redo" end,
+ indentMore=function() history="indent" end,indentLess=function() history="outdent" end
+}
+system={getMode=function() return mode end,getConfig=function() return configHome end,
+ listCommands=function() return {["AI: Open Assistant"]={}} end,
+ invokeFunction=function(name,args)
+  assert(name=="silverbullet-ai.chat" and not args.useTools and args.messages[1].content=="abc")
+  called=true
+  if changed then docText="other" end
+  return {response="新內容"}
+ end}
+local perform=app.formatSelection
+for k,v in pairs({bold="**",italic="_",highlight="==",strike="~~",code=string.char(96)}) do
+  prepare("x繁中y",1,7); perform(k)
+  assert(docText=="x"..v.."繁中"..v.."y" and sel.text=="繁中",k)
+  perform(k); assert(docText=="x繁中y" and sel.text=="繁中")
+end
+prepare("abc",1,1); perform("bold"); assert(docText=="a****bc" and sel.from==3 and sel.to==3)
+prepare("a\n## old\ntail",4,4); perform("h6"); assert(docText=="a\n###### old\ntail",docText)
+perform("h0"); assert(docText=="a\nold\ntail",docText)
+prepare("x\nA\nB\ny",2,6); perform("number"); assert(docText=="x\n1. A\n2. B\ny",docText)
+perform("task"); assert(docText=="x\n- [ ] A\n- [ ] B\ny",docText)
+perform("bullet"); assert(docText=="x\n- A\n- B\ny")
+prepare("abc"); perform("quote"); assert(docText=="> abc")
+prepare("abc"); perform("link"); assert(docText=="[abc](<https://example.org/a b>)")
+prepare("abc"); perform("image"); assert(docText=="![abc](<https://example.org/a b>)")
+prepare("abc"); perform("block"); assert(docText=="```\nabc\n```\n" and sel.text=="abc")
+prepare("abc"); perform("table"); assert(docText:find("abc\n\n| 欄位一",1,true))
+prepare("abc"); perform("rule"); assert(docText=="abc\n\n---\n")
+for _,k in ipairs({"undo","redo","indent","outdent"}) do perform(k); assert(history==k) end
+for _,p in ipairs({"index","Home","Start","Library/Settings","Jonas/Home","Corgi/Home","corgispace:home"}) do
+ page=p; prepare("abc"); perform("bold"); assert(not tx)
+end
+page="Work/Test"; mode="ro"; perform("bold"); assert(not tx)
+mode="rw"; active="pdf"; perform("bold"); assert(not tx)
+active="page"; review=false; perform("summary"); assert(not tx and not called)
+review=true; changed=true; perform("explain"); assert(not tx and called)
+changed=false; prepare("abc"); perform("rewrite"); assert(docText=="新內容")
+
+events["system:ready"](); frame()
+local hostId=ownerName.."-writing"
+local function row() return assert(ids[hostId])[1] end
+assert(row().role=="toolbar" and document.body[1].hidden)
+local pop=document.body[1]
+pop.offsetHeight=36
+pop.offsetWidth=350
+local content=node()
+content.contains=function(v) return v==content end
+document.activeElement=content
+pop.contains=function() return false end
+col.querySelector=function() return content end
+col.getBoundingClientRect=function() return {left=0,right=390,width=390,top=20,bottom=720} end
+ids[hostId].offsetHeight=50
+local range={getBoundingClientRect=function() return {left=2,right=55,top=77,bottom=95,height=18} end}
+local selection={anchorNode=content,focusNode=content,rangeCount=1,isCollapsed=false,getRangeAt=function() return range end}
+js.window.getSelection=function() return selection end
+js.window.innerWidth=390; js.window.innerHeight=720
+frame()
+assert(pop.hidden==false and pop.style.left=="8px" and pop.style.top=="102px")
+selection.isCollapsed=true; document.selectionchange(); frame(); assert(pop.hidden)
+selection.isCollapsed=false; selection.focusNode={}; document.selectionchange(); frame(); assert(pop.hidden)
+local function control(title)
+ for _,v in ipairs(row()) do if v.title==title then return v end end
+ error(title)
+end
+control("字級").onchange({target={value="22"}})
+assert(attributes["--ps-text-size"]=="22px")
+control("字型").onchange({target={value="mono"}})
+assert(attributes["--ps-typeface"]:find("JetBrains",1,true))
+control("切換工具列").onclick(); assert(#row()==1)
+control("切換工具列").onclick(); assert(#row()>10)
+local prefs=app.writingOptions()
+prefs[1].onclick(); assert(not row() and prefs[1]["aria-pressed"]=="false")
+prefs[2].onclick(); assert(prefs[2]["aria-pressed"]=="false")
+prefs[1].onclick(); assert(row().role=="toolbar")
+page="Library/Config"; events["editor:pageLoaded"](); frame()
+assert(not ids[hostId] and not attributes["--ps-typeface"])
+page="Work/Test"; events["editor:pageLoaded"](); frame()
+assert(attributes["--ps-text-size"]=="22px")
+print("PASS: "..ownerName.." Markdown, history, guards, AI confirmation, toolbar settings and navigation")
+
+document.documentElement["data-sb-theme"]="Library/Other/Light"
+events["editor:pageLoaded"](); frame()
+assert(not ids[hostId] and not attributes["--ps-text-size"])

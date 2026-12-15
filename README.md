@@ -37,6 +37,15 @@ Install [justyns/silverbullet-ai](https://github.com/justyns/silverbullet-ai) se
 
 兩套 Dashboard 都能逐層展開資料夾。卡片顯示子樹檔案總數，清單只列目前層級。只有附件的資料夾也會列出，空資料夾不顯示。已使用獨立擴充的 Space 請先在隔離環境驗證，再於切換時停用舊的 `Library/Jonas/FolderIndex.md`，保留 `Library/Jonas/SpaceHomepage.md`。回滾時先還原舊 Dashboard，再啟用獨立索引。
 
+### 筆記編輯工具列
+
+更新目前 Space 的 Library，重新載入 SilverBullet 並選擇對應的 PixelSpace 或 CorgiSpace 深淺色主題。一般可編輯的 Markdown 筆記預設顯示上方工具列。拖曳反白文字時會顯示精簡工具列。首頁、Library、虛擬頁面和唯讀模式不顯示。到首頁的「功能欄」分別開關「上方工具列」和「反白工具列」。按「收合」只保留展開按鈕。手機可橫向滑動整列。
+
+- 字型與 12–32 px 字級只套用到這台裝置上目前 Space 的編輯器。選「主題字型」及「預設字級」可還原。使用已安裝的字型，缺少時回退到系統字型，不下載外部字型。
+- 段落可改正文與 H1–H6。選取文字可套用粗體、斜體、刪除線、標記及行內程式碼。清單、引用、縮排以行為單位。插入圖片使用附件路徑或網址，不自動上傳。表格與分隔線插在選取內容後。復原及重做使用編輯器原生命令。
+- 若已載入 silverbullet-ai，可選取文字再按 AI 改寫、摘要、翻成繁中或解釋程式碼。確認後將選取內容送往目前設定的模型，可能產生費用。這些操作不啟用工具。預覽後再次確認才會替換。頁面或原文有變動時停止套用。敏感內容請勿傳送。
+- 工具列依賴 SilverBullet 3.0.1 的瀏覽器 DOM。更新 Core 後請驗證滑鼠選取、中文輸入、窄螢幕、長文捲動及 AI 確認流程。兩套 Library 可獨立安裝。修改 KnowledgeBase/Editor.md 後以 `python3 scripts/sync_editor.py` 同步，執行 `python3 tests/validate_editor.py` 進行模擬測試。
+
 ### 功能欄
 
 在功能欄切換 **窄版**（沿用 PixelSpace 960px、CorgiSpace 920px）與 **寬版**（填滿可用編輯區）。請先套用對應的深色或淺色主題。寬度由目前裝置的 Space 保存。

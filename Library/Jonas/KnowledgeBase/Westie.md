@@ -44,6 +44,7 @@ function jonasKB.westiePanel()
       onclick = function() jonasKB.setWestieMotion(not jonasKB.westieMotion()) end,
       motion and "暫停動畫" or "啟用動畫" },
     jonasKB.widthTools(),
+    jonasKB.writingOptions and jonasKB.writingOptions() or "",
     jonasKB.fileTools(),
     jonasKB.aiControls and jonasKB.aiControls(false) or nil
   }
