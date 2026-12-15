@@ -1,7 +1,7 @@
 ---
 tags: meta/theme
 displayName: CorgiSpace Dark
-description: Warm pixel-minimal CorgiSpace workspace.
+description: Cool slate-blue pixel-minimal CorgiSpace workspace.
 scheme: dark
 counterpart: "[[Library/Jonas/CorgiSpace/Light]]"
 fonts:
@@ -14,32 +14,32 @@ fonts:
 
 ```space-style
 html[data-sb-theme="Library/Jonas/CorgiSpace/Dark"] {
-  --root-background-color: #181818;
-  --root-color: #E8E0D6;
-  --subtle-color: #B7ACA1;
-  --subtle-background-color: #272421;
-  --ui-surface-border-color: #403932;
-  --ui-accent-color: #D6A36C;
-  --ui-accent-contrast-color: #25170C;
-  --ui-accent-strong-color: #A36A39;
+  --root-background-color: #121720;
+  --root-color: #E0E8F2;
+  --subtle-color: #A7B6CA;
+  --subtle-background-color: #202A38;
+  --ui-surface-border-color: #354354;
+  --ui-accent-color: #9DBDEB;
+  --ui-accent-contrast-color: #142338;
+  --ui-accent-strong-color: #42638E;
   --ui-accent-strong-contrast-color: #FFFFFF;
-  --link-color: #E5B988;
-  --panel-background-color: #20201F;
-  --editor-code-background-color: #292725;
-  --editor-code-color: #E4DAD0;
-  --editor-code-variable-color: #A1C3D8;
-  --editor-code-typename-color: #A8C7A0;
-  --editor-code-string-color: #E9AE9B;
-  --editor-code-number-color: #E4B985;
-  --editor-code-operator-color: #DDD0C4;
-  --editor-code-atom-color: #BAADE2;
-  --editor-code-comment-color: #B3A79A;
-  --panel-border-color: #403932;
-  --modal-background-color: #20201F;
+  --link-color: #A8C8F5;
+  --panel-background-color: #1A2330;
+  --editor-code-background-color: #1B2533;
+  --editor-code-color: #D9E6F3;
+  --editor-code-variable-color: #9CC9EC;
+  --editor-code-typename-color: #A4D2D0;
+  --editor-code-string-color: #A6CFC3;
+  --editor-code-number-color: #BFB4F0;
+  --editor-code-operator-color: #CCD9EA;
+  --editor-code-atom-color: #C9B9EF;
+  --editor-code-comment-color: #A3B2C7;
+  --panel-border-color: #354354;
+  --modal-background-color: #1A2330;
   --editor-heading-color: var(--root-color);
   --editor-width: 920px;
   --editor-hashtag-border-radius: 3px;
-  --corgispace-room-border: #403932;
+  --corgispace-room-border: #354354;
 }
 html[data-sb-theme="Library/Jonas/CorgiSpace/Dark"] #sb-top { border-bottom: 1px solid var(--ui-surface-border-color); }
 html[data-sb-theme="Library/Jonas/CorgiSpace/Dark"] #sb-main .cm-editor .sb-line-h1 { font-weight: 650; letter-spacing: -.025em; }

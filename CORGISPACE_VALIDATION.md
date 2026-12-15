@@ -104,3 +104,14 @@ Official references:
 - https://docs.silverbullet.md/Reference/Concepts/Virtual%20Pages
 - https://docs.silverbullet.md/Reference/Theming/Page%20Decorations
 - https://docs.silverbullet.md/Reference/API/view
+
+## Cool palette and minimal copy regression
+
+Both CorgiSpace themes and the day/night room palette use cool slate blue-gray;
+the original tan/white corgi sprites remain unchanged. Dashboard filler copy,
+repeated recent-folder hint and the pet message are removed. The dashboard
+places actual note/folder counts next to the scene; pet interaction uses a
+pixel heart instead of a text bubble. The hidden-pet state remains visible
+only when applicable. Unit tests verify the removed copy and key UI text
+color pairs against 4.5:1 contrast. PixelSpace baseline tests still pass.
+Actual browser rendering remains unverified.

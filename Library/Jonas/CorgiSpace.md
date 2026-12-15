@@ -1,7 +1,7 @@
 ---
 name: Library/Jonas/CorgiSpace
 tags: meta/library
-description: Warm pixel-minimal CorgiSpace themes, animated corgi companion and note dashboard for SilverBullet 3.x.
+description: Cool slate-blue pixel-minimal CorgiSpace themes, animated corgi companion and note dashboard for SilverBullet 3.x.
 files:
 - CorgiSpace/Dark.md
 - CorgiSpace/Light.md

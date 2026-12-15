@@ -58,6 +58,26 @@ for match in re.finditer(r"(?:^|\})\s*([^{}]+)\{", css, re.M):
     assert ".corgispace-" in sel, sel
 print("PASS: CSS scope, balanced blocks, no external assets, reduced-motion and responsive rules")
 
+def luminance(color):
+    rgb = [int(color[i:i+2],16)/255 for i in (1,3,5)]
+    rgb = [v/12.92 if v <= .04045 else ((v+.055)/1.055)**2.4 for v in rgb]
+    return sum(v*w for v,w in zip(rgb,(.2126,.7152,.0722)))
+
+for mode, sheet in themes.items():
+    variables = dict(re.findall(r"--([\w-]+): (#[0-9A-Fa-f]{6});",sheet))
+    for fg,bg in [("root-color","root-background-color"),("subtle-color","root-background-color"),("subtle-color","panel-background-color"),("link-color","root-background-color"),("ui-accent-contrast-color","ui-accent-color"),("ui-accent-strong-contrast-color","ui-accent-strong-color"),("editor-code-color","editor-code-background-color")]:
+        a,b=sorted([luminance(variables[fg]),luminance(variables[bg])])
+        assert (b+.05)/(a+.05)>=4.5,(mode,fg,bg,(b+.05)/(a+.05))
+    for key in ("root-background-color","panel-background-color","ui-accent-color"):
+        value=variables[key]
+        assert int(value[5:7],16)>int(value[1:3],16),(mode,key,value)
+visible_code = (lib/"Dashboard.md").read_text()+(lib/"Companion.md").read_text()
+for filler in ("Welcome home.","你的筆記與日常小角落","在這裡陪你","陪你一起寫筆記","今天也辛苦了"):
+    assert filler not in visible_code
+assert "corgispace-pet-spark" in css
+print("PASS: blue-gray palette, primary text contrast >= 4.5:1, decorative copy removed")
+
+
 lua = "\n".join(block(lib / f"{name}.md", "space-lua") for name in ["Companion", "Dashboard", "SettingsRuntime"])
 pre = r'''
 local rows = {}

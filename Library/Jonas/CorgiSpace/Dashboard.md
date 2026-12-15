@@ -52,8 +52,8 @@ function corgiSpace.dashboardNode()
     cards[#cards + 1] = dom.button {
       type = "button", class = "corgispace-folder", onclick = function() editor.navigate(latest) end,
       dom.strong { dom.text(folder) },
-      dom.span { class = "corgispace-muted", tostring(folders[folder].count) .. " 篇筆記" },
-      dom.span { class = "corgispace-muted", "最近更新" }
+      title = "開啟最近更新的筆記",
+      dom.span { class = "corgispace-muted", tostring(folders[folder].count) .. " 篇筆記" }
     }
   end
   if #cards == 0 then cards[1] = dom.p { class = "corgispace-muted", "尚無資料夾。" } end
@@ -61,10 +61,9 @@ function corgiSpace.dashboardNode()
   return dom.div {
     class = "corgispace-dashboard corgispace-ui",
     dom.div { class = "corgispace-hero",
-      dom.div { class = "corgispace-intro",
-        dom.h1 { "Welcome home." },
-        dom.p { class = "corgispace-muted", "你的筆記與日常小角落" },
-        dom.p { class = "corgispace-greeting", dom.text(prefs.name .. " 在這裡陪你。") }
+      dom.div { class = "corgispace-stats",
+        dom.div { class = "corgispace-stat", dom.span { class = "corgispace-muted", "筆記" }, dom.strong { tostring(#rows) } },
+        dom.div { class = "corgispace-stat", dom.span { class = "corgispace-muted", "頂層資料夾" }, dom.strong { tostring(#order) } }
       },
       corgiSpace.scene(prefs, false)
     },
@@ -83,10 +82,6 @@ function corgiSpace.dashboardNode()
         if view and view.open then view.open("jonas.corgispace.companion") else editor.flashNotification("此版本未提供側欄 API，仍可使用首頁柯基。") end
       end),
       button("設定", function() corgiSpace.openSettings() end)
-    },
-    dom.div { class = "corgispace-stats",
-      dom.div { class = "corgispace-stat", dom.span { class = "corgispace-muted", "筆記" }, dom.strong { tostring(#rows) } },
-      dom.div { class = "corgispace-stat", dom.span { class = "corgispace-muted", "頂層資料夾" }, dom.strong { tostring(#order) } }
     },
     dom.h2 { "資料夾" },
     dom.div { class = "corgispace-grid", table.unpack(cards) },

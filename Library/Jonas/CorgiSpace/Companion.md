@@ -68,7 +68,7 @@ function corgiSpace.scene(prefs, compact)
       dom.summary { class = "corgispace-pet", ["aria-label"] = "與 " .. prefs.name .. " 玩耍",
         dom.span { class = "corgispace-dog", ["aria-hidden"] = "true" }
       },
-      dom.span { class = "corgispace-pet-message", "今天也辛苦了。" }
+      dom.span { class = "corgispace-pet-spark", ["aria-hidden"] = "true" }
     } or nil
   }
 end
@@ -79,7 +79,7 @@ function corgiSpace.companion()
     class = "corgispace-panel corgispace-ui",
     dom.h2 { dom.text(p.name) },
     corgiSpace.scene(p, true),
-    dom.p { class = "corgispace-muted", p.focus and "專注模式" or (p.companion and "陪你一起寫筆記" or "柯基已隱藏") },
+    not p.companion and dom.p { class = "corgispace-muted", "柯基已隱藏" } or nil,
     dom.button { type = "button", class = "corgispace-button", onclick = function()
       corgiSpace.setPreference("focus", not corgiSpace.preferences().focus)
     end, p.focus and "結束專注" or "開始專注" },
@@ -123,10 +123,8 @@ end
 .corgispace-ui h2 { font-size: 17px; font-weight: 650; margin: 24px 0 10px; }
 .corgispace-ui h2::before { content: ""; display: inline-block; width: 8px; height: 8px; margin-right: 9px; background: var(--ui-accent-color); box-shadow: 3px 3px 0 var(--ui-surface-border-color); }
 .corgispace-hero { display: grid; grid-template-columns: minmax(0, 1fr) minmax(230px, 1.2fr); align-items: center; gap: 16px; padding-bottom: 18px; border-bottom: 1px solid var(--ui-surface-border-color); }
-.corgispace-intro { min-width: 0; }
-.corgispace-greeting { color: var(--ui-accent-color); }
 .corgispace-actions { display: flex; flex-wrap: wrap; gap: 8px; margin: 14px 0; }
-.corgispace-stats { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 10px; margin: 18px 0; }
+.corgispace-stats { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 10px; margin: 0; min-width: 0; }
 .corgispace-stat { background: var(--panel-background-color); padding: 14px; border: 1px solid var(--ui-surface-border-color); border-left: 3px solid var(--ui-accent-color); border-radius: 4px; }
 .corgispace-stat strong { display: block; font: 650 28px/1.4 ui-monospace, monospace; }
 .corgispace-grid { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%,145px),1fr)); gap: 8px; }
@@ -148,35 +146,35 @@ end
 /* Original pixel room. CSS shapes and pixel shadows: no external assets. */
 .corgispace-scene {
   position: relative; isolation: isolate; width: 100%; min-width: 0; height: 166px; overflow: hidden;
-  --cs-wall: #e9dcc8; --cs-floor: #b99a76; --cs-edge: #8c6f53; --cs-sky: #b3c9b6; --cs-wood: #a67549;
+  --cs-wall: #d8e3ee; --cs-floor: #a0b3c8; --cs-edge: #647b93; --cs-sky: #b9d5eb; --cs-wood: #8195ab;
   background: linear-gradient(var(--cs-wall) 0 76%,var(--cs-floor) 76%); border: 1px solid var(--corgispace-room-border,var(--ui-surface-border-color)); border-radius: 4px;
 }
-.corgispace-night { --cs-wall: #333439; --cs-floor: #55493b; --cs-edge: #6e5c48; --cs-sky: #454966; --cs-wood: #78583f; }
+.corgispace-night { --cs-wall: #253346; --cs-floor: #364b62; --cs-edge: #536b86; --cs-sky: #384c72; --cs-wood: #526980; }
 .corgispace-room { position: absolute; inset: 0; pointer-events: none; }
 .corgispace-room span { position: absolute; display: block; }
 .corgispace-window { width: 54px; height: 42px; left: 12px; top: 11px; border: 4px solid var(--cs-edge); background: var(--cs-sky); box-shadow: 3px 3px 0 #0002; }
-.corgispace-window::before { content: ""; position: absolute; top: 5px; right: 6px; width: 10px; height: 10px; background: #fff0bf; }
-.corgispace-night .corgispace-window::before { width: 8px; height: 8px; background: #f4dbad; box-shadow: -17px 11px 0 -3px #e4dbe0, -7px 19px 0 -3px #e4dbe0; }
+.corgispace-window::before { content: ""; position: absolute; top: 5px; right: 6px; width: 10px; height: 10px; background: #f2f7ff; }
+.corgispace-night .corgispace-window::before { width: 8px; height: 8px; background: #dfebff; box-shadow: -17px 11px 0 -3px #b7d2ef, -7px 19px 0 -3px #b7d2ef; }
 .corgispace-window::after { content: ""; position: absolute; inset: 0; background: linear-gradient(to right,transparent 46%,var(--cs-edge) 46% 54%,transparent 54%),linear-gradient(to bottom,transparent 45%,var(--cs-edge) 45% 55%,transparent 55%); }
 .corgispace-desk { width: 78px; height: 8px; top: 73px; right: 12px; background: var(--cs-wood); box-shadow: 0 4px 0 var(--cs-edge); }
 .corgispace-desk::before { content: ""; position: absolute; top: 12px; left: 6px; width: 5px; height: 40px; background: var(--cs-edge); box-shadow: 61px 0 var(--cs-edge); }
-.corgispace-desk::after { content: ""; position: absolute; bottom: 8px; left: 8px; width: 33px; height: 25px; background: #263639; border: 3px solid #4a4139; box-shadow: 0 4px 0 -1px #4a4139; }
-.corgispace-lamp { right: 18px; top: 44px; width: 17px; height: 13px; background: #d8aa66; clip-path: polygon(25% 0,75% 0,100% 100%,0 100%); }
-.corgispace-night .corgispace-lamp { background: #ffe2a2; filter: drop-shadow(0 0 5px #f8c875); }
-.corgispace-plant { left: 15px; top: 88px; width: 18px; height: 16px; background: #a76b4e; clip-path: polygon(0 0,100% 0,80% 100%,20% 100%); }
-.corgispace-plant::before { content: ""; position: absolute; left: 7px; top: 0; height: 3px; width: 3px; background: #75916a; }
+.corgispace-desk::after { content: ""; position: absolute; bottom: 8px; left: 8px; width: 33px; height: 25px; background: #243a50; border: 3px solid #42566e; box-shadow: 0 4px 0 -1px #42566e; }
+.corgispace-lamp { right: 18px; top: 44px; width: 17px; height: 13px; background: #8caed2; clip-path: polygon(25% 0,75% 0,100% 100%,0 100%); }
+.corgispace-night .corgispace-lamp { background: #e3f1ff; filter: drop-shadow(0 0 5px #a5cbf5); }
+.corgispace-plant { left: 15px; top: 88px; width: 18px; height: 16px; background: #6d87a5; clip-path: polygon(0 0,100% 0,80% 100%,20% 100%); }
+.corgispace-plant::before { content: ""; position: absolute; left: 7px; top: 0; height: 3px; width: 3px; background: #62979e; }
 .corgispace-plant { box-shadow: 0 0 0 #0000; overflow: visible; }
-.corgispace-room::before { content: ""; position: absolute; left: 23px; top: 72px; width: 4px; height: 16px; background: #607f56; box-shadow: -7px -5px 0 2px #819b66, 7px -8px 0 2px #6f8a59, 2px 0 0 2px #607f56; }
-.corgispace-mug { right: 33px; top: 63px; width: 10px; height: 10px; background: #e9c8a8; box-shadow: 3px 2px 0 -1px #e9c8a8; }
-.corgispace-steam { right: 37px; top: 52px; width: 2px; height: 7px; background: #fff7e0; opacity: .6; }
-.corgispace-bed { left: 12px; bottom: 9px; height: 14px; width: 62px; border: 4px solid #977354; background: #dbc0a3; border-radius: 5px 5px 2px 2px; }
-.corgispace-ball { bottom: 12px; right: 15px; width: 11px; height: 11px; background: #b35843; clip-path: polygon(25% 0,75% 0,100% 25%,100% 75%,75% 100%,25% 100%,0 75%,0 25%); }
+.corgispace-room::before { content: ""; position: absolute; left: 23px; top: 72px; width: 4px; height: 16px; background: #5c8a97; box-shadow: -7px -5px 0 2px #81aeb2, 7px -8px 0 2px #6b9caa, 2px 0 0 2px #5c8a97; }
+.corgispace-mug { right: 33px; top: 63px; width: 10px; height: 10px; background: #d1e0f0; box-shadow: 3px 2px 0 -1px #d1e0f0; }
+.corgispace-steam { right: 37px; top: 52px; width: 2px; height: 7px; background: #f3f8ff; opacity: .6; }
+.corgispace-bed { left: 12px; bottom: 9px; height: 14px; width: 62px; border: 4px solid #6f86a3; background: #aebfd7; border-radius: 5px 5px 2px 2px; }
+.corgispace-ball { bottom: 12px; right: 15px; width: 11px; height: 11px; background: #597ea9; clip-path: polygon(25% 0,75% 0,100% 25%,100% 75%,75% 100%,25% 100%,0 75%,0 25%); }
 .corgispace-pet-toggle { position: absolute; bottom: 21px; left: 50%; transform: translateX(-50%); margin: 0; }
 .corgispace-pet { list-style: none; width: 84px; height: 56px; display: block; position: relative; padding: 0; cursor: pointer; }
 .corgispace-pet::-webkit-details-marker { display: none; }
 .corgispace-pet::marker { content: ""; }
 .corgispace-dog { position: absolute; top: 5px; left: 3px; width: 3px; height: 3px; background: transparent; box-shadow: var(--cs-dog-idle); }
-.corgispace-pet-message { position: absolute; left: 50%; transform: translateX(-50%); bottom: 62px; padding: 4px 6px; white-space: nowrap; background: #fff2da; color: #574231; font-size: 11px; border: 1px solid #957454; border-radius: 3px; }
+.corgispace-pet-spark { position: absolute; left: 50%; bottom: 63px; width: 14px; height: 14px; transform: translateX(-50%); background: #9cc5f1; clip-path: polygon(0 14%,14% 14%,14% 0,43% 0,43% 14%,57% 14%,57% 0,86% 0,86% 14%,100% 14%,100% 43%,86% 43%,86% 57%,57% 86%,57% 100%,43% 100%,43% 86%,14% 57%,14% 43%,0 43%); pointer-events: none; }
 .corgispace-panel .corgispace-scene { height: 160px; }
 .corgispace-motion-gentle .corgispace-dog { animation: corgispace-routine 30s steps(1,end) infinite; }
 .corgispace-motion-active .corgispace-dog { animation: corgispace-routine 12s steps(1,end) infinite; }

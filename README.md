@@ -51,7 +51,7 @@ Local mock Lua tests and style structural checks pass. Actual SilverBullet/brows
 
 ## CorgiSpace (independent library)
 
-A separate warm light/dark theme family, original CSS pixel-art corgi, optional docked
+A separate cool slate-blue light/dark theme family, original CSS pixel-art corgi, optional docked
 companion, note dashboard and device-only preferences. It does not require PixelSpace
 or alter the original theme files, namespace, defaults, notes or server settings.
 
@@ -71,7 +71,7 @@ panel controls; on small screens use the homepage instead.
 
 Open `Library/Jonas/CorgiSpace/Settings` to name or hide the pet, set animation
 frequency, local-time day/night scene, focus mode, or switch theme. These choices
-are per device. Clicking the dog toggles its interactive message and a short hop.
+are per device. Clicking the dog toggles a small pixel heart and a short hop (no text bubble).
 Idle, blink, walking poses and sleep follow a decorative CSS loop, not monitoring
 of actual keyboard input. Reduced motion is honored. No telemetry or external assets.
 
