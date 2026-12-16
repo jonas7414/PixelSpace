@@ -10,6 +10,29 @@ pageDecoration:
 jonasKB=jonasKB or {}
 local app=jonasKB
 local prefix="jonas.PixelSpace.workspace.v1."
+-- Client.getIndexRef() is what SilverBullet 3.0.1 actually navigates to.
+-- Read only the path, never export the boot configuration.
+local function pageName(path)
+  if type(path)~="string" or path=="" then return nil end
+  local name=path:gsub("%.md$","")
+  if name~="" then return name end
+end
+function app.indexName()
+  local client=js and js.window and js.window.client
+  if client then
+    local ok,path=pcall(function() return client.getIndexRef().path end)
+    local name=ok and pageName(path)
+    if name then return name end
+    ok,path=pcall(function() return client.bootConfig.indexPage end)
+    name=ok and pageName(path)
+    if name then return name end
+  end
+  if system and system.getConfig then
+    local ok,path=pcall(system.getConfig,"indexPage","index")
+    if ok then return pageName(path) end
+  end
+  return nil
+end
 local function flash(msg) editor.flashNotification(msg,"warning") end
 local function changed() event.dispatch("jonas.pixelSpace.foldersChanged",{}) end
 local function permitted(path)
@@ -264,15 +287,50 @@ function app.context(path)
   return function(e) e.preventDefault(); app.pageMenu(path) end
 end
 
-local function eligible(path)
+local function eligible(path,resolvedHome)
   if not permitted(path) or path:sub(-3)~=".md" then return false end
   local name=path:sub(1,-4):lower()
-  local home=system.getConfig("indexPage","index")
+  local home=resolvedHome or app.indexName()
   if type(home)~="string" or name==home:lower() then return false end
   for part in name:gmatch("[^/]+") do
     if part=="home" or part=="index" or part=="config" or part=="settings" or part=="system" or part:sub(1,1)=="_" then return false end
   end
   return true
+end
+
+-- Reuse the folder inventory during startup if the content index is not ready.
+function app.homeRows(inventory)
+  local index=app.indexName()
+  local function include(name)
+    return name~=index and name~="Jonas/Home" and name~="Corgi/Home" and name~="Clay/Home"
+  end
+  local ok,rows=pcall(function()
+    return query[[
+      from p = index.contentPages()
+      order by p.lastModified desc
+      select {name = p.name, lastModified = p.lastModified}
+    ]]
+  end)
+  local out={}
+  if ok and type(rows)=="table" and #rows>0 then
+    for _,row in ipairs(rows) do
+      if include(row.name) then table.insert(out,row) end
+    end
+    return out
+  end
+  for _,file in ipairs(inventory) do
+    local path=file.name
+    if eligible(path,index) and include(path:sub(1,-4)) then
+      local t=tonumber(file.lastModified) or 0
+      if t>100000000000 then t=math.floor(t/1000) end
+      table.insert(out,{name=path:sub(1,-4),lastModified=t>0 and os.date("%Y-%m-%d",t) or "",stamp=t})
+    end
+  end
+  table.sort(out,function(a,b)
+    if a.stamp==b.stamp then return a.name<b.name end
+    return a.stamp>b.stamp
+  end)
+  return out
 end
 
 local function usage()
@@ -307,9 +365,10 @@ end
 local function scan(folder,queryText,duplicates)
   local pool,hits,seen={},{},{}
   local keys=grams(queryText)
+  local index=app.indexName()
   local current=editor.getCurrentPage()..".md"
   for _,f in ipairs(space.listFiles()) do
-    if f.name:sub(1,#folder)==folder and eligible(f.name) and (folder~="" or duplicates or f.name~=current)
+    if f.name:sub(1,#folder)==folder and eligible(f.name,index) and (folder~="" or duplicates or f.name~=current)
       and type(f.size)=="number" and f.size>0 and f.size<=131072 then table.insert(pool,f) end
   end
   table.sort(pool,function(a,b)
@@ -636,7 +695,7 @@ function app.tabs()
       chip.remove()
       if active==path then
         if #keep>0 and space.fileExists(keep[#keep]) then jump(keep[#keep])
-        else editor.navigate(system.getConfig("indexPage","index")) end
+        else editor.navigate(app.indexName() or "index") end
       end
     end,"關閉 "..path)
     chip=dom.div{class="psw-chip",["aria-current"]=active==path and "page" or nil,b,close}
@@ -655,7 +714,7 @@ function app.tabs()
   return strip
 end
 -- One page-docked renderer per library. Keep inline widgets only for old notes.
-app.version="2.6.1"
+app.version="2.6.2"
 local packageHome="Library/Jonas/KnowledgeBase/Home"
 local homeMarker="<!-- pixelspace-home -->"
 local homeEvents={"jonas.pixelSpace.foldersChanged","jonas.pixelSpace.westieChanged"}
@@ -678,9 +737,7 @@ local function matchHome(page)
   if type(page)~="string" or page=="" then return false end
   if page==packageHome then return true end
   if page=="Jonas/Home" then return true end
-  if not system or not system.getConfig then return false end
-  local index=system.getConfig("indexPage","index")
-  return type(index)=="string" and page==index:gsub("%.md$","")
+  return page==app.indexName()
 end
 function app.homeContent()
   local page=editor.getCurrentPage()

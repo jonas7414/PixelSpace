@@ -119,15 +119,10 @@ end
 
 function corgiSpace.dashboardNode()
   local prefs = corgiSpace.preferences()
-  local rows = query[[
-    from p = index.contentPages()
-    where p.name ~= "Corgi/Home"
-    order by p.lastModified desc
-    select {name = p.name, lastModified = p.lastModified}
-  ]]
+  local inventory = space.listFiles()
+  local rows = corgiSpace.homeRows(inventory)
   local recent = {}
   for i=1,math.min(#rows,10) do recent[i]=noteButton(rows[i]) end
-  local inventory = space.listFiles()
   local topFolders = contents("",inventory)
   if #recent == 0 then recent[1] = dom.p { class = "corgispace-muted corgispace-empty", "尚無筆記，或索引仍在建立中。" } end
   return dom.div {

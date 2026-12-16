@@ -31,8 +31,8 @@ local function allowed()
   if type(page)~="string" or page=="" or page:find(":",1,true) then return false end
   local lower=page:lower()
   if lower:match("^ps%-recycle/") or lower:match("^library/") or lower:match("^_plug/") or lower:match("^%.") or
-    lower=="index" or lower=="home" or lower=="config" or lower=="jonas/home" or lower=="corgi/home" then return false end
-  local home=system.getConfig("indexPage","index")
+    lower=="index" or lower=="home" or lower=="config" or lower=="jonas/home" or lower=="clay/home" or lower=="corgi/home" then return false end
+  local home=corgiSpace.indexName and corgiSpace.indexName() or system.getConfig("indexPage","index")
   return page~=home and page..".md"~=home
 end
 

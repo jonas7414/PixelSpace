@@ -1,6 +1,10 @@
 # PixelSpace
 
-## v2.6.1 · 預覽分支的原生首頁
+## v2.6.2 · 預覽分支的原生首頁
+
+修正 SilverBullet 3.0.1 實際首頁與 Lua 設定不同步的情況。優先採用 [Client.getIndexRef](https://github.com/silverbulletmd/silverbullet/blob/1a4e3ad61b2ae696cdb33790a7282b5a30a5e63d/client/client.ts)，其次讀取啟動設定的 indexPage，最後才使用 system.getConfig。前兩項依賴 3.0.1 客戶端內部實作。首頁判斷、編輯工具、刪除保護和 AI 候選使用相同的路徑。索引為空或查詢失敗時，以當前檔案清單暫列最近筆記，索引恢復後再以索引為準。暫列範圍可能和索引不同，沒有讀取筆記正文。
+
+NAS 驗證請在隔離環境分別將 Index page 設成 Home 及 Team/Start，頁內只放對應標記，停用重疊轉接頁再測。比較冷啟動、重新載入與快速切頁。確認首頁不出現在可刪除清單，正常頁面不出現儀表板。若深色啟動再次出現 dispatch 例外，請保留去除敏感資訊的第一段堆疊。
 
 測試請在各自的隔離 Space 更新完整 Library，確認來源為 `v2-workspace-preview`。下方 Install 區段的 main 是正式版。
 
@@ -9,7 +13,7 @@
 | PixelSpace | `github:jonas7414/PixelSpace@v2-workspace-preview/Library/Jonas/KnowledgeBase.md` | `Library/Jonas/KnowledgeBase/Home` |
 | CorgiSpace | `github:jonas7414/PixelSpace@v2-workspace-preview/Library/Jonas/CorgiSpace.md` | `Library/Jonas/CorgiSpace/Home` |
 
-兩套都使用 SilverBullet 3.0.1 原生 page-top View。更新後重新載入，確認「自訂首頁」旁顯示 v2.6.1。不要只複製 Dashboard.md，View 註冊與事件定義已移至 Workspace.md。
+兩套都使用 SilverBullet 3.0.1 原生 page-top View。更新後重新載入，確認「自訂首頁」旁顯示 v2.6.2。不要只複製 Dashboard.md，View 註冊與事件定義已移至 Workspace.md。
 
 - 個人首頁可保留原文。僅將原有的行內儀表板運算式換成 PixelSpace 的 `<!-- pixelspace-home -->` 或 CorgiSpace 的 `<!-- corgispace-home -->`。適用於 Jonas/Home、Corgi/Home、Clay/Home 或各自的 Index page。保留舊運算式時仍走舊 widget，原生 View 會讓出位置。
 - NAS 自有的 `Library/Jonas/SpaceHomepage.md` 不隨套件更新。若它也在同一頁掛載 View，先備份到 Space 之外，在隔離環境停用重疊的註冊再測。沿用自有 View 時，請讓 refreshOn 包含 `jonas.pixelSpace.foldersChanged` 或 `jonas.corgiSpace.foldersChanged`。使用共用 layout 的舊轉接頁另有儲存後局部更新。
@@ -51,7 +55,7 @@ Install [justyns/silverbullet-ai](https://github.com/justyns/silverbullet-ai) se
 
 ### 首頁資料夾索引
 
-兩套 Dashboard 都能逐層展開資料夾。卡片顯示子樹檔案總數，清單只列目前層級。只有附件的資料夾也會列出，空資料夾不顯示。已使用獨立擴充的 Space 請先在隔離環境驗證，再於切換時停用舊的 `Library/Jonas/FolderIndex.md`，依下方 v2.6.1 說明確認 `Library/Jonas/SpaceHomepage.md` 是否也在同一頁掛載首頁。回滾時先還原舊 Dashboard，再啟用獨立索引。
+兩套 Dashboard 都能逐層展開資料夾。卡片顯示子樹檔案總數，清單只列目前層級。只有附件的資料夾也會列出，空資料夾不顯示。已使用獨立擴充的 Space 請先在隔離環境驗證，再於切換時停用舊的 `Library/Jonas/FolderIndex.md`，依上方 v2.6.2 說明確認 `Library/Jonas/SpaceHomepage.md` 是否也在同一頁掛載首頁。回滾時先還原舊 Dashboard，再啟用獨立索引。
 
 ### 筆記編輯工具列
 

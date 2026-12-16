@@ -230,7 +230,7 @@ local function libraryPath(path)
   if type(path)~="string" or path=="" or path:find("[:%c]") or path:find("\\",1,true)
     or path:sub(1,1)=="/" or path:find("//",1,true) then return false end
   local name=path:lower()
-  local home=system.getConfig("indexPage","index")
+  local home=app.indexName()
   if type(home)~="string" or name==home:lower() or name==home:lower()..".md" then return false end
   for part in name:gmatch("[^/]+") do
     if part:find("^[%._@]") or part=="library" or part=="ps-recycle" or part=="system" or

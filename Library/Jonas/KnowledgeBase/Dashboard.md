@@ -137,15 +137,10 @@ local function folderIndex(inventory)
 end
 
 function jonasKB.dashboardNode()
-  local rows = query[[
-    from p = index.contentPages()
-    where p.name ~= "Jonas/Home"
-    order by p.lastModified desc
-    select {name = p.name, lastModified = p.lastModified}
-  ]]
+  local inventory = space.listFiles()
+  local rows = jonasKB.homeRows(inventory)
   local recent = {}
   for i=1,math.min(#rows,10) do recent[i]=noteButton(rows[i]) end
-  local inventory = space.listFiles()
   local topFolders = contents("",inventory)
   if #recent == 0 then
     table.insert(recent, dom.div { class = "jkb-empty", "尚無筆記，或索引仍在建立中。" })

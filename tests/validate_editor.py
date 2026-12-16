@@ -49,7 +49,10 @@ widget={new=function(v) return v end}
     try:
         if L.luaL_loadstring(state,code.encode()) or L.lua_pcallk(state,0,0,0,0,None):
             msg=L.lua_tolstring(state,-1,None).decode()
-            line=int(re.search(r':(\d+):',msg)[1])
+            match=re.search(r":(\d+):",msg)
+            if not match:
+                raise RuntimeError(msg)
+            line=int(match[1])
             raise RuntimeError(msg+'\n'+code.splitlines()[line-1])
     finally:
         L.lua_close(state)

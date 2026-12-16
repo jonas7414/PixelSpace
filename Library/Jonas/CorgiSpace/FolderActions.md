@@ -26,7 +26,7 @@ end
 local function protected(path, indexPage)
   local lower = path:lower()
   if lower=="ps-recycle" or under(lower,"ps-recycle") or lower=="home.md" then return true end
-  if lower == "library" or under(lower,"library") or lower == "corgi/home.md" or lower == "jonas/home.md" or lower == "index.md" or lower == "config.md" then return true end
+  if lower == "library" or under(lower,"library") or lower == "clay/home.md" or lower == "corgi/home.md" or lower == "jonas/home.md" or lower == "index.md" or lower == "config.md" then return true end
   if type(indexPage) == "string" and indexPage ~= "" then
     local index = indexPage:lower()
     if index:sub(-3) ~= ".md" then index = index .. ".md" end
@@ -91,10 +91,7 @@ function corgiSpace.folderDeleteChoices(rows, indexPage)
 end
 
 local function indexName()
-  -- Current 3.x config API exposes the index page. Fail closed if unavailable.
-  if not system or not system.getConfig then return nil end
-  local ok,value=pcall(system.getConfig,"indexPage","index")
-  if ok and type(value)=="string" and value~="" then return value end
+  if corgiSpace.indexName then return corgiSpace.indexName() end
   return nil
 end
 
