@@ -11,6 +11,48 @@ corgiSpace=corgiSpace or {}
 local app=corgiSpace
 local prefix="jonas.CorgiSpace.core."
 local fence=string.rep(string.char(96),3)
+-- Use the same offline Mermaid-compatible engine as SilverBullet's Pele library.
+-- The versioned asset is loaded only for a diagram in this Space.
+local pele
+local function diagram(source)
+  local host=dom.div{class="psx-mermaid"}
+  local ok=pcall(function()
+    if not pele then
+      pele=js.importFromSpace("Library/Jonas/CorgiSpace/pele-1.13.0.js")
+    end
+    pele.mount(host,source,{zoom="auto"})
+  end)
+  if not ok then
+    host.replaceChildren(dom.strong{"圖表載入失敗，請確認主題的 Pele 檔案及圖表語法。"},
+      dom.pre{dom.text(source)})
+  end
+  return host
+end
+
+local function registerMermaid()
+  if not codeWidget or not codeWidget.define or config.get("codeWidgets.mermaid.render") then return end
+  local client=js and js.window and js.window.client
+  local hook=client and client.clientSystem and client.clientSystem.codeWidgetHook
+  if hook and hook.codeWidgetCallbacks and hook.codeWidgetCallbacks.has("mermaid") then return end
+  codeWidget.define{
+    language="mermaid",
+    render=function(source)
+      return widget.new{display="block",html=diagram(source),markdown=fence.."mermaid\n"..source.."\n"..fence}
+    end
+  }
+end
+
+registerMermaid()
+
+-- Reading mode renders Markdown into pre[data-lang] with real BR elements.
+local function readDiagram(pre)
+  local code=pre.cloneNode(true)
+  local breaks=code.querySelectorAll("br")
+  for i=0,breaks.length-1 do breaks.item(i).replaceWith(dom.text("\n")) end
+  local source=code.textContent:gsub(" "," ")
+  pre.replaceWith(diagram(source))
+end
+
 local function warn(msg) editor.flashNotification(msg,"warning") end
 local function btn(label,fn)
   return dom.button{type="button",onclick=fn,dom.text(label)}
@@ -171,6 +213,11 @@ function app.decorate(article,text)
       inside=not inside
     end
     meta=line
+  end
+  -- Replace only after applying line numbers to the original block indices.
+  for i=0,blocks.length-1 do
+    local pre=blocks.item(i)
+    if pre.getAttribute("data-lang")=="mermaid" then readDiagram(pre) end
   end
 end
 function app.progress(col,host,signal)
@@ -800,6 +847,19 @@ end
 ```
 
 ```space-style
+.psx-mermaid {
+  --pele-bg:var(--root-background-color);
+  --pele-fg:var(--root-color);
+  --pele-line:color-mix(in srgb,var(--root-color) 75%,var(--root-background-color));
+  --pele-muted:var(--subtle-color);
+  --pele-surface:color-mix(in srgb,var(--root-color) 6%,var(--root-background-color));
+  --pele-surface-alt:color-mix(in srgb,var(--root-color) 12%,var(--root-background-color));
+  --pele-border:color-mix(in srgb,var(--root-color) 45%,var(--root-background-color));
+  --pele-accent:var(--ui-accent-color);
+  --pele-font:var(--ui-font);
+  max-width:100%; min-width:0; overflow:auto; text-align:center; white-space:normal;
+}
+.psx-mermaid pre,.psx-mermaid .pele-error { white-space:pre-wrap; text-align:left; overflow-wrap:anywhere; }
 .psx { width:min(700px,94vw); }
 .psx img { max-width:100%; }
 .psx-grip { cursor:grab; border-bottom:1px solid var(--ui-surface-border-color); overflow-wrap:anywhere; }

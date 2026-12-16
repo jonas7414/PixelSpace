@@ -1,0 +1,14 @@
+flowchart TD
+    U["User Space：cat、ls、應用程式"]
+    S["系統呼叫：open / read / write 等"]
+    V["VFS：統一檔案操作介面"]
+    E["ext4：一般檔案"]
+    Y["sysfs：通常掛載於 /sys"]
+    P["procfs：通常掛載於 /proc"]
+    D["磁碟資料與快取"]
+    K["Kernel 物件、屬性與關係"]
+    R["行程與系統資訊"]
+    U --> S --> V
+    V --> E --> D
+    V --> Y --> K
+    V --> P --> R

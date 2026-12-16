@@ -149,16 +149,18 @@ local function enhance(article)
   local blocks=article.querySelectorAll("pre")
   for i=0,blocks.length-1 do
     local pre=blocks.item(i)
-    local code=pre.querySelector("code") or pre
-    local raw=code.textContent
-    local lang=(code.className or ""):match("language%-([^%s]+)") or "code"
-    local nums={}
-    for _ in (raw:gsub("\n$","").."\n"):gmatch("\n") do table.insert(nums,tostring(#nums+1)) end
-    local gutter=dom.span{class="psw-nums",hidden="hidden",["aria-hidden"]="true",dom.text(table.concat(nums,"\n"))}
-    pre.before(dom.div{class="psw-row psw-code",dom.strong{dom.text(lang)},
-      btn("行號",function() gutter.hidden=not gutter.hidden end),
-      btn("複製",function() editor.copyToClipboard(raw) end)})
-    pre.prepend(gutter)
+    if not app.decorate or pre.getAttribute("data-lang")~="mermaid" then
+      local code=pre.querySelector("code") or pre
+      local raw=code.textContent
+      local lang=(code.className or ""):match("language%-([^%s]+)") or "code"
+      local nums={}
+      for _ in (raw:gsub("\n$","").."\n"):gmatch("\n") do table.insert(nums,tostring(#nums+1)) end
+      local gutter=dom.span{class="psw-nums",hidden="hidden",["aria-hidden"]="true",dom.text(table.concat(nums,"\n"))}
+      pre.before(dom.div{class="psw-row psw-code",dom.strong{dom.text(lang)},
+        btn("行號",function() gutter.hidden=not gutter.hidden end),
+        btn("複製",function() editor.copyToClipboard(raw) end)})
+      pre.prepend(gutter)
+    end
   end
   local images=article.querySelectorAll("img")
   local function zoom(index)
@@ -833,7 +835,7 @@ function app.tabs()
   return strip
 end
 -- One page-docked renderer per library. Keep inline widgets only for old notes.
-app.version="2.6.9"
+app.version="2.6.10"
 
 -- Keep a single progress row outside the page-top slot that SilverBullet
 -- replaces during sync. Only the currently connected anchor may render.

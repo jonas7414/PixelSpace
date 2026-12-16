@@ -1,5 +1,21 @@
 # PixelSpace
 
+## v2.6.10 · Mermaid 圖表
+
+在一般 Markdown 筆記使用「插入 → Mermaid」，或直接貼入語言為 mermaid 的程式碼區塊。將游標移出區塊即可顯示圖表，進入區塊可修改原始碼。閱讀模式也支援圖表。語法範例見 tests/vfs.mmd。
+
+    ```mermaid
+    flowchart TD
+        U["使用者空間"] --> S["系統呼叫"] --> V["VFS"]
+        V --> E["ext4"]
+        V --> Y["sysfs"]
+        V --> P["procfs"]
+    ```
+
+兩套主題各自包含 [Pele 1.13.0](https://www.npmjs.com/package/pele/v/1.13.0) 的 MIT 授權單檔模組。請一起更新套件清單、Core.md、Workspace.md 和 pele-1.13.0.js。首次使用圖表時從目前 Space 載入，無須外部繪圖服務。支援範圍及版面依 Pele 而定，部分 Mermaid.js 專有擴充可能無法顯示。註冊時若偵測到既有 Mermaid 程式碼區塊渲染器，編輯器沿用它。
+
+模組來自 npm 的 pele@1.13.0 套件，將 LICENSE 以註解加在 dist/pele.js 前。原檔 SHA-256 為 37bea5005aa6d2dde929032ced5d2958cf642667cbc1fe675f9dfacf4ba15a51。tests/validate_editor.py 會檢查兩份隨附模組的完整性。
+
 ## v2.6.9 · 拖放圖片
 
 PixelSpace 和 CorgiSpace 請一起更新各自的 Editor.md 和 Workspace.md。開啟可編輯的一般 Markdown 筆記，從電腦拖入一張或多張圖片。
@@ -82,7 +98,7 @@ NAS 驗證請在隔離環境分別將 Index page 設成 Home 及 Team/Start，�
 | PixelSpace | `github:jonas7414/PixelSpace@v2-workspace-preview/Library/Jonas/KnowledgeBase.md` | `Library/Jonas/KnowledgeBase/Home` |
 | CorgiSpace | `github:jonas7414/PixelSpace@v2-workspace-preview/Library/Jonas/CorgiSpace.md` | `Library/Jonas/CorgiSpace/Home` |
 
-兩套都使用 SilverBullet 3.0.1 原生 page-top View。更新後重新載入，確認「自訂首頁」旁顯示 v2.6.9。不要只複製 Dashboard.md，View 註冊與事件定義已移至 Workspace.md。
+兩套都使用 SilverBullet 3.0.1 原生 page-top View。更新後重新載入，確認「自訂首頁」旁顯示 v2.6.10。不要只複製 Dashboard.md，View 註冊與事件定義已移至 Workspace.md。
 
 - 個人首頁可保留原文。僅將原有的行內儀表板運算式換成 PixelSpace 的 `<!-- pixelspace-home -->` 或 CorgiSpace 的 `<!-- corgispace-home -->`。適用於 Jonas/Home、Corgi/Home、Clay/Home 或各自的 Index page。保留舊運算式時仍走舊 widget，原生 View 會讓出位置。
 - NAS 自有的 `Library/Jonas/SpaceHomepage.md` 不隨套件更新。若它也在同一頁掛載 View，先備份到 Space 之外，在隔離環境停用重疊的註冊再測。沿用自有 View 時，請讓 refreshOn 包含 `jonas.pixelSpace.foldersChanged` 或 `jonas.corgiSpace.foldersChanged`。使用共用 layout 的舊轉接頁另有儲存後局部更新。

@@ -1,5 +1,6 @@
 """Run actual Space Lua blocks against a local, in-memory editor and DOM."""
 import ctypes as C
+import hashlib
 from pathlib import Path
 import re
 import yaml
@@ -18,6 +19,9 @@ L.lua_close.argtypes=[C.c_void_p]
 for name,api,owner in [('KnowledgeBase','jonasKB','pixelspace'),('CorgiSpace','corgiSpace','corgispace')]:
     manifest=yaml.safe_load((lib/(name+'.md')).read_text().split('---',2)[1])
     assert name+'/Editor.md' in manifest['files']
+    asset='pele-1.13.0.js'
+    assert name+'/'+asset in manifest['files']
+    assert hashlib.sha256((lib/name/asset).read_bytes()).hexdigest()=='a5157aee9e6db970c53181f26010a5d5fa3334c95e875634ac6593443ac4e3ef'
     src=(lib/name/'Editor.md').read_text()
     lua=re.search(r'```space-lua\n(.*?)\n```',src,re.S)[1]
     css=re.search(r'```space-style\n(.*?)\n```',src,re.S)[1]
