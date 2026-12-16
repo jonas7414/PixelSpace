@@ -646,8 +646,21 @@ function app.knowledge()
   report("已檢查 "..n.." 篇 · 符合 "..#hits.." 筆",#hits==0 and "沒有符合的筆記。" or table.concat(lines,"\n"),refs)
 end
 
-local titles={folders="資料夾",recent="最近更新",heat="筆記最後更新",timer="專注計時"}
-local defaults={"folders","recent","heat","timer"}
+local function projects()
+  local host=dom.div{class="ps-projects",contenteditable="false",dom.h2{"待辦事項"}}
+  if js and js.importFromSpace and js.window and js.window.client then
+    js.window.requestAnimationFrame(function()
+      local ok=pcall(function()
+        local tools=js.importFromSpace("Library/Jonas/CorgiSpace/projects.js")
+        tools.mount(js.window.client,host)
+      end)
+      if not ok then host.appendChild(dom.small{"待辦工具載入失敗，請檢查主題檔案。"}) end
+    end)
+  end
+  return host
+end
+local titles={projects="待辦事項",folders="資料夾",recent="最近更新",heat="筆記最後更新",timer="專注計時"}
+local defaults={"projects","folders","recent","heat","timer"}
 local function layoutPrefs()
   local stored=clientStore.get(prefix.."layout")
   local prefs={order={},hidden={}}
@@ -661,6 +674,7 @@ local function layoutPrefs()
       end
     end
   end
+  if not seen.projects then table.insert(prefs.order,1,"projects"); seen.projects=true end
   for _,id in ipairs(defaults) do if not seen[id] then table.insert(prefs.order,id) end end
   return prefs
 end
@@ -690,7 +704,7 @@ function app.customize(onSaved)
   draw()
   dialog=dom.dialog{class="psw-dialog",onclose=function() dialog.remove() end,
     dom.h2{"自訂首頁"},list,dom.div{class="psw-row",
-      btn("還原預設",function() prefs={order={"folders","recent","heat","timer"},hidden={}}; draw() end),
+      btn("還原預設",function() prefs={order={"projects","folders","recent","heat","timer"},hidden={}}; draw() end),
       btn("取消",function() dialog.close() end),
       btn("儲存",function() clientStore.set(prefix.."layout",prefs)
         dialog.close()
@@ -781,7 +795,8 @@ function app.layout(folders,recent,rows,nativeHome)
   local parts={dom.div{class="psw-row",btn("自訂首頁",customize),dom.small{dom.text("v"..app.version)}}}
   for _,id in ipairs(prefs.order) do
     if not prefs.hidden[id] then
-      if id=="folders" then table.insert(parts,folders)
+      if id=="projects" then table.insert(parts,projects())
+      elseif id=="folders" then table.insert(parts,folders)
       elseif id=="recent" then table.insert(parts,recent)
       elseif id=="heat" then table.insert(parts,heatmap(rows))
       elseif id=="timer" then table.insert(parts,app.timer()) end
@@ -883,7 +898,7 @@ function app.tabs()
   return strip
 end
 -- One page-docked renderer per library. Keep inline widgets only for old notes.
-app.version="2.6.14"
+app.version="2.6.15"
 
 -- Keep a single progress row outside the page-top slot that SilverBullet
 -- replaces during sync. Only the currently connected anchor may render.
@@ -1090,6 +1105,29 @@ end
 ```
 
 ```space-style
+.ps-projects {margin:18px 0 24px;min-width:0;overflow-wrap:anywhere;white-space:normal}
+.ps-projects .pt-top,.pt-heading,.pt-actions,.ps-projects .pt-toggle,.pt-items label {display:flex;align-items:center;gap:8px;min-width:0}
+.ps-projects .pt-top {flex-wrap:wrap;margin-bottom:10px}
+.ps-projects .pt-top h2 {margin:0}
+.pt-actions {margin-left:auto;flex-wrap:wrap;justify-content:flex-end;gap:5px}
+.ps-projects button,.pt-dialog button {font:500 13px/1.4 system-ui,sans-serif;border-radius:7px;padding:6px 9px;border:1px solid var(--ui-surface-border-color);background:transparent;color:var(--root-color);cursor:pointer}
+.ps-projects .pt-actions .pt-primary,.pt-dialog .pt-primary {color:white;background:#2766bf;border-color:transparent}
+.pt-count,.pt-items small {color:var(--subtle-color);font-size:13px;font-variant-numeric:tabular-nums;white-space:nowrap}
+.pt-groups {display:grid;gap:10px;grid-template-columns:repeat(auto-fit,minmax(min(100%,310px),1fr))}
+.pt-group {padding:10px 13px;border:1px solid var(--ui-surface-border-color);background:var(--panel-background-color);border-radius:12px;min-width:0;align-self:start}
+.ps-projects .pt-toggle {padding:6px 0;border:0;flex:1;font-size:15px;overflow-wrap:anywhere}
+.ps-projects .pt-toggle:before {content:"";width:6px;height:6px;border:solid currentColor;border-width:0 1.5px 1.5px 0;transform:rotate(-45deg);flex:none;margin:0 4px}
+.ps-projects .pt-toggle[aria-expanded=true]:before {transform:rotate(45deg)}
+.pt-heading button+button {flex:none}
+.pt-items {margin-top:8px;padding-top:6px;border-top:1px solid var(--ui-surface-border-color);max-height:18rem;overflow:auto}
+.pt-items label {padding:6px 2px;cursor:pointer;line-height:1.5}
+.pt-items label:hover {background:var(--subtle-background-color)}
+.pt-items input[type=checkbox] {width:17px;height:17px;accent-color:var(--ui-accent-color);flex:none;cursor:pointer;margin:0}
+.pt-done span {text-decoration:line-through;color:var(--subtle-color)}
+.pt-status:not(:empty),.pt-dialog small {display:block;color:var(--root-color);margin:8px 0}
+dialog.pt-dialog {width:min(400px,92vw);box-sizing:border-box}
+.pt-dialog .pt-actions {margin-top:12px}
+.pt-dialog strong {overflow-wrap:anywhere}
 dialog.ps-export {box-sizing:border-box;width:min(410px,94vw);max-height:90dvh;padding:20px 22px;border:1px solid var(--ui-surface-border-color);border-radius:15px;box-shadow:0 14px 54px #0003;background:var(--root-background-color);color:var(--root-color);font:14px/1.5 system-ui,sans-serif;margin:auto}
 .ps-export::backdrop {background:#14192366}
 .ps-export header,.ps-export label:not([hidden]),.ps-export footer {display:flex;align-items:center;justify-content:space-between;gap:10px}

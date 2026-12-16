@@ -1,5 +1,17 @@
 # PixelSpace
 
+## v2.6.15 · 首頁專案待辦
+
+請一起更新主題套件清單、Workspace.md 和 projects.js。重新載入後，首頁的「待辦事項」預設排在資料夾上方。可在「自訂首頁」隱藏或調整順序。
+
+- 沒有指定專案時，點收件匣的「＋ 待辦」。要分類時先點「＋ 專案」，再點該專案的「＋ 待辦」，輸入文字後按 Enter。
+- 勾選方框完成，再點一次取消完成。卡片顯示已完成數／總數。點專案名稱可收合，點「隱藏已完成」可只看未完成項目。
+- 按「開啟筆記」可在原生編輯器修改專案名稱、調整順序或移動待辦。按「更新」重新讀取。收合和顯示篩選只適用於當次檢視。
+- 每個 Space 首次新增才建立根目錄的「專案待辦.md」，不會掃描或搬移其他筆記的待辦。請保留第一行識別註解，以二級標題區分專案，使用 Markdown 核取方塊。若有同名未標記筆記，首頁會停止寫入。請先確認內容，再自行決定如何命名。
+- 寫入前比對原文，偵測變更會停止並提示更新。跨裝置同時寫入仍受 SilverBullet 同步機制限制，建議避免同時修改。待辦與其他筆記共用該 Space 權限。
+
+測試見 tests/dashboard_projects.mjs 與 tests/project_format.test.mjs。瀏覽器測試會建立和替換測試頁，只能用於全新的本機隔離 Space。
+
 ## v2.6.14 · 回到首頁頂端
 
 更新兩套主題各自的 Workspace.md 並重新載入。右上角 Index 按鈕及「Navigate: Home」會回到目前 Space 的首頁頂端。已在首頁時只捲回頂端，不新增瀏覽紀錄。一般筆記和瀏覽器上下頁仍沿用 SilverBullet 的位置記憶。已自訂該命令執行函式的 Space 保留原設定。
@@ -143,7 +155,7 @@ NAS 驗證請在隔離環境分別將 Index page 設成 Home 及 Team/Start，�
 | PixelSpace | `github:jonas7414/PixelSpace@v2-workspace-preview/Library/Jonas/KnowledgeBase.md` | `Library/Jonas/KnowledgeBase/Home` |
 | CorgiSpace | `github:jonas7414/PixelSpace@v2-workspace-preview/Library/Jonas/CorgiSpace.md` | `Library/Jonas/CorgiSpace/Home` |
 
-兩套都使用 SilverBullet 3.0.1 原生 page-top View。更新後重新載入，確認「自訂首頁」旁顯示 v2.6.14。不要只複製 Dashboard.md，View 註冊與事件定義已移至 Workspace.md。
+兩套都使用 SilverBullet 3.0.1 原生 page-top View。更新後重新載入，確認「自訂首頁」旁顯示 v2.6.15。不要只複製 Dashboard.md，View 註冊與事件定義已移至 Workspace.md。
 
 - 個人首頁可保留原文。僅將原有的行內儀表板運算式換成 PixelSpace 的 `<!-- pixelspace-home -->` 或 CorgiSpace 的 `<!-- corgispace-home -->`。適用於 Jonas/Home、Corgi/Home、Clay/Home 或各自的 Index page。保留舊運算式時仍走舊 widget，原生 View 會讓出位置。
 - NAS 自有的 `Library/Jonas/SpaceHomepage.md` 不隨套件更新。若它也在同一頁掛載 View，先備份到 Space 之外，在隔離環境停用重疊的註冊再測。沿用自有 View 時，請讓 refreshOn 包含 `jonas.pixelSpace.foldersChanged` 或 `jonas.corgiSpace.foldersChanged`。使用共用 layout 的舊轉接頁另有儲存後局部更新。

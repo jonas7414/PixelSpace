@@ -21,7 +21,7 @@ def block(p, kind):
 manifest = front(lib.with_suffix(".md"))
 assert manifest["name"] == "Library/Jonas/CorgiSpace"
 assert manifest["tags"] == "meta/library"
-assert {f"CorgiSpace/{p.name}" for p in lib.glob("*.md")} | {"CorgiSpace/export.js","CorgiSpace/image-tools.js","CorgiSpace/pele-1.13.0.js"} == set(manifest["files"])
+assert {f"CorgiSpace/{p.name}" for p in lib.glob("*.md")} | {"CorgiSpace/projects.js","CorgiSpace/export.js","CorgiSpace/image-tools.js","CorgiSpace/pele-1.13.0.js"} == set(manifest["files"])
 assert all((lib.parent / f).is_file() for f in manifest["files"])
 themes = {}
 for mode, other in [("Dark", "Light"), ("Light", "Dark")]:

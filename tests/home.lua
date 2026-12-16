@@ -7,7 +7,7 @@ do
   local marker="<!-- "..ownerName.."-home -->"
   local personal=isCorgi and "Clay/Home" or "Jonas/Home"
   local change=isCorgi and "jonas.corgiSpace.foldersChanged" or "jonas.pixelSpace.foldersChanged"
-  assert(app.version=="2.6.14" and home.dock=="page-top" and home.defaultOpen and home.frame=="minimal")
+  assert(app.version=="2.6.15" and home.dock=="page-top" and home.defaultOpen and home.frame=="minimal")
   local docks=0
   for _,v in pairs(views) do if v.dock=="page-top" then docks=docks+1 end end
   assert(docks==1 and home.refreshOn[1]==change and app.dashboard().refreshOn[1]==change)
@@ -60,7 +60,7 @@ do
     end
   end
   local original=layout(mounted)
-  assert(original and #original==5 and original[1][2][1]=="v2.6.14")
+  assert(original and #original==6 and original[1][2][1]=="v2.6.15")
   local fired=0
   event.dispatch=function(key)
     assert(key==change)
@@ -70,7 +70,7 @@ do
   original[1][1].onclick()
   dialog[2][1][1][2].onclick()
   dialog[3][3].onclick()
-  assert(fired==1 and #layout(mounted)==4 and reads==2)
+  assert(fired==1 and #layout(mounted)==5 and reads==2)
   page=personal
   body="personal"; assert(not home.content())
   body=marker.."\n${ "..(isCorgi and "corgiSpace" or "jonasKB")..".dashboard()}"
@@ -236,7 +236,7 @@ do
   event.dispatch=function(key) assert(key==change) end
   legacy[1][1].onclick()
   dialog[3][1].onclick(); dialog[3][3].onclick()
-  assert(swapped and #swapped==5 and probes==0)
+  assert(swapped and #swapped==6 and probes==0)
   space.fileExists=fileExists
   print("PASS: "..ownerName.." boot gate, native save and adapter save without file probes")
   page=pkg

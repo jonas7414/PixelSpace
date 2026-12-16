@@ -6,6 +6,7 @@ files:
 - KnowledgeBase/pele-1.13.0.js
 - KnowledgeBase/image-tools.js
 - KnowledgeBase/export.js
+- KnowledgeBase/projects.js
 - KnowledgeBase/Core.md
 - KnowledgeBase/Workspace.md
 - KnowledgeBase/Editor.md

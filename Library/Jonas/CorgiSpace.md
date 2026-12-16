@@ -6,6 +6,7 @@ files:
 - CorgiSpace/pele-1.13.0.js
 - CorgiSpace/image-tools.js
 - CorgiSpace/export.js
+- CorgiSpace/projects.js
 - CorgiSpace/Core.md
 - CorgiSpace/Workspace.md
 - CorgiSpace/Editor.md
