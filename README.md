@@ -1,5 +1,9 @@
 # PixelSpace
 
+## v2.6.18 · 待辦工具載入重試
+
+首頁會按主題版本載入 projects.js。若第一次匯入失敗，會換用新的網址自動重試一次。若仍失敗，確認登入與網路正常後可按「重試」。重試只重載工具，不重送待辦修改。若顯示初始化錯誤，請重新整理頁面。請保留 Library/DashboardData/tasks.json。
+
 ## v2.6.17 · 繁體中文 / English
 
 PixelSpace 和 CorgiSpace 的深淺色主題都預設使用繁體中文。從首頁「自訂首頁」旁，或筆記上方工具列的「⋯」選擇語言。切換會執行 System: Reload，在目前瀏覽器依 Space 與主題套件記住選擇。清除網站資料後會恢復預設值。
@@ -164,7 +168,7 @@ NAS 驗證請在隔離環境分別將 Index page 設成 Home 及 Team/Start，�
 | PixelSpace | `github:jonas7414/PixelSpace@v2-workspace-preview/Library/Jonas/KnowledgeBase.md` | `Library/Jonas/KnowledgeBase/Home` |
 | CorgiSpace | `github:jonas7414/PixelSpace@v2-workspace-preview/Library/Jonas/CorgiSpace.md` | `Library/Jonas/CorgiSpace/Home` |
 
-兩套都使用 SilverBullet 3.0.1 原生 page-top View。更新後重新載入，確認「自訂首頁」旁顯示 v2.6.17。不要只複製 Dashboard.md，View 註冊與事件定義已移至 Workspace.md。
+兩套都使用 SilverBullet 3.0.1 原生 page-top View。更新後重新載入，確認「自訂首頁」旁顯示 v2.6.18。不要只複製 Dashboard.md，View 註冊與事件定義已移至 Workspace.md。
 
 - 個人首頁可保留原文。僅將原有的行內儀表板運算式換成 PixelSpace 的 `<!-- pixelspace-home -->` 或 CorgiSpace 的 `<!-- corgispace-home -->`。適用於 Jonas/Home、Corgi/Home、Clay/Home 或各自的 Index page。保留舊運算式時仍走舊 widget，原生 View 會讓出位置。
 - NAS 自有的 `Library/Jonas/SpaceHomepage.md` 不隨套件更新。若它也在同一頁掛載 View，先備份到 Space 之外，在隔離環境停用重疊的註冊再測。沿用自有 View 時，請讓 refreshOn 包含 `jonas.pixelSpace.foldersChanged` 或 `jonas.corgiSpace.foldersChanged`。使用共用 layout 的舊轉接頁另有儲存後局部更新。

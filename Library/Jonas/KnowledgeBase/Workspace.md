@@ -650,13 +650,35 @@ end
 local function projects()
   local host=dom.div{class="ps-projects",contenteditable="false",dom.h2{tr("待辦事項","Tasks")}}
   if js and js.importFromSpace and js.window and js.window.client then
-    js.window.requestAnimationFrame(function()
-      local ok=pcall(function()
-        local tools=js.importFromSpace("Library/Jonas/KnowledgeBase/projects.js")
-        tools.mount(js.window.client,host,app.english)
-      end)
-      if not ok then host.appendChild(dom.small{"待辦工具載入失敗，請檢查主題檔案。"}) end
-    end)
+    local path="Library/Jonas/KnowledgeBase/projects.js?v="..app.version
+    local loading=false
+    local function load()
+      if loading then return end
+      loading=true
+      local tools
+      local ok=pcall(function() tools=js.importFromSpace(path) end)
+      -- A rejected dynamic import stays cached for this document. Only retry
+      -- the import, never replay a partially mounted board or a data write.
+      if not ok then
+        path=path:match("^[^&]+").."&retry="..js.window.crypto.randomUUID()
+        ok=pcall(function() tools=js.importFromSpace(path) end)
+      end
+      if ok and tools and tools.mount then
+        ok=pcall(function() tools.mount(js.window.client,host,app.english) end)
+        if not ok then
+          host.appendChild(dom.small{tr("待辦工具初始化失敗，請重新整理頁面。","Task initialization failed. Reload the page.")})
+        end
+      else
+        local notice=dom.div{class="psw-row",dom.small{tr("待辦工具載入失敗，請確認登入與連線後重試。","Could not load tasks. Check your sign-in and connection.")}}
+        notice.appendChild(btn(tr("重試","Retry"),function()
+          notice.remove()
+          load()
+        end))
+        host.appendChild(notice)
+      end
+      loading=false
+    end
+    js.window.requestAnimationFrame(load)
   end
   return host
 end
@@ -899,7 +921,7 @@ function app.tabs()
   return strip
 end
 -- One page-docked renderer per library. Keep inline widgets only for old notes.
-app.version="2.6.17"
+app.version="2.6.18"
 
 -- Keep a single progress row outside the page-top slot that SilverBullet
 -- replaces during sync. Only the currently connected anchor may render.

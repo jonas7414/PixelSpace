@@ -58,7 +58,15 @@ export async function checkProjects(p,root,pack,out) {
   await dialog.getByText('刪除').click()
   await dialog.getByText(/請先移動/).waitFor()
   await dialog.getByText('取消').click()
-  if (out) await board.screenshot({path:out+'-'+pack+'-mobile.png'})
+  if (out) {
+    // A save may replace the page-top widget while Playwright loads fonts.
+    const capture=()=>board.screenshot({path:out+'-'+pack+'-mobile.png'})
+    try {await capture()} catch (error) {
+      if (!/not attached to the DOM|Node is either not visible/.test(error.message)) throw error
+      await button('編輯待辦 回電').waitFor()
+      await capture()
+    }
+  }
   assert.ok(await board.evaluate(el=>el.scrollWidth<=el.clientWidth+1))
   async function remove(name) {
     await button(name).click()
