@@ -898,7 +898,7 @@ function app.tabs()
   return strip
 end
 -- One page-docked renderer per library. Keep inline widgets only for old notes.
-app.version="2.6.15"
+app.version="2.6.16"
 
 -- Keep a single progress row outside the page-top slot that SilverBullet
 -- replaces during sync. Only the currently connected anchor may render.
@@ -1119,7 +1119,14 @@ end
 .ps-projects .pt-toggle:before {content:"";width:6px;height:6px;border:solid currentColor;border-width:0 1.5px 1.5px 0;transform:rotate(-45deg);flex:none;margin:0 4px}
 .ps-projects .pt-toggle[aria-expanded=true]:before {transform:rotate(45deg)}
 .pt-heading button+button {flex:none}
+.ps-projects button.pt-more {display:flex;align-items:center;justify-content:center;width:32px;height:32px;flex:none;padding:0;font-size:0;text-indent:0}
+.ps-projects .pt-more::before {display:block;content:"";width:3px;height:3px;border-radius:50%;background:currentColor;box-shadow:-6px 0 currentColor,6px 0 currentColor}
 .pt-items {margin-top:8px;padding-top:6px;border-top:1px solid var(--ui-surface-border-color);max-height:18rem;overflow:auto}
+.pt-entry {display:flex;align-items:center;gap:6px}
+.pt-entry label {flex:1;overflow-wrap:anywhere}
+.pt-entry button {flex:none;border-color:transparent}
+.pt-dialog select {box-sizing:border-box;width:100%;padding:8px;background:var(--panel-background-color);color:inherit;border:1px solid var(--ui-surface-border-color);border-radius:6px}
+.pt-dialog button[aria-label="刪除"] {margin-right:auto;color:#d24d4d}
 .pt-items label {padding:6px 2px;cursor:pointer;line-height:1.5}
 .pt-items label:hover {background:var(--subtle-background-color)}
 .pt-items input[type=checkbox] {width:17px;height:17px;accent-color:var(--ui-accent-color);flex:none;cursor:pointer;margin:0}

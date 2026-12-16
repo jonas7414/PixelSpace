@@ -4,19 +4,21 @@ import fs from 'node:fs'
 
 const raw=fs.readFileSync(new URL('../Library/Jonas/KnowledgeBase/projects.js',import.meta.url))
 const {parseBoard}=await import('data:text/javascript;base64,'+raw.toString('base64'))
-const header='<!-- dashboard-projects-v1 -->'
-test('unmarked notes and incomplete project files are protected',()=>{
-  assert.equal(parseBoard('## 收件匣\n- [ ] existing'),null)
-  assert.equal(parseBoard(header),null)
-  assert.equal(parseBoard(header+'\n## Work\n~~~js\nfoo'),null)
+const valid={format:'dashboard-tasks/1',projects:[{name:'收件匣',tasks:[]},{name:'專案',tasks:[{label:'範例',done:true}]}]}
+test('only the dashboard JSON format is accepted',()=>{
+  assert.equal(parseBoard('- [ ] 普通清單'),null)
+  assert.equal(parseBoard('null'),null)
+  assert.equal(parseBoard('{"projects":[]}'),null)
+  assert.deepEqual(parseBoard(JSON.stringify(valid)),valid)
 })
-test('projects preserve custom notes and ignore fenced examples',()=>{
-  const source=[header,'','## 收件匣','- [ ] 待辦','~~~','## Sample','- [ ] demo','~~~',
-    '## 計畫','一般筆記','* [X] 已完成','  1. [ ] 子任務','- [>] waiting',''].join('\r\n')
-  const {projects,lines,eol}=parseBoard(source)
-  assert.deepEqual(projects.map(p=>p.name),['收件匣','計畫'])
-  assert.deepEqual(projects[1].tasks.map(t=>t.done),[true,false])
-  assert.equal(lines.join(eol),source)
-  const t=projects[1].tasks[1]
-  assert.equal(lines[t.line][t.offset],' ')
+test('reject duplicated names and invalid checkbox values',()=>{
+  const copy=structuredClone(valid)
+  copy.projects[1].name='收件匣'
+  assert.equal(parseBoard(JSON.stringify(copy)),null)
+  copy.projects[1].name='專案'
+  copy.projects[1].tasks[0].done='false'
+  assert.equal(parseBoard(JSON.stringify(copy)),null)
+})
+test('no Markdown page APIs or task index used by dashboard storage',()=>{
+  assert.doesNotMatch(raw.toString(),/readPage|writePage|\.md\b|index\.tasks/)
 })
