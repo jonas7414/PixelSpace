@@ -1,5 +1,14 @@
 # PixelSpace
 
+## v2.6.19 · 直接貼上圖片
+
+在 PixelSpace 或 CorgiSpace 的一般筆記中，將游標放到插入位置，截圖或複製圖片後按 **Ctrl + V**（Mac 使用 **⌘ + V**）。若已選取文字，圖片會取代選取範圍。無需輸入檔名。
+
+- 圖片會存入該筆記同層的「附件」資料夾，使用獨立檔名。將游標移出圖片連結後，可用圖片右上角的「⋯」調整大小或裁切。
+- 支援瀏覽器提供的 PNG、JPEG、GIF、WebP 和 AVIF 圖片檔，大小上限沿用 maximumDocumentSize。瀏覽器可能將剪貼簿圖片轉為 PNG。
+- 請選「複製圖片」。純網址、只有 HTML 的內容和帶有純文字的選取範圍仍由 SilverBullet 處理。主題只在筆記內接收貼上事件，不主動讀取剪貼簿。
+- 測試見 tests/image_paste.mjs 與 tests/image_drop.mjs，請使用獨立的測試瀏覽器與全新測試 Space。
+
 ## v2.6.18 · 待辦工具載入重試
 
 首頁會按主題版本載入 projects.js。若第一次匯入失敗，會換用新的網址自動重試一次。若仍失敗，確認登入與網路正常後可按「重試」。重試只重載工具，不重送待辦修改。若顯示初始化錯誤，請重新整理頁面。請保留 Library/DashboardData/tasks.json。
@@ -66,7 +75,7 @@ PixelSpace 和 CorgiSpace 請同步更新各自的套件清單、Editor.md、Wor
 - **調整大小**　拖曳預覽右下角或使用滑桿，按「套用」。以原生百分比寬度儲存，例如 `![[開發/附件/image-….png|60%]]`。可選 5% 至 100%，不改檔案。選「還原尺寸」可移除寬度。
 - **裁切圖片**　拖曳四角調整範圍，拖曳框內移動，按「另存並套用」。瀏覽器會將選區另存成同資料夾的 crop-UUID.png，保留目前寬度，只更新這一處連結。動畫會轉成靜態影格。裁切上限為 3,200 萬像素，輸出仍受 maximumDocumentSize 限制。
 - **復原**　按 Ctrl+Z 或 Cmd+Z 可復原連結。原圖、裁切副本都會保留，其他引用不受影響。存檔中切頁可能留下未引用的副本。
-- 適用於 v2.6.9 起由主題拖入「附件」的圖片及其裁切副本。閱讀模式、外部網址和一般 Markdown 圖片不提供此選單。
+- 適用於 v2.6.9 起由主題拖入或貼入「附件」的圖片及其裁切副本。閱讀模式、外部網址和一般 Markdown 圖片不提供此選單。
 
 瀏覽器測試 tests/image_edit.mjs 使用暫存 PNG。依 v2.6.9 的測試方式在全新隔離 Space 執行 checkEdit(page, root)，包含上傳、拖曳、重載、裁切、復原、窄螢幕取消、寫入失敗與筆記變更保護。
 
@@ -92,7 +101,7 @@ PixelSpace 和 CorgiSpace 請一起更新各自的 Editor.md 和 Workspace.md。
 
 - 放在正文會依放開位置插入。放在筆記工具列會依原本游標位置插入。多張圖以換行分隔，一次插入所有連結。
 - 例如在「開發/說明」拖入圖片，原檔會存進「開發/附件/」，使用 image- 加隨機 UUID 命名，並以 SilverBullet 的圖片連結嵌入。根目錄筆記共用該 Space 根目錄的「附件/」。
-- PNG、JPEG、GIF、WebP 和 AVIF 需瀏覽器可解碼。每張沿用 maximumDocumentSize 限制，預設 10 MiB。請將圖片與其他檔案分開拖入。剪貼簿和檔案樹仍沿用原生操作。
+- PNG、JPEG、GIF、WebP 和 AVIF 需瀏覽器可解碼。每張沿用 maximumDocumentSize 限制，預設 10 MiB。請將圖片與其他檔案分開拖入。檔案樹仍沿用原生操作，圖片貼上見 v2.6.19。
 - 上傳期間若切頁或改動內容，會停止插入。部分寫入後中斷或復原連結，已存的附件仍保留。路徑含方括號、井字號或直線時不會自動產生連結。
 
 瀏覽器回歸測試見 tests/image_drop.mjs。請只在隔離的 Chromium 測試 Space 執行，建立內容為 hello 的「開發/說明」並開啟，傳入 Playwright page 和 Space 根目錄呼叫 checkImageDrop。
@@ -168,7 +177,7 @@ NAS 驗證請在隔離環境分別將 Index page 設成 Home 及 Team/Start，�
 | PixelSpace | `github:jonas7414/PixelSpace@v2-workspace-preview/Library/Jonas/KnowledgeBase.md` | `Library/Jonas/KnowledgeBase/Home` |
 | CorgiSpace | `github:jonas7414/PixelSpace@v2-workspace-preview/Library/Jonas/CorgiSpace.md` | `Library/Jonas/CorgiSpace/Home` |
 
-兩套都使用 SilverBullet 3.0.1 原生 page-top View。更新後重新載入，確認「自訂首頁」旁顯示 v2.6.18。不要只複製 Dashboard.md，View 註冊與事件定義已移至 Workspace.md。
+兩套都使用 SilverBullet 3.0.1 原生 page-top View。更新後重新載入，確認「自訂首頁」旁顯示 v2.6.19。不要只複製 Dashboard.md，View 註冊與事件定義已移至 Workspace.md。
 
 - 個人首頁可保留原文。僅將原有的行內儀表板運算式換成 PixelSpace 的 `<!-- pixelspace-home -->` 或 CorgiSpace 的 `<!-- corgispace-home -->`。適用於 Jonas/Home、Corgi/Home、Clay/Home 或各自的 Index page。保留舊運算式時仍走舊 widget，原生 View 會讓出位置。
 - NAS 自有的 `Library/Jonas/SpaceHomepage.md` 不隨套件更新。若它也在同一頁掛載 View，先備份到 Space 之外，在隔離環境停用重疊的註冊再測。沿用自有 View 時，請讓 refreshOn 包含 `jonas.pixelSpace.foldersChanged` 或 `jonas.corgiSpace.foldersChanged`。使用共用 layout 的舊轉接頁另有儲存後局部更新。

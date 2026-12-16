@@ -60,10 +60,10 @@ local function commit(s,a,b,replacement,start,finish)
 end
 
 -- External raster files only. Let the native handlers keep tree drags,
--- plain text, links, clipboard paste and non-image uploads.
+-- plain text, rich selections, links and non-image uploads.
 local imageExt={["image/png"]="png",["image/jpeg"]="jpg",["image/gif"]="gif",
   ["image/webp"]="webp",["image/avif"]="avif"}
-local function mountImageDrop(col,host,signal)
+local function mountImageTransfer(col,host,signal)
   local win=js.window
   local client=win.client
   if not client or not client.editorView then return end
@@ -92,13 +92,24 @@ local function mountImageDrop(col,host,signal)
   col.addEventListener("dragleave",function(e)
     if not busy and (not e.relatedTarget or not col.contains(e.relatedTarget)) then clear() end
   end,opts)
-  col.addEventListener("drop",function(e)
-    if not busy then clear() end
-    if not external(e) then return end
+  local function transfer(e)
+    local paste=e.type=="paste"
+    local dt
+    if paste then
+      dt=e.clipboardData
+      -- Do not capture paste in nested widgets, dialogs, or form fields.
+      if not dt or dt.files.length==0 or not view.contentDOM.contains(e.target) then return end
+      if e.target.closest("input,textarea,select") or not view.contentDOM.isSameNode(e.target.closest("[contenteditable]")) then return end
+      if dt.getData("text/plain")~="" then return end
+    else
+      if not busy then clear() end
+      if not external(e) then return end
+      dt=e.dataTransfer
+    end
     -- Keep this capture synchronous. In Space Lua even table.insert can
     -- yield before stopImmediatePropagation and trigger a second upload.
     local files,hasImage={},false
-    local list=e.dataTransfer.files
+    local list=dt.files
     local i=0
     while i<list.length do
       local file=list.item(i)
@@ -113,17 +124,19 @@ local function mountImageDrop(col,host,signal)
     end
     e.preventDefault()
     e.stopImmediatePropagation()
-    if busy then return warn("請等上一批圖片上傳完成。") end
+    if busy then return warn(tr("請等上一批圖片上傳完成。","Wait for the previous upload to finish.")) end
     local page=client.currentName()
     local original=view.state.sliceDoc(0)
-    local at=host.contains(e.target) and view.state.selection.main.head
+    local sel=view.state.selection.main
+    local at=paste and sel.from or host.contains(e.target) and sel.head
       or view.posAtCoords({x=e.clientX,y=e.clientY},false)
+    local finish=paste and sel.to or at
     if type(at)~="number" then return warn("請將圖片拖到筆記文字區。") end
     if not allowed() or client.isReadOnlyMode() then return warn("目前無法編輯此頁。") end
     local limit=tonumber(config.get("maximumDocumentSize",10))
     if not limit or limit<=0 then return warn("請確認附件大小限制。") end
     for _,file in ipairs(files) do
-      if not imageExt[file.type] then return warn("請將圖片與其他檔案分開拖入。") end
+      if not imageExt[file.type] then return warn(tr("請將圖片與其他檔案分開上傳。","Upload images separately from other files.")) end
       if file.size==0 or file.size>limit*1024*1024 then return warn("圖片為空或超過 "..limit.." MiB 限制。") end
     end
     local folder=(page:match("^(.*/)") or "").."附件/"
@@ -132,7 +145,7 @@ local function mountImageDrop(col,host,signal)
       return not signal.aborted and client.currentName()==page and not client.isReadOnlyMode()
         and view.state.sliceDoc(0)==original
     end
-    if busy or not active() then return warn("筆記已變更或正在上傳，請重新拖入。") end
+    if busy or not active() then return warn(tr("筆記已變更或正在上傳，請重試。","The note changed or an upload is in progress. Try again.")) end
     local links={}
     busy=true
     col.setAttribute("data-ps-drop","uploading")
@@ -157,7 +170,7 @@ local function mountImageDrop(col,host,signal)
       reason="筆記已切換或變更"
       assert(active())
       local insert=table.concat(links,"\n")
-      view.dispatch({changes={from=at,to=at,insert=insert},selection={anchor=at+#insert},scrollIntoView=true})
+      view.dispatch({changes={from=at,to=finish,insert=insert},selection={anchor=at+#insert},scrollIntoView=true})
       view.focus()
     end)
     busy=false
@@ -165,7 +178,9 @@ local function mountImageDrop(col,host,signal)
     if not ok then
       warn(reason.."，未插入連結。"..(#links>0 and "已寫入 "..#links.." 張至 "..folder or ""))
     end
-  end,opts)
+  end
+  col.addEventListener("drop",transfer,opts)
+  col.addEventListener("paste",transfer,opts)
 end
 
 local tick=string.char(96)
@@ -604,7 +619,7 @@ local function mount()
   if p.size then col.style.setProperty("--ps-text-size",tostring(p.size).."px") end
   col.prepend(host)
   mountSave(host)
-  mountImageDrop(col,host,ctrl.signal)
+  mountImageTransfer(col,host,ctrl.signal)
   if js.importFromSpace and win.client and win.client.editorView then
     win.requestAnimationFrame(function()
       if ctrl.signal.aborted then return end
