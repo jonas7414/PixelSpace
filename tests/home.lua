@@ -7,7 +7,7 @@ do
   local marker="<!-- "..ownerName.."-home -->"
   local personal=isCorgi and "Clay/Home" or "Jonas/Home"
   local change=isCorgi and "jonas.corgiSpace.foldersChanged" or "jonas.pixelSpace.foldersChanged"
-  assert(app.version=="2.6.3" and home.dock=="page-top" and home.defaultOpen and home.frame=="minimal")
+  assert(app.version=="2.6.4" and home.dock=="page-top" and home.defaultOpen and home.frame=="minimal")
   local docks=0
   for _,v in pairs(views) do if v.dock=="page-top" then docks=docks+1 end end
   assert(docks==1 and home.refreshOn[1]==change and app.dashboard().refreshOn[1]==change)
@@ -60,7 +60,7 @@ do
     end
   end
   local original=layout(mounted)
-  assert(original and #original==5 and original[1][2][1]=="v2.6.3")
+  assert(original and #original==5 and original[1][2][1]=="v2.6.4")
   local fired=0
   event.dispatch=function(key)
     assert(key==change)
@@ -121,6 +121,36 @@ do
   system.getConfig=function() return "Other/Home.md" end
   assert(home.content())
   page=personal
+  -- Simulate the listing-only phase without timing sleeps. The next indexed
+  -- mount owns the page, even if the old fallback fires later.
+  local savedSet,savedClear=js.window.setTimeout,js.window.clearTimeout
+  local timeout,cleared,replacement
+  js.window.setTimeout=function(fn,ms) assert(ms==10000); timeout=fn; return 42 end
+  js.window.clearTimeout=function(id) assert(id==42); cleared=true end
+  js.window.client={widgetReadyDispatched=true,pageListSource="listing"}
+  local waiting=home.content()
+  assert(waiting.class=="psw-row psw-home-loading" and not layout(waiting))
+  waiting.replaceWith=function(node) replacement=node end
+  waiting[2].onclick()
+  assert(cleared and layout(replacement),"manual listing fallback")
+  local old=app.dashboardNode()
+  old.replaceWith=function() error("replaced detached adapter") end
+  old.isConnected=false
+  js.window.client.pageListSource="index"
+  assert(layout(home.content()),"index rebuild should display immediately")
+  timeout()
+  js.window.client.pageListSource="listing"
+  local fallback=app.dashboardNode()
+  replacement=nil
+  fallback.replaceWith=function(node) replacement=node end
+  timeout()
+  assert(layout(replacement),"stalled index must not leave the page empty")
+  local stale=home.content()
+  stale.replaceWith=function() error("mounted after navigation") end
+  page="Away"; timeout(); page=personal
+  js.window.client=nil
+  js.window.setTimeout,js.window.clearTimeout=savedSet,savedClear
+  print("PASS: "..ownerName.." listing, indexed mount, manual and timeout fallback, detached and stale pages")
   local fileExists=space.fileExists
   local probes,swaps=0,0
   space.fileExists=function(path)

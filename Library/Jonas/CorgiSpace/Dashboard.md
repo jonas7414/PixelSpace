@@ -117,7 +117,11 @@ local function folderIndex(inventory)
   return host
 end
 
-function corgiSpace.dashboardNode(nativeHome)
+function corgiSpace.dashboardNode(nativeHome,forceListing)
+  if not forceListing and corgiSpace.pendingHome then
+    local pending=corgiSpace.pendingHome(nativeHome)
+    if pending then return pending end
+  end
   local prefs = corgiSpace.preferences()
   local inventory = space.listFiles()
   local rows = corgiSpace.homeRows(inventory)

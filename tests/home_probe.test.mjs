@@ -8,8 +8,15 @@ test("cold start, replacement inside the same slot, and gap measurement", () => 
   const run = new Function("document", "globalThis", "performance", "requestAnimationFrame",
     "(" + observeHome.toString() + ")()");
   const env = {client: {widgetReadyDispatched:false}};
-  run({querySelectorAll: selector => selector === ".sb-page-slot-top" ? [slot] : root ? [root] : []},
-    env, {now: () => now}, cb => { callback = cb; });
+  const selectors = new Map([
+    [".sb-page-slot-page-top", () => [slot]],
+    [".sb-page-slot-page-top .jkb-dashboard,.sb-page-slot-page-top .corgispace-dashboard", () => root ? [root] : []],
+    [".sb-page-slot-page-top .jfi", () => root ? [{}] : []],
+  ]);
+  run({querySelectorAll(selector) {
+    assert.ok(selectors.has(selector), "Unexpected page-top selector: " + selector);
+    return selectors.get(selector)();
+  }}, env, {now: () => now}, cb => { callback = cb; });
   callback();
   env.client.widgetReadyDispatched=true;
   now=250; root=firstRoot; callback();

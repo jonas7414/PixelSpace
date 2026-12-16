@@ -136,7 +136,11 @@ local function folderIndex(inventory)
   return host
 end
 
-function jonasKB.dashboardNode(nativeHome)
+function jonasKB.dashboardNode(nativeHome,forceListing)
+  if not forceListing and jonasKB.pendingHome then
+    local pending=jonasKB.pendingHome(nativeHome)
+    if pending then return pending end
+  end
   local inventory = space.listFiles()
   local rows = jonasKB.homeRows(inventory)
   local recent = {}

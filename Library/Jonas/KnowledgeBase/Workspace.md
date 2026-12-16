@@ -714,7 +714,31 @@ function app.tabs()
   return strip
 end
 -- One page-docked renderer per library. Keep inline widgets only for old notes.
-app.version="2.6.3"
+app.version="2.6.4"
+
+-- During first sync SilverBullet replaces the listing-backed page slot
+-- twice. The index-backed rebuild will call dashboardNode again.
+function app.pendingHome(nativeHome)
+  local win=js and js.window
+  local client=win and win.client
+  if not client or client.pageListSource~="listing" or not win.setTimeout then return nil end
+  local page=editor.getCurrentPage()
+  local pending,timer
+  local function show()
+    if not pending.isConnected or editor.getCurrentPage()~=page then return end
+    if timer then win.clearTimeout(timer); timer=nil end
+    local dashboard=app.dashboardNode(nativeHome,true)
+    if pending.isConnected and editor.getCurrentPage()==page then
+      pending.replaceWith(dashboard)
+    end
+  end
+  pending=dom.div{class="psw-row psw-home-loading",
+    dom.span{role="status","正在建立首頁索引…"},btn("立即顯示",show)}
+  -- A stalled index must not block the file-list fallback. Normal startup
+  -- uses the new page slot immediately, without waiting for the timeout.
+  timer=win.setTimeout(show,10000)
+  return pending
+end
 local packageHome="Library/Jonas/KnowledgeBase/Home"
 local homeMarker="<!-- pixelspace-home -->"
 local homeEvents={"jonas.pixelSpace.foldersChanged","jonas.pixelSpace.westieChanged"}

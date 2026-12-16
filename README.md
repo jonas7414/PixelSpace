@@ -1,6 +1,15 @@
 # PixelSpace
 
-## v2.6.3 · 首頁索引與冷啟動測試版
+## v2.6.4 · 首頁冷啟動預覽
+
+請一起更新兩套主題各自的 `Workspace.md` 和 `Dashboard.md`。SilverBullet 3.0.1 在首次同步與索引完成時都可能重建頁首。當 `client.pageListSource` 為 `listing`，首頁先顯示「正在建立首頁索引…」。索引完成觸發新一輪渲染時，直接顯示完整儀表板。無此屬性的環境沿用原本的渲染方式。
+
+- 需要先使用首頁時，按「立即顯示」。若同一個提示持續掛載 10 秒，會自動嘗試顯示現有資料。離開該頁或提示被卸載後，舊回呼不會替換新頁面。
+- 完整儀表板的首次顯示可能較晚。同步時提示本身可能短暫重繪。提早顯示的儀表板仍可能在索引完成時被更新。
+- `tests/home_probe.mjs` 已使用 3.0.1 的 `.sb-page-slot-page-top`。首現時間從導覽開始算到資料夾索引 `.jfi` 首次出現，不包含僅顯示載入提示的狀態。
+- 回退時使用 `310036e` 的同一套完整 Library，保留原本 Index page 與個人首頁設定。
+
+### 首頁索引
 
 兩套主題的內容查詢已解除區域變數對 index.contentPages 的遮蔽。請一起更新 Workspace.md 與 Dashboard.md。原生 View 儲存後使用現有事件刷新，舊轉接頁直接更新版面，兩者都不再探測 SpaceHomepage.md。
 
@@ -21,7 +30,7 @@ await page.reload();
 console.log(await readHomeProbe(page));
 ```
 
-探針的合成測試可用 `node --test tests/home_probe.test.mjs` 執行，不能替代瀏覽器驗收。回退基準為 `758375d`。
+探針的合成測試可用 `node --test tests/home_probe.test.mjs` 執行，不能替代瀏覽器驗收。
 ## v2.6.2 · 預覽分支的原生首頁
 
 修正 SilverBullet 3.0.1 實際首頁與 Lua 設定不同步的情況。優先採用 [Client.getIndexRef](https://github.com/silverbulletmd/silverbullet/blob/1a4e3ad61b2ae696cdb33790a7282b5a30a5e63d/client/client.ts)，其次讀取啟動設定的 indexPage，最後才使用 system.getConfig。前兩項依賴 3.0.1 客戶端內部實作。首頁判斷、編輯工具、刪除保護和 AI 候選使用相同的路徑。索引為空或查詢失敗時，以當前檔案清單暫列最近筆記，索引恢復後再以索引為準。暫列範圍可能和索引不同，沒有讀取筆記正文。
@@ -35,7 +44,7 @@ NAS 驗證請在隔離環境分別將 Index page 設成 Home 及 Team/Start，�
 | PixelSpace | `github:jonas7414/PixelSpace@v2-workspace-preview/Library/Jonas/KnowledgeBase.md` | `Library/Jonas/KnowledgeBase/Home` |
 | CorgiSpace | `github:jonas7414/PixelSpace@v2-workspace-preview/Library/Jonas/CorgiSpace.md` | `Library/Jonas/CorgiSpace/Home` |
 
-兩套都使用 SilverBullet 3.0.1 原生 page-top View。更新後重新載入，確認「自訂首頁」旁顯示 v2.6.3。不要只複製 Dashboard.md，View 註冊與事件定義已移至 Workspace.md。
+兩套都使用 SilverBullet 3.0.1 原生 page-top View。更新後重新載入，確認「自訂首頁」旁顯示 v2.6.4。不要只複製 Dashboard.md，View 註冊與事件定義已移至 Workspace.md。
 
 - 個人首頁可保留原文。僅將原有的行內儀表板運算式換成 PixelSpace 的 `<!-- pixelspace-home -->` 或 CorgiSpace 的 `<!-- corgispace-home -->`。適用於 Jonas/Home、Corgi/Home、Clay/Home 或各自的 Index page。保留舊運算式時仍走舊 widget，原生 View 會讓出位置。
 - NAS 自有的 `Library/Jonas/SpaceHomepage.md` 不隨套件更新。若它也在同一頁掛載 View，先備份到 Space 之外，在隔離環境停用重疊的註冊再測。沿用自有 View 時，請讓 refreshOn 包含 `jonas.pixelSpace.foldersChanged` 或 `jonas.corgiSpace.foldersChanged`。使用共用 layout 的舊轉接頁另有儲存後局部更新。

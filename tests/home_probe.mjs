@@ -6,9 +6,9 @@ export function observeHome() {
   let slot, dashboard, slotId = 0, dashboardId = 0;
   let first = null;
   function sample() {
-    const hosts = document.querySelectorAll(".sb-page-slot-top");
-    const roots = document.querySelectorAll(".sb-page-slot-top .jkb-dashboard,.sb-page-slot-top .corgispace-dashboard");
-    const count = document.querySelectorAll(".sb-page-slot-top .jfi").length;
+    const hosts = document.querySelectorAll(".sb-page-slot-page-top");
+    const roots = document.querySelectorAll(".sb-page-slot-page-top .jkb-dashboard,.sb-page-slot-page-top .corgispace-dashboard");
+    const count = document.querySelectorAll(".sb-page-slot-page-top .jfi").length;
     const ready = globalThis.client?.widgetReadyDispatched;
     if (hosts[0] && hosts[0] !== slot) { slot = hosts[0]; slotId++; }
     if (roots[0] && roots[0] !== dashboard) { dashboard = roots[0]; dashboardId++; }
