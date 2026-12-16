@@ -835,7 +835,7 @@ function app.tabs()
   return strip
 end
 -- One page-docked renderer per library. Keep inline widgets only for old notes.
-app.version="2.6.11"
+app.version="2.6.12"
 
 -- Keep a single progress row outside the page-top slot that SilverBullet
 -- replaces during sync. Only the currently connected anchor may render.

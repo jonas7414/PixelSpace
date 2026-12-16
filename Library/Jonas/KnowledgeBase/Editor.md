@@ -194,8 +194,12 @@ local function lines(s,kind)
   local n=0
   for line in (s.text:sub(start+1,stop).."\n"):gmatch("([^\n]*)\n") do
     local indent,body=line:match("^([ \t]*)(.*)$")
+    local item=body:gsub("^%d+[.)]%s+","- ")
     if kind=="quote" then
       body="> "..body
+    elseif kind=="task" and (item:match("^[-*+]%s+%[[^%]]*%]%s") or
+      item:match("^[-*+]%s+%[[^%]]*%]$") or (body=="" and s.a~=s.b)) then
+      -- Keep existing task states and blank separators in a multi-line selection.
     elseif kind:sub(1,1)=="h" then
       local level=tonumber(kind:sub(2))
       body=body:gsub("^##?#?#?#?#?%s+","")
@@ -317,6 +321,16 @@ local function apply(kind)
     local body=kind=="table" and "| 欄位一 | 欄位二 |\n| --- | --- |\n|  |  |" or "---"
     commit(s,s.b,s.b,(s.b>0 and "\n\n" or "")..body..post)
   end
+end
+function jonasKB.insertEmptyTask()
+  if not allowed() then return false end
+  local s=snapshot()
+  if not s or s.a~=s.b then return false end
+  local before=s.text:sub(1,s.a):match("[^\n]*$")
+  local after=s.text:sub(s.a+1):match("^[^\n]*")
+  if (before..after):find("%S") then return false end
+  commit(s,s.a-#before,s.a+#after,before..after.."- [ ] ")
+  return true
 end
 jonasKB.formatSelection=apply
 jonasKB.capture=snapshot

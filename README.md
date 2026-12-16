@@ -1,5 +1,22 @@
 # PixelSpace
 
+## v2.6.12 · 斜線選單與待辦事項
+
+PixelSpace 和 CorgiSpace 請同步更新各自的 Core.md、Editor.md 和 Workspace.md。重新載入後在一般筆記空白行輸入 `/`，點選「待辦事項」，或等選單反白後按 Enter。輸入文字後按 Enter 續列，空項目再按 Enter 結束。勾選狀態存在 Markdown 筆記內。選取多行用「段落 → 清單 → 待辦事項」可批次轉換，保留既有完成狀態和空行。
+
+| 輸入 | 用途 |
+| --- | --- |
+| `/todo`、`/task`、`/checkbox` | 新增待辦或將文字行轉成待辦 |
+| `/checklist` | 新增三項空白待辦，游標放在第一項 |
+| `/done` | 在待辦內容後加空格再輸入，依 Space 設定切換此項狀態 |
+| `/toggle` | 插入 details 摺疊區塊，展開效果取決於檢視器 |
+| `/newpage` | 在目前資料夾命名、建立並開啟新筆記 |
+| `/mermaid` | 插入流程圖範例 |
+
+對照 [Notion 斜線指令](https://www.notion.com/help/keyboard-shortcuts)，SilverBullet 3.0.1 原有標題、項目清單、編號、引用、分隔線、表格、程式碼、提示框、日期和上傳。`/page` 在此保留原本的頁面連結功能。SilverBullet 的搜尋詞以英文為主，中文可直接點選。此版本未實作 Notion 資料庫檢視、跨頁同步區塊、協作通知及定時提醒。
+
+瀏覽器測試見 tests/slash_tasks.mjs，在獨立的本機測試 Space 開啟內容為 hello 的「開發/說明」後執行 checkTasks(page)。
+
 ## v2.6.11 · 圖片縮放與裁切
 
 PixelSpace 和 CorgiSpace 請同步更新各自的套件清單、Editor.md、Workspace.md 和 image-tools.js。重新載入後，在一般筆記編輯器將游標移出圖片連結，點圖片右上角的「⋯」。
@@ -109,7 +126,7 @@ NAS 驗證請在隔離環境分別將 Index page 設成 Home 及 Team/Start，�
 | PixelSpace | `github:jonas7414/PixelSpace@v2-workspace-preview/Library/Jonas/KnowledgeBase.md` | `Library/Jonas/KnowledgeBase/Home` |
 | CorgiSpace | `github:jonas7414/PixelSpace@v2-workspace-preview/Library/Jonas/CorgiSpace.md` | `Library/Jonas/CorgiSpace/Home` |
 
-兩套都使用 SilverBullet 3.0.1 原生 page-top View。更新後重新載入，確認「自訂首頁」旁顯示 v2.6.11。不要只複製 Dashboard.md，View 註冊與事件定義已移至 Workspace.md。
+兩套都使用 SilverBullet 3.0.1 原生 page-top View。更新後重新載入，確認「自訂首頁」旁顯示 v2.6.12。不要只複製 Dashboard.md，View 註冊與事件定義已移至 Workspace.md。
 
 - 個人首頁可保留原文。僅將原有的行內儀表板運算式換成 PixelSpace 的 `<!-- pixelspace-home -->` 或 CorgiSpace 的 `<!-- corgispace-home -->`。適用於 Jonas/Home、Corgi/Home、Clay/Home 或各自的 Index page。保留舊運算式時仍走舊 widget，原生 View 會讓出位置。
 - NAS 自有的 `Library/Jonas/SpaceHomepage.md` 不隨套件更新。若它也在同一頁掛載 View，先備份到 Space 之外，在隔離環境停用重疊的註冊再測。沿用自有 View 時，請讓 refreshOn 包含 `jonas.pixelSpace.foldersChanged` 或 `jonas.corgiSpace.foldersChanged`。使用共用 layout 的舊轉接頁另有儲存後局部更新。

@@ -242,10 +242,46 @@ function app.progress(col,host,signal)
   update()
 end
 if slashCommand and slashCommand.define then
-  for _,pair in ipairs({{"fold","摺疊區塊"},{"diagram","Mermaid"},{"snippet","程式碼設定"},{"table","表格"},{"note","資訊框"}}) do
+  -- Keep native aliases and contexts. On an empty line insert text and caret together.
+  local native=config and config.get and config.get("slashCommands.task")
+  if native and native.run then
+    local taskify=native.run
+    slashCommand.define{name="task",displayName="待辦事項",description="/todo · 新增核取方塊，或將本行轉為待辦",
+      group="Basic blocks",priority=110,run=function()
+        local line=editor.getCurrentLine()
+        if line.text:match("^[ \t]*$") and app.insertEmptyTask and app.insertEmptyTask() then return end
+        taskify()
+      end}
+  else
+    slashCommand.define{name="corgispace-task",displayName="待辦事項",aliases={"todo","task","checkbox"},
+      group="Basic blocks",priority=110,icon="list-checks",exceptContexts={"FencedCode","FrontMatter","LuaDirective","Task"},
+      run=function() app.formatSelection("task") end}
+  end
+  local excluded={"FencedCode","FrontMatter","LuaDirective","InlineCode"}
+  slashCommand.define{name="corgispace-done",displayName="切換待辦狀態",aliases={"done","check"},
+    description="/done · 切換目前這一項的狀態",group="Basic blocks",priority=110,
+    icon="square-check-big",onlyContexts={"Task"},exceptContexts=excluded,
+    run=function() editor.invokeCommand("Task: Cycle State") end}
+  slashCommand.define{name="corgispace-newpage",displayName="新增筆記",aliases={"newpage"},
+    description="/newpage · 在目前資料夾建立並開啟筆記",group="Basic blocks",priority=65,
+    icon="file-plus",exceptContexts=excluded,run=function()
+      if editor.getCurrentEditor()~="page" then return end
+      local page=editor.getCurrentPage()
+      if app.canManageNote(page..".md") then app.addChild(page:match("^(.*/)") or "",false) end
+    end}
+  if slashCommand.insertBlock then
+    slashCommand.define{name="corgispace-checklist",displayName="待辦清單",aliases={"checklist","todos"},
+      description="/checklist · 插入三個待辦項目",group="Lists",priority=40,icon="list-checks",
+      exceptContexts=excluded,run=function() slashCommand.insertBlock("- [ ] |^|\n- [ ] \n- [ ] ") end}
+  end
+  for _,pair in ipairs({
+    {"fold","摺疊區塊",{"toggle","details"},"/toggle · 插入可展開的區塊"},
+    {"diagram","Mermaid",{"mermaid"},"/mermaid · 插入流程圖"},
+    {"snippet","程式碼設定",{"snippet"}},{"table","表格",{"grid"}},{"note","資訊框",{"info"}}
+  }) do
     local id=pair[1]
-    slashCommand.define{name="corgispace-"..id,displayName=pair[2],group="CorgiSpace",exceptContexts={"FencedCode","FrontMatter"},
-      run=function() app.formatSelection(id) end}
+    slashCommand.define{name="corgispace-"..id,displayName=pair[2],group="CorgiSpace",exceptContexts=excluded,
+      aliases=pair[3],description=pair[4],run=function() app.formatSelection(id) end}
   end
 end
 function app.sections()
