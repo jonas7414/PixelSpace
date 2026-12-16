@@ -8,6 +8,7 @@ pageDecoration:
 
 ```space-lua
 corgiSpace = corgiSpace or {}
+local tr=corgiSpace.tr or function(zh) return zh end
 local prefKey="jonas.CorgiSpace.writing.v1"
 local themePath="Library/Jonas/CorgiSpace/"
 local owner="corgispace"
@@ -281,7 +282,7 @@ local function apply(kind)
   if kind:match("^h[0-6]$") or kind=="bullet" or kind=="number" or kind=="task" or kind=="quote" then return lines(s,kind) end
   local v=s.value
   if kind=="link" or kind=="image" then
-    local url=editor.prompt(kind=="link" and "連結網址或相對路徑" or "圖片網址或附件路徑","")
+    local url=editor.prompt(kind=="link" and tr("連結網址或相對路徑","Link URL or relative path") or tr("圖片網址或附件路徑","Image URL or attachment path"),"")
     if not url or url=="" then return end
     if url:find("[%c<>]") or (url:match("^[%a][%w+.-]*:") and not url:lower():match("^https?://")) then
       return warn("請使用 HTTP、HTTPS 或相對路徑。")
@@ -294,7 +295,7 @@ local function apply(kind)
   local pre=s.a>0 and s.text:sub(s.a,s.a)~="\n" and "\n\n" or ""
   local post=s.b<#s.text and "\n\n" or "\n"
   if callouts[kind] then
-    local body=v=="" and "內容" or v
+    local body=v=="" and tr("內容","Content") or v
     local lead=pre.."> [!"..callouts[kind].."]\n> "
     local quoted=body:gsub("\n","\n> ")
     return commit(s,s.a,s.b,lead..quoted..post,#lead,#lead+#quoted)
@@ -359,8 +360,11 @@ local function glyph(title,label)
 end
 
 local function button(label,title,callback)
+  local names={["復原"]="Undo",["重做"]="Redo",["行內程式碼"]="Inline code",["插入連結"]="Insert link"}
+  local original=title
+  if corgiSpace.english then title=names[title] or title end
   return dom.button{type="button",title=title,["aria-label"]=title,
-    onmousedown=function(e) e.preventDefault() end,onclick=callback,label==title and dom.text(label) or glyph(title,label)}
+    onmousedown=function(e) e.preventDefault() end,onclick=callback,label==title and dom.text(label) or glyph(original,label)}
 end
 local function menu(title,items,selected,change)
   local options={}
@@ -410,62 +414,63 @@ local function controls(p,compact,set)
   local function tool(text,title,kind) add(button(text,title,function() apply(kind) end)) end
   local function divider() add(dom.span{class="ps-write-divider",["aria-hidden"]="true"}) end
   local function fold() set("folded",not p.folded) end
-  local colors={{"blue","藍字"},{"red","紅字"},{"mint","薄荷底"},{"amber","琥珀底"}}
-  local ai={{"rewrite","改寫"},{"summary","摘要"},{"translate","翻成繁中"},{"explain","解釋程式碼"}}
+  local colors={{"blue",tr("藍字","Blue")},{"red",tr("紅字","Red")},{"mint",tr("薄荷底","Mint background")},{"amber",tr("琥珀底","Amber background")}}
+  local ai={{"rewrite",tr("改寫","Rewrite")},{"summary",tr("摘要","Summarize")},{"translate",tr("翻成繁中","Translate to Traditional Chinese")},{"explain",tr("解釋程式碼","Explain code")}}
   if not compact then
-    if p.folded then return {button("Aa","切換工具列",fold)} end
-    add(dropdown("paragraph","段落","段落與清單",{
-      {"文字",{"h0","正文"},{"quote","引用"},{"h1","標題 1"},{"h2","標題 2"},{"h3","標題 3"},{"h4","標題 4"},{"h5","標題 5"},{"h6","標題 6"}},
-      {"清單",{"bullet","項目符號"},{"number","編號"},{"task","待辦事項"},{"fold","摺疊區塊"},{"indent","縮排"},{"outdent","取消縮排"}}
+    if p.folded then return {button("Aa",tr("切換工具列","Toggle toolbar"),fold)} end
+    add(dropdown("paragraph",tr("段落","Paragraph"),tr("段落與清單","Paragraphs and lists"),{
+      {tr("文字","Text"),{"h0",tr("正文","Body text")},{"quote",tr("引用","Quote")},{"h1",tr("標題 1","Heading 1")},{"h2",tr("標題 2","Heading 2")},{"h3",tr("標題 3","Heading 3")},{"h4",tr("標題 4","Heading 4")},{"h5",tr("標題 5","Heading 5")},{"h6",tr("標題 6","Heading 6")}},
+      {tr("清單","Lists"),{"bullet",tr("項目符號","Bullets")},{"number",tr("編號","Numbered list")},{"task",tr("待辦事項","Tasks")},{"fold",tr("摺疊區塊","Toggle block")},{"indent",tr("縮排","Indent")},{"outdent",tr("取消縮排","Outdent")}}
     }))
     divider()
   end
-  tool("B","粗體","bold"); tool("I","斜體","italic"); tool("S","刪除線","strike")
-  tool("A","螢光標記","highlight"); tool("</>","行內程式碼","code"); tool("↗","插入連結","link")
+  tool("B",tr("粗體","Bold"),"bold"); tool("I",tr("斜體","Italic"),"italic"); tool("S",tr("刪除線","Strikethrough"),"strike")
+  tool("A",tr("螢光標記","Highlight"),"highlight"); tool("</>","行內程式碼","code"); tool("↗","插入連結","link")
   if compact then
-    add(menu("色彩",colors,nil,apply))
+    add(menu(tr("色彩","Colors"),colors,nil,apply))
     if system.listCommands()["AI: Open Assistant"] then add(menu("AI",ai,nil,apply)) end
     return items
   end
   divider()
-  add(dropdown("insert","插入","插入",{
-    {"內容",{"image","圖片"},{"table","表格"},{"block","程式碼區塊"},{"rule","分隔線"},{"diagram","Mermaid"}},
-    {"提示框",{"note","資訊"},{"warning","警告"},{"error","錯誤"},{"success","成功"},{"important","重點"}},
-    {"編輯表格",{"row","新增列"},{"col","新增欄"},{"dropRow","移除末列"},{"dropCol","移除末欄"}}
+  add(dropdown("insert",tr("插入","Insert"),tr("插入","Insert"),{
+    {tr("內容","Content"),{"image",tr("圖片","Image")},{"table",tr("表格","Table")},{"block",tr("程式碼區塊","Code block")},{"rule",tr("分隔線","Divider")},{"diagram","Mermaid"}},
+    {tr("提示框","Callouts"),{"note",tr("資訊","Note")},{"warning",tr("警告","Warning")},{"error",tr("錯誤","Error")},{"success",tr("成功","Success")},{"important",tr("重點","Important")}},
+    {tr("編輯表格","Edit table"),{"row",tr("新增列","Add row")},{"col",tr("新增欄","Add column")},{"dropRow",tr("移除末列","Remove last row")},{"dropCol",tr("移除末欄","Remove last column")}}
   }))
   if system.listCommands()["AI: Open Assistant"] then
-    add(dropdown("ai","AI","AI 文字工具",{{"選取文字",table.unpack(ai)}}))
+    add(dropdown("ai","AI",tr("AI 文字工具","AI writing tools"),{{tr("選取文字","Selected text"),table.unpack(ai)}}))
   end
   add(dom.span{class="ps-write-space"})
   tool("↶","復原","undo"); tool("↷","重做","redo")
-  add(dropdown("more","⋯","更多格式與設定",{},function(panel)
-    panel.appendChild(button("匯出…","匯出 PDF 或 HTML",function()
+  add(dropdown("more","⋯",tr("更多格式與設定","More formatting and settings"),{},function(panel)
+    panel.appendChild(button(tr("匯出…","Export…"),tr("匯出 PDF 或 HTML","Export PDF or HTML"),function()
       panel.hidePopover()
       if corgiSpace.exportNote then corgiSpace.exportNote() else warn("請更新 Workspace 模組。") end
     end))
-    local sizes={{"auto","預設字級"}}
+    if corgiSpace.languageSelect then panel.appendChild(corgiSpace.languageSelect()) end
+    local sizes={{"auto",tr("預設字級","Default size")}}
     for i=12,32 do table.insert(sizes,{tostring(i),tostring(i).." px"}) end
-    panel.appendChild(dom.small{"顯示設定"})
-    panel.appendChild(menu("字型",{{"auto","主題字型"},{"inter","Inter"},{"noto","Noto Sans TC"},{"mono","JetBrains Mono"},{"serif","襯線體"}},p.font,function(v) set("font",v) end))
-    panel.appendChild(menu("字級",sizes,p.size and tostring(p.size) or "auto",function(v) set("size",tonumber(v)) end))
+    panel.appendChild(dom.small{tr("顯示設定","Display settings")})
+    panel.appendChild(menu(tr("字型","Font"),{{"auto",tr("主題字型","Theme font")},{"inter","Inter"},{"noto","Noto Sans TC"},{"mono","JetBrains Mono"},{"serif",tr("襯線體","Serif")}},p.font,function(v) set("font",v) end))
+    panel.appendChild(menu(tr("字級","Font size"),sizes,p.size and tostring(p.size) or "auto",function(v) set("size",tonumber(v)) end))
     local size=p.size or 17
-    panel.appendChild(button("− 縮小","縮小",function() set("size",math.max(12,size-1)) end))
-    panel.appendChild(button("＋ 放大","放大",function() set("size",math.min(32,size+1)) end))
+    panel.appendChild(button(tr("− 縮小","− Smaller"),tr("縮小","Smaller"),function() set("size",math.max(12,size-1)) end))
+    panel.appendChild(button(tr("＋ 放大","+ Larger"),tr("放大","Larger"),function() set("size",math.min(32,size+1)) end))
     local function option(k,text,cls)
       local b=button(text,text,function() panel.hidePopover(); apply(k) end)
       if cls then b.setAttribute("class",cls) end
       panel.appendChild(b)
     end
-    panel.appendChild(dom.small{class="ps-narrow","常用操作"})
+    panel.appendChild(dom.small{class="ps-narrow",tr("常用操作","Quick actions")})
     option("undo","復原","ps-narrow"); option("redo","重做","ps-narrow")
-    option("strike","刪除線","ps-narrow"); option("highlight","螢光標記","ps-narrow")
+    option("strike",tr("刪除線","Strikethrough"),"ps-narrow"); option("highlight",tr("螢光標記","Highlight"),"ps-narrow")
     option("code","行內程式碼","ps-narrow")
-    panel.appendChild(dom.small{"色彩"})
+    panel.appendChild(dom.small{tr("色彩","Colors")})
     for _,color in ipairs(colors) do option(color[1],color[2]) end
-    panel.appendChild(dom.small{"編輯工具"})
-    option("snippet","程式碼設定"); option("resize","圖片尺寸")
-    option("arrange","段落排序"); option("toc","側邊目錄")
-    panel.appendChild(button("收合工具列","切換工具列",fold))
+    panel.appendChild(dom.small{tr("編輯工具","Editing tools")})
+    option("snippet",tr("程式碼設定","Code settings")); option("resize",tr("圖片尺寸","Image size"))
+    option("arrange",tr("段落排序","Reorder paragraphs")); option("toc",tr("側邊目錄","Outline sidebar"))
+    panel.appendChild(button(tr("收合工具列","Collapse toolbar"),tr("切換工具列","Toggle toolbar"),fold))
   end))
   return items
 end
@@ -473,11 +478,11 @@ end
 -- SilverBullet owns the write and retry cycle. Observe only the active page.
 local saveStatus
 local function elapsed(seconds)
-  if seconds<1 then return "剛剛" end
-  if seconds<60 then return tostring(seconds).." 秒前" end
-  if seconds<3600 then return tostring(math.floor(seconds/60)).." 分鐘前" end
-  if seconds<86400 then return tostring(math.floor(seconds/3600)).." 小時前" end
-  return tostring(math.floor(seconds/86400)).." 天前"
+  if seconds<1 then return tr("剛剛","Just now") end
+  if seconds<60 then return tostring(seconds)..tr(" 秒前","s ago") end
+  if seconds<3600 then return tostring(math.floor(seconds/60))..tr(" 分鐘前","min ago") end
+  if seconds<86400 then return tostring(math.floor(seconds/3600))..tr(" 小時前","h ago") end
+  return tostring(math.floor(seconds/86400))..tr(" 天前","d ago")
 end
 
 local function diskTime(client)
@@ -508,25 +513,25 @@ local function updateSave(kind,e)
   end
   local state,text
   if status.started and now-status.started>=10 then
-    state,text="unknown","儲存未確認"
+    state,text="unknown",tr("儲存未確認","Save unconfirmed")
   elseif status.dirty then
-    state,text="dirty","待儲存"
+    state,text="dirty",tr("待儲存","Pending save")
   elseif status.started then
-    state,text="saving","儲存中"
+    state,text="saving",tr("儲存中","Saving")
   -- The view reducer can still expose the previous flag in pageSaved.
   -- A newer edit is tracked separately by status.dirty above.
   elseif kind~="saved" and client.ui.viewState.unsavedChanges then
-    state,text="dirty","待儲存"
+    state,text="dirty",tr("待儲存","Pending save")
   elseif status.at then
     state,text="saved",elapsed(math.max(0,now-status.at))
   else
-    state,text="new","尚未儲存"
+    state,text="new",tr("尚未儲存","Unsaved")
   end
   if status.state==state and status.text==text then return end
   status.state,status.text=state,text
   status.node.setAttribute("data-state",state)
   status.label.textContent=text
-  local title=state=="saved" and "上次儲存："..text or text
+  local title=state=="saved" and tr("上次儲存：","Last saved ")..text or text
   if status.at then title=title.." · "..os.date("%Y-%m-%d %H:%M:%S",status.at) end
   status.node.setAttribute("title",title)
   status.node.setAttribute("aria-label",title)
@@ -566,7 +571,7 @@ local function mount()
     mount()
   end
   local host=dom.div{id=owner.."-writing",class="ps-writing"}
-  local pop=dom.div{class="ps-write-row ps-write-pop",role="toolbar",["aria-label"]="選取文字工具"}
+  local pop=dom.div{class="ps-write-row ps-write-pop",role="toolbar",["aria-label"]=tr("選取文字工具","Selection tools")}
   pop.hidden=true
   local ctrl=js.new(win.AbortController)
   local function retire()
@@ -587,7 +592,7 @@ local function mount()
     if ok and tabs then host.appendChild(tabs) end
   end
   if p.top then
-    host.appendChild(dom.div{class="ps-write-row",role="toolbar",["aria-label"]="筆記編輯工具",table.unpack(controls(p,false,set))})
+    host.appendChild(dom.div{class="ps-write-row",role="toolbar",["aria-label"]=tr("筆記編輯工具","Note editor tools"),table.unpack(controls(p,false,set))})
   end
   if p.floating then
     for _,node in ipairs(controls(p,true,set)) do pop.appendChild(node) end
@@ -605,7 +610,7 @@ local function mount()
       if ctrl.signal.aborted then return end
       local ok=pcall(function()
         local tools=js.importFromSpace(themePath.."image-tools.js")
-        if not ctrl.signal.aborted then tools.mount(win.client,col,ctrl.signal) end
+        if not ctrl.signal.aborted then tools.mount(win.client,col,ctrl.signal,corgiSpace.english) end
       end)
       if not ok and not ctrl.signal.aborted then warn("無法載入圖片工具，請檢查主題檔案。") end
     end)
@@ -675,14 +680,14 @@ function corgiSpace.writingOptions()
     end,dom.text(label)}
     return node
   end
-  return dom.div{class="ps-writing-options",toggle("top","上方工具列"),toggle("floating","反白工具列"),toggle("tabs","筆記頁籤")}
+  return dom.div{class="ps-writing-options",toggle("top",tr("上方工具列","Top toolbar")),toggle("floating",tr("反白工具列","Selection toolbar")),toggle("tabs",tr("筆記頁籤","Note tabs"))}
 end
 
 if event and event.listen then
   local function refresh()
     if js and js.window then js.window.requestAnimationFrame(mount) end
   end
-  event.listen{name="system:ready",run=function()
+  local function attachToolbar()
     if not js or not js.window then return end
     local win=js.window
     local doc=win.document
@@ -692,7 +697,10 @@ if event and event.listen then
     observer.observe(doc.documentElement,{attributes=true,attributeFilter={"data-sb-theme"}})
     doc.addEventListener(stop,function() observer.disconnect() end,{once=true})
     refresh()
-  end}
+  end
+  -- System: Reload replaces scripts without firing system:ready again.
+  event.listen{name="system:ready",run=attachToolbar}
+  if js and js.window and js.window.client and js.window.client.systemReady then attachToolbar() end
   event.listen{name="editor:pageModified",run=function() updateSave("modified") end}
   event.listen{name="editor:pageSaving",run=function(e) updateSave("saving",e) end}
   event.listen{name="editor:pageSaved",run=function(e) updateSave("saved",e) end}
@@ -785,12 +793,12 @@ end
   background:color-mix(in srgb,currentColor 8%,transparent);
 }
 .ps-write-row :is(button,select):focus-visible,.ps-writing-options button:focus-visible { outline:2px solid var(--ui-accent-color); outline-offset:-2px; }
-.ps-write-row > button[title="粗體"] { font-weight:800; font-size:15px; }
-.ps-write-row > button[title="斜體"] { font:italic 600 16px Georgia,serif; }
-.ps-write-row > button[title="刪除線"] { text-decoration:line-through; }
-.ps-write-row > button[title="螢光標記"] { text-decoration:underline 3px #d2a453; text-underline-offset:3px; }
-.ps-write-row > button[title="行內程式碼"] { font:600 12px monospace; letter-spacing:-1px; }
-.ps-write-row > button:is([title="復原"],[title="重做"],[title="插入連結"]),.ps-write-more > button { font-size:18px; line-height:1; }
+.ps-write-row > button:is([title="粗體"],[title="Bold"]) { font-weight:800; font-size:15px; }
+.ps-write-row > button:is([title="斜體"],[title="Italic"]) { font:italic 600 16px Georgia,serif; }
+.ps-write-row > button:is([title="刪除線"],[title="Strikethrough"]) { text-decoration:line-through; }
+.ps-write-row > button:is([title="螢光標記"],[title="Highlight"]) { text-decoration:underline 3px #d2a453; text-underline-offset:3px; }
+.ps-write-row > button:is([title="行內程式碼"],[title="Inline code"]) { font:600 12px monospace; letter-spacing:-1px; }
+.ps-write-row > button:is(:is([title="復原"],[title="Undo"]),:is([title="重做"],[title="Redo"]),:is([title="插入連結"],[title="Insert link"])),.ps-write-more > button { font-size:18px; line-height:1; }
 .ps-write-row > button svg { display:block; width:16px; height:16px; fill:none; stroke:currentColor; stroke-width:1.8; stroke-linecap:round; stroke-linejoin:round; margin:auto; }
 body:has(.ps-write-menu:popover-open) .ps-write-pop { display:none; }
 .ps-write-more > button[title] { font-size:0; }
@@ -810,13 +818,13 @@ body:has(.ps-write-menu:popover-open) .ps-write-pop { display:none; }
 .ps-write-menu:popover-open { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:2px; }
 .ps-write-menu small { grid-column:1/-1; font-size:11px; color:var(--subtle-color); padding:5px 7px; }
 .ps-write-menu small:not(:first-child) { margin-top:4px; padding-top:9px; border-top:1px solid var(--ui-surface-border-color); }
-.ps-write-menu :is(button,select) { text-align:start; width:100%; }
+.ps-write-menu :is(button,select) { text-align:start; width:100%; min-width:0; white-space:normal; height:auto; }
 .ps-write-menu select { background:var(--panel-background-color); }
 .ps-write-menu option { color:var(--root-color); background:var(--root-background-color); }
 .ps-write-menu .ps-narrow { display:none; }
 @container (max-width:550px) {
   .ps-writing .ps-write-row { padding-inline:4px; gap:0; }
-  .ps-write-row > button:is([title="復原"],[title="重做"],[title="刪除線"],[title="螢光標記"],[title="行內程式碼"]),.ps-write-divider { display:none; }
+  .ps-write-row > button:is(:is([title="復原"],[title="Undo"]),:is([title="重做"],[title="Redo"]),:is([title="刪除線"],[title="Strikethrough"]),:is([title="螢光標記"],[title="Highlight"]),:is([title="行內程式碼"],[title="Inline code"])),.ps-write-divider { display:none; }
   .ps-write-menu .ps-narrow { display:block; }
 }
 .ps-writing-options button { background:var(--panel-background-color); border:1px solid var(--ui-surface-border-color); }

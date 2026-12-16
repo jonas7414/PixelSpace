@@ -133,19 +133,20 @@ async function printPage(html,dialog) {
   } catch (error) {frame.remove();throw error}
 }
 
-export function openExport(client,page,source,html,pele) {
+export function openExport(client,page,source,html,pele,english=false) {
+  const tr=(zh,en)=>english?en:zh
   const dialog=document.createElement('dialog')
   dialog.className='ps-export'
-  dialog.setAttribute('aria-label','匯出筆記')
+  dialog.setAttribute('aria-label',tr('匯出筆記','Export note'))
   dialog.innerHTML=[
-    '<form><header>匯出筆記<button type="button" aria-label="關閉">×</button></header>',
-    '<label>匯出格式<select name="format"><option>PDF</option><option>HTML</option></select></label>',
-    '<label>檔案名稱<input name="filename" required maxlength="120"></label>',
-    '<label>紙張大小<select name="paper"><option>A4</option><option>A3</option><option>Letter</option></select></label>',
-    '<label>縮放比例<select name="scale"><option value="75">75%</option><option value="90">90%</option><option value="100" selected>100%</option><option value="125">125%</option></select></label>',
-    '<label>包含筆記標題<input type="checkbox" name="heading" checked></label>',
-    '<label>嵌入本機圖片<input type="checkbox" name="images" checked></label>',
-    '<p role="status"></p><footer><button type="button">取消</button><button type="submit">匯出</button></footer></form>'
+    '<form><header>'+tr('匯出筆記','Export note')+'<button type="button" aria-label="'+tr('關閉','Close')+'">×</button></header>',
+    '<label>'+tr('匯出格式','Format')+'<select name="format"><option>PDF</option><option>HTML</option></select></label>',
+    '<label>'+tr('檔案名稱','File name')+'<input name="filename" required maxlength="120"></label>',
+    '<label>'+tr('紙張大小','Paper size')+'<select name="paper"><option>A4</option><option>A3</option><option>Letter</option></select></label>',
+    '<label>'+tr('縮放比例','Scale')+'<select name="scale"><option value="75">75%</option><option value="90">90%</option><option value="100" selected>100%</option><option value="125">125%</option></select></label>',
+    '<label>'+tr('包含筆記標題','Include note title')+'<input type="checkbox" name="heading" checked></label>',
+    '<label>'+tr('嵌入本機圖片','Embed local images')+'<input type="checkbox" name="images" checked></label>',
+    '<p role="status"></p><footer><button type="button">'+tr('取消','Cancel')+'</button><button type="submit">'+tr('匯出','Export')+'</button></footer></form>'
   ].join('')
   const form=dialog.firstChild, fields=form.elements
   const status=form.querySelector('p'), submit=form.querySelector('[type=submit]')
@@ -157,8 +158,8 @@ export function openExport(client,page,source,html,pele) {
   function refresh() {
     prepared=null
     fields.paper.parentElement.hidden=fields.scale.parentElement.hidden=!pdf()
-    status.textContent=pdf()?'只匯出本頁。在列印視窗選擇「另存為 PDF」，並確認檔名。':'只匯出本頁，下載可離線開啟的 HTML。'
-    submit.textContent='匯出'
+    status.textContent=pdf()?tr('只匯出本頁。在列印視窗選擇「另存為 PDF」，並確認檔名。','Current page only. Choose Save as PDF in the print dialog and check the file name.'):tr('只匯出本頁，下載可離線開啟的 HTML。','Download the current page as a standalone HTML file.')
+    submit.textContent=tr('匯出','Export')
   }
   form.oninput=refresh
   refresh()
@@ -167,33 +168,33 @@ export function openExport(client,page,source,html,pele) {
     e.preventDefault()
     const filename=fields.filename.value.trim().replace(/\.(pdf|html)$/i,'')
     if (!filename || /[\\/:*?"<>|\x00-\x1f]/.test(filename)) {
-      status.textContent='請輸入有效的檔案名稱。'
+      status.textContent=tr('請輸入有效的檔案名稱。','Enter a valid file name.')
       return
     }
-    if (!valid()) {status.textContent='筆記已變更，請重新開啟匯出。';return}
+    if (!valid()) {status.textContent=tr('筆記已變更，請重新開啟匯出。','The note changed. Reopen the export dialog.');return}
     const opts={pdf:pdf(),size:fields.paper.value,scale:fields.scale.value,images:fields.images.checked,
       title:fields.heading.checked,heading,filename}
     const disable=flag=>form.querySelectorAll('input,select,[type=submit]').forEach(el=>el.disabled=flag)
     disable(true)
-    status.textContent='正在準備檔案…'
+    status.textContent=tr('正在準備檔案…','Preparing file…')
     try {
       const result=prepared || await build(html,client,pele,opts)
       if (!dialog.open) return
-      if (!valid()) {status.textContent='筆記已變更，請重新開啟匯出。';return}
+      if (!valid()) {status.textContent=tr('筆記已變更，請重新開啟匯出。','The note changed. Reopen the export dialog.');return}
       if (result.missing && !prepared) {
         prepared=result
-        status.textContent=result.missing+' 個圖片或圖表無法嵌入，將保留文字或原始碼。'
-        submit.textContent='仍要匯出'
+        status.textContent=result.missing+tr(' 個圖片或圖表無法嵌入，將保留文字或原始碼。',' images or diagrams could not be embedded. Text or source will be kept.')
+        submit.textContent=tr('仍要匯出','Export anyway')
         return
       }
       if (opts.pdf) {
-        status.textContent='請在列印視窗選擇「另存為 PDF」。'
+        status.textContent=tr('請在列印視窗選擇「另存為 PDF」。','Choose Save as PDF in the print dialog.')
         await printPage(result.output,dialog)
       } else {
         download(result.output,filename)
         dialog.close()
       }
-    } catch {status.textContent='無法匯出。請檢查附件或瀏覽器列印權限。'}
+    } catch {status.textContent=tr('無法匯出。請檢查附件或瀏覽器列印權限。','Export failed. Check attachments and print permissions.')}
     finally {disable(false)}
   }
   // The editor also binds Escape. Handle it before its document shortcuts.

@@ -6,12 +6,13 @@ description: Dashboard component for PixelSpace.
 
 ```space-lua
 jonasKB = jonasKB or {}
+local tr=jonasKB.tr or function(zh) return zh end
 
 
 local function noteButton(page, extraClass)
   local name = page.name
   local title = name:match("([^/]+)$") or name
-  local folder = name:match("^(.*)/[^/]+$") or "根目錄"
+  local folder = name:match("^(.*)/[^/]+$") or tr("根目錄","Root")
   local changed = (page.lastModified or ""):sub(1, 10)
   return dom.button {
     type = "button",
@@ -85,7 +86,7 @@ local function fileRow(base,name)
   local path=base..name
   local note=name:sub(-3)==".md"
   local label=note and name:sub(1,-4) or name
-  local kind=note and "筆記" or (name:match("%.([%w]+)$") or "檔案"):upper()
+  local kind=note and tr("筆記","Notes") or (name:match("%.([%w]+)$") or tr("檔案","File")):upper()
   return dom.button{type="button",class="jfi-file",oncontextmenu=jonasKB.context and jonasKB.context(path) or nil,onclick=function()
     if not space.fileExists(path) then editor.flashNotification("檔案已移動，請重新整理索引。","warning"); return end
     editor.navigate({path=path})
@@ -99,11 +100,11 @@ local function folderIndex(inventory,dirs)
     return dom.button{type="button",onclick=function() show(target) end,dom.text(label)}
   end
   local function card(base,name,count)
-    return dom.button{type="button",class=prefix.."-folder",title="查看檔案清單",
+    return dom.button{type="button",class=prefix.."-folder",title=tr("查看檔案清單","View files"),
       oncontextmenu=jonasKB.context and jonasKB.context(base..name.."/") or nil,
       onclick=function() show(base..name) end,
       dom.strong{class=prefix.."-folder-title",dom.text(name)},
-      dom.span{class=prefix.."-muted",tostring(count).." 個檔案"}}
+      dom.span{class=prefix.."-muted",tostring(count)..tr(" 個檔案",count==1 and " file" or " files")}}
   end
   show=function(path,initial)
     local entries=initial or space.listFiles()
@@ -112,28 +113,28 @@ local function folderIndex(inventory,dirs)
     local rows=dom.div{class="jfi-content"}
     local bar=dom.div{class="jfi-nav"}
     if path~="" then
-      bar.appendChild(nav("上一層",path:match("^(.*)/[^/]+$") or ""))
-      bar.appendChild(nav("全部資料夾",""))
+      bar.appendChild(nav(tr("上一層","Up"),path:match("^(.*)/[^/]+$") or ""))
+      bar.appendChild(nav(tr("全部資料夾","All folders"),""))
       local part=""
       for name in path:gmatch("[^/]+") do
         part=part=="" and name or part.."/"..name
         bar.appendChild(dom.span{"／"})
         bar.appendChild(nav(name,part))
       end
-      bar.appendChild(nav("重新整理",path))
+      bar.appendChild(nav(tr("重新整理","Refresh"),path))
       rows.appendChild(bar)
     end
     rows.appendChild(jonasKB.indexHeading(base,true))
     local cards=dom.div{class=prefix.."-grid"}
     for _,name in ipairs(folders) do cards.appendChild(jonasKB.indexCard(card(base,name,counts[name]),base..name.."/")) end
     if #folders>0 then rows.appendChild(cards) end
-    if #folders==0 then rows.appendChild(dom.p{class=prefix.."-empty","尚無資料夾。"}) end
+    if #folders==0 then rows.appendChild(dom.p{class=prefix.."-empty",tr("尚無資料夾。","No folders yet.")}) end
     rows.appendChild(jonasKB.indexHeading(base,false))
     local list=dom.div{class="jfi-list"}
     for _,name in ipairs(files) do
       list.appendChild(jonasKB.indexCard(fileRow(base,name),base..name))
     end
-    if #files==0 then list.appendChild(dom.p{class="jfi-count","本層尚無筆記或檔案。"}) end
+    if #files==0 then list.appendChild(dom.p{class="jfi-count",tr("本層尚無筆記或檔案。","No notes or files here yet.")}) end
     rows.appendChild(list)
     current=path
     host.replaceChildren(rows)
@@ -158,7 +159,7 @@ function jonasKB.dashboardNode(nativeHome,forceListing)
   local topFolders = contents("",inventory,dirs)
   if jonasKB.rememberHome then jonasKB.rememberHome(#rows,#topFolders) end
   if #recent == 0 then
-    table.insert(recent, dom.div { class = "jkb-empty", "尚無筆記，或索引仍在建立中。" })
+    table.insert(recent, dom.div { class = "jkb-empty", tr("尚無筆記，或索引仍在建立中。","No notes yet or indexing in progress.") })
   end
 
   return dom.div {
@@ -174,26 +175,26 @@ function jonasKB.dashboardNode(nativeHome,forceListing)
       dom.span { class = "jkb-pixel-spark" }
     },
       dom.h1 { "PixelSpace" },
-      dom.div { class = "jkb-subtitle", "技術筆記與專案知識" },
+      dom.div { class = "jkb-subtitle", tr("技術筆記與專案知識","Technical notes and projects") },
       dom.div {
         class = "jkb-actions",
-        action("資料夾", function() editor.invokeCommand("Navigate: Tree") end),
-        action("指令搜尋", function() editor.openCommandPalette() end),
-        action("切換深淺色", function() editor.invokeCommand("Theme: Toggle Light/Dark") end),
-        action("刪除筆記或資料夾", function() jonasKB.deleteItem() end),
-        action("功能欄", function() if view and view.open then view.open("jonas.pixelspace.westie") else editor.flashNotification("此版本不支援側欄。","warning") end end),
+        action(tr("資料夾","Folders"), function() editor.invokeCommand("Navigate: Tree") end),
+        action(tr("指令搜尋","Commands"), function() editor.openCommandPalette() end),
+        action(tr("切換深淺色","Toggle theme"), function() editor.invokeCommand("Theme: Toggle Light/Dark") end),
+        action(tr("刪除筆記或資料夾","Delete note or folder"), function() jonasKB.deleteItem() end),
+        action(tr("功能欄","Sidebar"), function() if view and view.open then view.open("jonas.pixelspace.westie") else editor.flashNotification("此版本不支援側欄。","warning") end end),
         jonasKB.aiControls and jonasKB.aiControls(true) or nil
       }
     },
     dom.div {
       class = "jkb-summary-row",
-      dom.div { class = "jkb-stats", stat("筆記", #rows), stat("頂層資料夾", #topFolders) },
+      dom.div { class = "jkb-stats", stat(tr("筆記","Notes"), #rows), stat(tr("頂層資料夾","Top-level folders"), #topFolders) },
       jonasKB.westieNode(false)
     },
     jonasKB.layout(dom.div {
     folderIndex(inventory,dirs)
     }, dom.div {
-    dom.h2 { "最近更新" },
+    dom.h2 { tr("最近更新","Recently updated") },
     dom.div { class = "jkb-list", table.unpack(recent) }
     }, rows, nativeHome)
   }

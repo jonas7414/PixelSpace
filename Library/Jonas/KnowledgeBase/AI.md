@@ -8,16 +8,17 @@ pageDecoration:
 
 ```space-lua
 jonasKB = jonasKB or {}
+local tr=jonasKB.tr or function(zh) return zh end
 
 -- Keep Gateway credentials out of the UI and notifications.
 local openAI = "AI: Open Assistant"
 local actions = {
-  {"AI 助理", openAI},
-  {"全螢幕", "AI: Open Assistant (Full Screen)"},
-  {"模型", "AI: Select Text Model from Config"},
+  {tr("AI 助理","AI assistant"), openAI},
+  {tr("全螢幕","Full screen"), "AI: Open Assistant (Full Screen)"},
+  {tr("模型","Model"), "AI: Select Text Model from Config"},
   {"Agent", "AI: Select Agent"},
-  {"提示範本", "AI: Execute AI Prompt from Custom Template"},
-  {"AI 搜尋", "AI: Search"}
+  {tr("提示範本","Prompt templates"), "AI: Execute AI Prompt from Custom Template"},
+  {tr("AI 搜尋","AI search"), "AI: Search"}
 }
 
 local function available()
@@ -206,7 +207,7 @@ local function managedPanel()
           local function check(test,msg)
             if not test then reason=msg; error("invalid") end
           end
-          check(not system.getMode or system.getMode()=="rw","目前為唯讀。")
+          check(not system.getMode or system.getMode()=="rw",tr("目前為唯讀。","Read-only mode."))
           check(not editor.getCurrentPage or editor.getCurrentPage()~=prefix..part,"請先關閉正在編輯的設定筆記。")
           local updated=make(f,src,check)
           check(updated~=src,"設定沒有變更。")
@@ -235,7 +236,7 @@ local function managedPanel()
   local function submit(label,save,make)
     return profileButton(label,function() save(make) end,"ps-profile-save")
   end
-  local settings=section("Settings","連線與預設模型",function(f,save)
+  local settings=section("Settings",tr("連線與預設模型","Connection and default model"),function(f,save)
     assert(f.url.value:match("^http://127%.0%.0%.1:%d+/api/v1$"))
     local url=input("url",f.url.value,2)
     local _,m=read("Models")
@@ -250,9 +251,9 @@ local function managedPanel()
     local model=dom.select{class="ps-field-default",table.unpack(options)}
     model.value=initial[f.model.value:match("^openrouter:(.+)$")] and f.model.value or ""
     return dom.div{class="ps-section-body",
-      dom.label{"預設對話模型",model},dom.label{"OpenRouter Gateway",url},
-      dom.p{"僅限 NAS 本機 Gateway。變更連接埠會改變憑證接收服務，請確認目的地可信。"},
-      submit("儲存連線",save,function(old,src,check)
+      dom.label{tr("預設對話模型","Default chat model"),model},dom.label{"OpenRouter Gateway",url},
+      dom.p{tr("僅限 NAS 本機 Gateway。變更連接埠會改變憑證接收服務，請確認目的地可信。","Use the local NAS gateway only. Changing the port changes which service receives credentials. Verify the destination first.")},
+      submit(tr("儲存連線","Save connection"),save,function(old,src,check)
         local _,latest=read("Models")
         local _,allowed=modelList(latest.models.value)
         check(allowed[model.value:match("^openrouter:(.+)$")],"請重新開啟面板並選擇清單內的模型。")
@@ -267,16 +268,16 @@ local function managedPanel()
         return edit(src,old,changes)
       end)}
   end)
-  local models=section("Models","模型清單與向量索引",function(f,save)
+  local models=section("Models",tr("模型清單與向量索引","Models and embedding index"),function(f,save)
     local list=input("models",f.models.value,6)
     local embedding=input("embedding",f.embedding.value,2)
-    local index=dom.select{class="ps-field-index",dom.option{value="false",selected=f.index.value=="false" and "selected" or nil,"關閉"},dom.option{value="true",selected=f.index.value=="true" and "selected" or nil,"啟用"}}
+    local index=dom.select{class="ps-field-index",dom.option{value="false",selected=f.index.value=="false" and "selected" or nil,tr("關閉","Disabled")},dom.option{value="true",selected=f.index.value=="true" and "selected" or nil,tr("啟用","Enabled")}}
     index.value=f.index.value
     return dom.div{class="ps-section-body",
-      dom.label{"對話模型，每行一個 ID",list},dom.p{"新增後須由 Gateway 允許。儲存後重新開啟面板即可選取。"},
-      dom.label{"向量模型",embedding},dom.label{"向量索引",index},
-      dom.p{"開關只代表設定。索引可能傳送筆記並產生費用。"},
-      submit("儲存模型",save,function(old,src,check)
+      dom.label{tr("對話模型，每行一個 ID","Chat models, one ID per line"),list},dom.p{tr("新增後須由 Gateway 允許。儲存後重新開啟面板即可選取。","The gateway must allow each model. Save and reopen this panel to select it.")},
+      dom.label{tr("向量模型","Embedding model"),embedding},dom.label{tr("向量索引","Embedding index"),index},
+      dom.p{tr("開關只代表設定。索引可能傳送筆記並產生費用。","This switch only changes the setting. Indexing may send notes to the provider and incur charges.")},
+      submit(tr("儲存模型","Save models"),save,function(old,src,check)
         local ids,allowed=modelList(list.value)
         local _,settingsNow=read("Settings")
         check(allowed[settingsNow.model.value:match("^openrouter:(.+)$")],"請先切換預設模型，再移除目前使用的模型。")
@@ -295,15 +296,15 @@ local function managedPanel()
         return edit(src,old,changes)
       end)}
   end)
-  local instructions=section("Instructions","個人資料與全域指令",function(f,save)
+  local instructions=section("Instructions",tr("個人資料與全域指令","Profile and global instructions"),function(f,save)
     local original=f.info and f.info.value or config.get(infoKey,"")
     local info=input("info",original,3)
     local rules=input("rules",f.rules.value,12)
     return dom.div{class="ps-section-body",
-      dom.label{"關於我",info},dom.label{"回答、搜尋與歸檔規則",rules},
-      dom.p{"保留原有載入邏輯。請勿輸入憑證。"},
-      profileButton("套用職業範例",function() info.value=exampleInfo end),
-      submit("儲存指令",save,function(old,src,check)
+      dom.label{tr("關於我","About me"),info},dom.label{tr("回答、搜尋與歸檔規則","Response, search and filing rules"),rules},
+      dom.p{tr("保留原有載入邏輯。請勿輸入憑證。","Existing loading rules are preserved. Do not enter credentials.")},
+      profileButton(tr("套用職業範例","Use sample profile"),function() info.value=exampleInfo end),
+      submit(tr("儲存指令","Save instructions"),save,function(old,src,check)
         local changes={}
         local append=""
         if rules.value~=old.rules.value then changes.rules=longText(rules.value) end
@@ -317,11 +318,11 @@ local function managedPanel()
         return edit(src,old,changes)..append
       end)}
   end)
-  return dom.div{class="ps-profile",dom.p{"僅修改目前 Space。各區分別儲存，關閉面板會捨棄未儲存的內容。"},
+  return dom.div{class="ps-profile",dom.p{tr("僅修改目前 Space。各區分別儲存，關閉面板會捨棄未儲存的內容。","Changes apply to this Space. Save each section before closing to keep your changes.")},
     settings,models,instructions,
-    dom.p{"全部儲存後先重新載入，再開啟此面板刷新 AI，並開始新對話。"},
-    dom.div{class="ps-profile-row",control({"重新載入","System: Reload"},"ps-profile-action"),
-      control({"刷新 AI","AI: Refresh Config"},"ps-profile-action")}}
+    dom.p{tr("全部儲存後先重新載入，再開啟此面板刷新 AI，並開始新對話。","After saving, reload, reopen this panel to refresh AI, and start a new chat.")},
+    dom.div{class="ps-profile-row",control({tr("重新載入","Reload"),"System: Reload"},"ps-profile-action"),
+      control({tr("刷新 AI","Refresh AI"),"AI: Refresh Config"},"ps-profile-action")}}
 end
 
 local function buildProfile()
@@ -334,15 +335,15 @@ local function buildProfile()
   end
   -- Legacy profile for spaces without any managed files.
   if not config or not config.get or not config.persist then
-    return dom.p { "此版本缺少 config.persist，請更新 SilverBullet。" }
+    return dom.p { tr("此版本缺少 config.persist，請更新 SilverBullet。","Update SilverBullet to use config.persist.") }
   end
   local originalInfo = config.get(infoKey, "")
   local originalInstructions = config.get(instructionsKey, "")
   if type(originalInfo) ~= "string" or type(originalInstructions) ~= "string" then
-    return dom.p { "AI 設定格式異常，請檢查 Library/Config。" }
+    return dom.p { tr("AI 設定格式異常，請檢查 Library/Config。","Invalid AI settings. Check Library/Config.") }
   end
-  local info = dom.textarea { class = "ps-profile-info", rows = "3", placeholder = "職業、專長或常用技術" }
-  local instructions = dom.textarea { class = "ps-profile-instructions", rows = "9", placeholder = "回答語言、格式與偏好" }
+  local info = dom.textarea { class = "ps-profile-info", rows = "3", placeholder = tr("職業、專長或常用技術","Job, expertise or tools") }
+  local instructions = dom.textarea { class = "ps-profile-instructions", rows = "9", placeholder = tr("回答語言、格式與偏好","Response language, format and preferences") }
   local function fill(a, b)
     info.value = a
     instructions.value = b
@@ -386,14 +387,14 @@ local function buildProfile()
     end
   end
   return dom.div { class = "ps-profile",
-    dom.p { "同一 Space 共用。聊天時會傳送給模型，請勿填入密鑰。" },
-    dom.label { "關於我", info },
-    dom.label { "回覆指示", instructions },
+    dom.p { tr("同一 Space 共用。聊天時會傳送給模型，請勿填入密鑰。","Shared within this Space and sent to the model during chat. Do not enter secrets.") },
+    dom.label { tr("關於我","About me"), info },
+    dom.label { tr("回覆指示","Response instructions"), instructions },
     dom.div { class = "ps-profile-row",
-      profileButton("套用範例",function() fill(exampleInfo,exampleInstructions) end),
-      profileButton("還原編輯",function() fill(originalInfo,originalInstructions) end)
+      profileButton(tr("套用範例","Use example"),function() fill(exampleInfo,exampleInstructions) end),
+      profileButton(tr("還原編輯","Revert edits"),function() fill(originalInfo,originalInstructions) end)
     },
-    profileButton("儲存設定",save,"ps-profile-save")
+    profileButton(tr("儲存設定","Save settings"),save,"ps-profile-save")
   }
 end
 
@@ -404,11 +405,11 @@ function jonasKB.aiProfile()
   if not (js and js.window and js.window.requestAnimationFrame) then
     return buildProfile()
   end
-  local host=dom.div{class="ps-profile-host sb-nav-native",dom.p{"讀取 AI 設定中…"}}
+  local host=dom.div{class="ps-profile-host sb-nav-native",dom.p{tr("讀取 AI 設定中…","Loading AI settings…")}}
   js.window.requestAnimationFrame(function()
     local ok,form=pcall(buildProfile)
     if not ok then
-      form=dom.p{"無法建立設定面板。請關閉後重新開啟。"}
+      form=dom.p{tr("無法建立設定面板。請關閉後重新開啟。","Could not load settings. Close and reopen this panel.")}
     end
     host.replaceChildren(form)
   end)
@@ -417,7 +418,7 @@ end
 
 if view and view.define then
   view.define {
-    name = profileView, title = "AI 設定", command = "PixelSpace: AI Profile",
+    name = profileView, title = tr("AI 設定","AI settings"), command = "PixelSpace: AI Profile",
     dock = "rhs", content = jonasKB.aiProfile
   }
 end
@@ -432,7 +433,7 @@ local function inlineProfile()
       mounted=true
       body.replaceChildren(jonasKB.aiProfile())
     end,
-    dom.summary{"AI 設定"},body}
+    dom.summary{tr("AI 設定","AI settings")},body}
 end
 
 function jonasKB.aiControls(compact)

@@ -8,6 +8,7 @@ pageDecoration:
 
 ```space-lua
 corgiSpace = corgiSpace or {}
+local tr=corgiSpace.tr or function(zh) return zh end
 
 local key = "jonas.CorgiSpace.prefs.v1"
 local defaults = {name = "Corgi", motion = "gentle", companion = true, daylight = true, focus = false}
@@ -79,13 +80,13 @@ function corgiSpace.companion()
     class = "corgispace-panel corgispace-ui",
     dom.h2 { dom.text(p.name) },
     corgiSpace.scene(p, true),
-    not p.companion and dom.p { class = "corgispace-muted", "柯基已隱藏" } or "",
+    not p.companion and dom.p { class = "corgispace-muted", tr("柯基已隱藏","Corgi is hidden") } or "",
     dom.button { type = "button", class = "corgispace-button", onclick = function()
       corgiSpace.setPreference("focus", not corgiSpace.preferences().focus)
-    end, p.focus and "結束專注" or "開始專注" },
+    end, p.focus and tr("結束專注","End focus") or tr("開始專注","Start focus") },
     dom.button { type = "button", class = "corgispace-button", onclick = function()
       corgiSpace.openSettings()
-    end, "陪伴設定" },
+    end, tr("陪伴設定","Companion settings") },
     corgiSpace.widthTools(),
     corgiSpace.writingOptions and corgiSpace.writingOptions() or "",
     corgiSpace.fileTools(),
@@ -98,7 +99,7 @@ end
 if view and view.define then
   view.define {
     name = "jonas.corgispace.companion",
-    title = "功能欄",
+    title = tr("功能欄","Sidebar"),
     command = "CorgiSpace: Companion",
     dock = "rhs",
     content = function() return corgiSpace.companion() end,

@@ -8,6 +8,7 @@ pageDecoration:
 
 ```space-lua
 jonasKB=jonasKB or {}
+local tr=jonasKB.tr or function(zh) return zh end
 local app=jonasKB
 local prefix="jonas.PixelSpace.core."
 local fence=string.rep(string.char(96),3)
@@ -60,7 +61,7 @@ end
 local function panel(title,body)
   local box
   box=dom.dialog{class="psw-dialog psx",onclose=function() box.remove() end,
-    dom.div{class="psw-row",dom.strong{dom.text(title)},btn("關閉",function() box.close() end)},body}
+    dom.div{class="psw-row",dom.strong{dom.text(title)},btn(tr("關閉","Close"),function() box.close() end)},body}
   js.window.document.body.appendChild(box)
   box.showModal()
   return box
@@ -106,13 +107,13 @@ local function arrange(s)
         ondragstart=function(e) dragging=idx; e.dataTransfer.setData("text/plain",tostring(idx)) end,
         ondragend=function() dragging=nil end,ondragover=function(e) e.preventDefault() end,
         ondrop=function(e) e.preventDefault(); move(dragging,idx) end,
-        btn("上移",function() move(idx,idx-1) end),btn("下移",function() move(idx,idx+1) end),
+        btn(tr("上移","Move up"),function() move(idx,idx-1) end),btn(tr("下移","Move down"),function() move(idx,idx+1) end),
         dom.span{dom.text("⠿ "..v:sub(1,60))}})
     end
     list.replaceChildren(group)
   end
   draw()
-  box=panel("段落排序",dom.div{list,dom.div{class="psw-row",btn("套用",function()
+  box=panel(tr("段落排序","Reorder paragraphs"),dom.div{list,dom.div{class="psw-row",btn(tr("套用","Apply"),function()
     local out={}
     for i,v in ipairs(blocks) do table.insert(out,v..(spaces[i] or "")) end
     box.close()
@@ -149,7 +150,7 @@ local function resize(s)
   local prev=s.text:sub(s.b+1):match("^<!%-%-psw:%d+%-%->") or ""
   size.value=prev:match("%d+") or "100"
   update()
-  box=panel("圖片尺寸",dom.div{body,size,dom.div{class="psw-row",handle,label,btn("保存",function()
+  box=panel(tr("圖片尺寸","Image size"),dom.div{body,size,dom.div{class="psw-row",handle,label,btn(tr("保存","Save"),function()
     box.close()
     app.replaceChecked(s,s.a,s.b+#prev,src.."<!--psw:"..size.value.."-->",0,#src)
   end)}})
@@ -165,11 +166,11 @@ function app.extraEdit(kind,s,commit)
   elseif kind=="diagram" then
     if not s.value:find(fence,1,true) then replace(s,"\n"..fence.."mermaid\n"..(s.value=="" and "flowchart LR\n  A --> B" or s.value).."\n"..fence.."\n") end
   elseif kind=="snippet" then
-    local lang=pick("程式語言",{"c","cpp","bash","python","sql","lua","javascript","json","yaml","text"})
+    local lang=pick(tr("程式語言","Programming language"),{"c","cpp","bash","python","sql","lua","javascript","json","yaml","text"})
     if not lang then return true end
-    local file=editor.prompt("檔名（可留空）","")
+    local file=editor.prompt(tr("檔名（可留空）","File name (optional)"),"")
     if not file or file:find("[^%w%._%-/]") or file:find("%-%-") then return true end
-    local lines=editor.prompt("高亮行號，以逗號分隔","")
+    local lines=editor.prompt(tr("高亮行號，以逗號分隔","Highlighted lines, separated by commas"),"")
     if not lines or lines:find("[^0-9,]") or s.value:find(fence,1,true) then warn("請確認行號與程式碼內容。"); return true end
     replace(s,"\n<!--pscode:"..file..":"..lines.."-->\n"..fence..lang.."\n"..s.value.."\n"..fence.."\n")
   elseif kind=="toc" then
@@ -246,38 +247,38 @@ if slashCommand and slashCommand.define then
   local native=config and config.get and config.get("slashCommands.task")
   if native and native.run then
     local taskify=native.run
-    slashCommand.define{name="task",displayName="待辦事項",description="/todo · 新增核取方塊，或將本行轉為待辦",
+    slashCommand.define{name="task",displayName=tr("待辦事項","Tasks"),description=tr("/todo · 新增核取方塊，或將本行轉為待辦","/todo · Create a task or convert this line"),
       group="Basic blocks",priority=110,run=function()
         local line=editor.getCurrentLine()
         if line.text:match("^[ \t]*$") and app.insertEmptyTask and app.insertEmptyTask() then return end
         taskify()
       end}
   else
-    slashCommand.define{name="pixelspace-task",displayName="待辦事項",aliases={"todo","task","checkbox"},
+    slashCommand.define{name="pixelspace-task",displayName=tr("待辦事項","Tasks"),aliases={"todo","task","checkbox"},
       group="Basic blocks",priority=110,icon="list-checks",exceptContexts={"FencedCode","FrontMatter","LuaDirective","Task"},
       run=function() app.formatSelection("task") end}
   end
   local excluded={"FencedCode","FrontMatter","LuaDirective","InlineCode"}
-  slashCommand.define{name="pixelspace-done",displayName="切換待辦狀態",aliases={"done","check"},
-    description="/done · 切換目前這一項的狀態",group="Basic blocks",priority=110,
+  slashCommand.define{name="pixelspace-done",displayName=tr("切換待辦狀態","Toggle task"),aliases={"done","check"},
+    description=tr("/done · 切換目前這一項的狀態","/done · Cycle task state"),group="Basic blocks",priority=110,
     icon="square-check-big",onlyContexts={"Task"},exceptContexts=excluded,
     run=function() editor.invokeCommand("Task: Cycle State") end}
-  slashCommand.define{name="pixelspace-newpage",displayName="新增筆記",aliases={"newpage"},
-    description="/newpage · 在目前資料夾建立並開啟筆記",group="Basic blocks",priority=65,
+  slashCommand.define{name="pixelspace-newpage",displayName=tr("新增筆記","New note"),aliases={"newpage"},
+    description=tr("/newpage · 在目前資料夾建立並開啟筆記","/newpage · Create a note in this folder"),group="Basic blocks",priority=65,
     icon="file-plus",exceptContexts=excluded,run=function()
       if editor.getCurrentEditor()~="page" then return end
       local page=editor.getCurrentPage()
       if app.canManageNote(page..".md") then app.addChild(page:match("^(.*/)") or "",false) end
     end}
   if slashCommand.insertBlock then
-    slashCommand.define{name="pixelspace-checklist",displayName="待辦清單",aliases={"checklist","todos"},
-      description="/checklist · 插入三個待辦項目",group="Lists",priority=40,icon="list-checks",
+    slashCommand.define{name="pixelspace-checklist",displayName=tr("待辦清單","Checklist"),aliases={"checklist","todos"},
+      description=tr("/checklist · 插入三個待辦項目","/checklist · Insert three tasks"),group="Lists",priority=40,icon="list-checks",
       exceptContexts=excluded,run=function() slashCommand.insertBlock("- [ ] |^|\n- [ ] \n- [ ] ") end}
   end
   for _,pair in ipairs({
-    {"fold","摺疊區塊",{"toggle","details"},"/toggle · 插入可展開的區塊"},
-    {"diagram","Mermaid",{"mermaid"},"/mermaid · 插入流程圖"},
-    {"snippet","程式碼設定",{"snippet"}},{"table","表格",{"grid"}},{"note","資訊框",{"info"}}
+    {"fold",tr("摺疊區塊","Toggle block"),{"toggle","details"},tr("/toggle · 插入可展開的區塊","/toggle · Insert a collapsible block")},
+    {"diagram","Mermaid",{"mermaid"},tr("/mermaid · 插入流程圖","/mermaid · Insert a flowchart")},
+    {"snippet",tr("程式碼設定","Code settings"),{"snippet"}},{"table",tr("表格","Table"),{"grid"}},{"note",tr("資訊框","Note callout"),{"info"}}
   }) do
     local id=pair[1]
     slashCommand.define{name="pixelspace-"..id,displayName=pair[2],group="PixelSpace",exceptContexts=excluded,
@@ -300,7 +301,7 @@ function app.sections()
   return box
 end
 if view and view.define then
-  view.define{name="pixelspace.sections",title="文章目錄",dock="rhs",content=app.sections,
+  view.define{name="pixelspace.sections",title=tr("文章目錄","Page outline"),dock="rhs",content=app.sections,
     refreshOn={"editor:pageLoaded","editor:pageSaved","pixelspace.cursor"}}
 end
 local function saved(key)
@@ -460,7 +461,7 @@ local function snippets(key,title,defaults,use)
   if not data.ready then data={ready=true,items=defaults} end
   local list,box=results(title)
   local name=dom.input{placeholder="名稱"}
-  local value=dom.textarea{rows="8",placeholder="內容"}
+  local value=dom.textarea{rows="8",placeholder=tr("內容","Content")}
   local function draw()
     local group=dom.div{}
     for _,item in ipairs(data.items) do
@@ -480,8 +481,8 @@ local function snippets(key,title,defaults,use)
     box.close()
   end
   list.appendChild(btn("儲存同名項目",function() save(false) end))
-  list.appendChild(btn("移除",function() save(true) end))
-  list.appendChild(btn("套用",function()
+  list.appendChild(btn(tr("移除","Remove"),function() save(true) end))
+  list.appendChild(btn(tr("套用","Apply"),function()
     if value.value:match("%S") then local text=value.value; box.close(); use(text) end
   end))
 end
@@ -496,7 +497,7 @@ local function template()
     table.insert(defaults,{name="資料分析",value="## 問題與指標\n\n## 資料來源\n\n## 清洗與限制\n\n## 結論\n"})
     table.insert(defaults,{name="SQL 查詢",value="## 資料表\n\n"..fence.."sql\n\n"..fence.."\n\n## 結果\n"})
   end
-  snippets("templates","模板中心",defaults,function(v)
+  snippets("templates",tr("模板中心","Templates"),defaults,function(v)
     if s.value~="" and not editor.confirm("以模板取代選取內容？") then return end
     replace(s,v)
   end)
@@ -525,14 +526,14 @@ local function findNotes(q)
 end
 
 function app.library()
-  local mode=pick("筆記管理",{"關聯圖","反向連結","孤立筆記","失效連結","附件","版本差異","智慧資料夾","模板中心"})
+  local mode=pick(tr("筆記管理","Manage notes"),{tr("關聯圖","Graph"),tr("反向連結","Backlinks"),tr("孤立筆記","Orphan notes"),tr("失效連結","Broken links"),tr("附件","Attachments"),tr("版本差異","Version history"),tr("智慧資料夾","Smart folders"),tr("模板中心","Templates")})
   if not mode then return end
   local path=editor.getCurrentPage()..".md"
-  if mode=="模板中心" then return template() end
-  if mode=="智慧資料夾" then return snippets("search","智慧資料夾",{{name="待辦",value="- [ ]"}},findNotes) end
-  if mode=="版本差異" then return history(path) end
+  if mode==tr("模板中心","Templates") then return template() end
+  if mode==tr("智慧資料夾","Smart folders") then return snippets("search",tr("智慧資料夾","Smart folders"),{{name=tr("待辦","Tasks"),value="- [ ]"}},findNotes) end
+  if mode==tr("版本差異","Version history") then return history(path) end
   local data=catalog()
-  if mode=="關聯圖" then return graph(data,path) end
+  if mode==tr("關聯圖","Graph") then return graph(data,path) end
   local list,box=results(mode.." · 略過 "..data.skipped.." 篇")
   local count=0
   local function add(p,label)
@@ -540,25 +541,25 @@ function app.library()
     if label then list.appendChild(dom.small{dom.text(label)}) end
     list.appendChild(pageButton(p,box))
   end
-  if mode=="附件" then
+  if mode==tr("附件","Attachments") then
     for _,p in ipairs(data.attachments) do add(p,next(data.map[p].back) and "已引用" or "未找到引用") end
   else
     for _,p in ipairs(data.rows) do
       local r=data.map[p]
-      if mode=="反向連結" and r.links[path] then add(p)
-      elseif mode=="孤立筆記" and r.body and not next(r.back) and not next(r.links) then add(p)
-      elseif mode=="失效連結" then for target,_ in pairs(r.missing) do add(p,target) end end
+      if mode==tr("反向連結","Backlinks") and r.links[path] then add(p)
+      elseif mode==tr("孤立筆記","Orphan notes") and r.body and not next(r.back) and not next(r.links) then add(p)
+      elseif mode==tr("失效連結","Broken links") then for target,_ in pairs(r.missing) do add(p,target) end end
     end
   end
   if count==0 then list.appendChild(dom.p{"沒有結果。"}) end
 end
 function app.sidebar()
-  local group=dom.div{class="psw-row psx-sections",btn("筆記管理",app.library),btn("模板中心",template)}
+  local group=dom.div{class="psw-row psx-sections",btn(tr("筆記管理","Manage notes"),app.library),btn(tr("模板中心","Templates"),template)}
   for _,item in ipairs(saved("search").items or {}) do
     local queryText=item.value
     group.appendChild(btn(item.name,function() findNotes(queryText) end))
   end
-  if app.openChat then group.appendChild(btn("AI 工作區",app.openChat)) end
+  if app.openChat then group.appendChild(btn(tr("AI 工作區","AI workspace"),app.openChat)) end
   return group
 end
 
@@ -711,7 +712,7 @@ local function conversations(open)
         local function update() put("history",records); render() end
         group.appendChild(dom.div{class="psw-row",
           btn(row.name,function() box.close(); open(row) end),
-          btn(row.star and "取消收藏" or "收藏",function() row.star=not row.star; update() end),
+          btn(row.star and tr("取消收藏","Remove from favorites") or tr("收藏","Favorite"),function() row.star=not row.star; update() end),
           btn("改名",function() local name=js.window.prompt("名稱",row.name); if name and name:match("%S") then row.name=name; update() end end),
           btn("轉筆記",function()
             local content=transcript(row)
@@ -854,15 +855,16 @@ function app.assistant()
     if name and name:match("%S") then table.insert(items,1,{name=name,messages=thread.messages}); put("history",items) end
   end
   local actions=dom.div{class="psw-row"}
-  for _,mode in ipairs({"對話","修改選取","Log 分析","標題","週報","語意查重","歸檔"}) do
-    local task=mode
-    actions.appendChild(btn(mode,function() send(task) end))
+  for _,item in ipairs({{"對話","Chat"},{"修改選取","Rewrite selection"},{"Log 分析","Analyze logs"},
+      {"標題","Title"},{"週報","Weekly report"},{"語意查重","Find duplicates"},{"歸檔","File notes"}}) do
+    local task=item[1]
+    actions.appendChild(btn(tr(task,item[2]),function() send(task) end))
   end
   return dom.div{class="psx-chat",dom.div{class="psw-row",
-    btn("新對話",function() if not busy then thread={messages={}}; prompt.value=""; refresh({}); display() end end),
-    btn("另存",save),btn("歷史",function() if not busy then conversations(function(row) thread=row; refresh({}); display() end) end end),
-    btn("費用",billing)},feed,context,prompt,status,dom.div{class="psw-row",
-    btn("目前頁",function()
+    btn(tr("新對話","New chat"),function() if not busy then thread={messages={}}; prompt.value=""; refresh({}); display() end end),
+    btn(tr("另存","Save as"),save),btn(tr("歷史","History"),function() if not busy then conversations(function(row) thread=row; refresh({}); display() end) end end),
+    btn(tr("費用","Usage"),billing)},feed,context,prompt,status,dom.div{class="psw-row",
+    btn(tr("目前頁","Current page"),function()
       local path=editor.getCurrentPage()..".md"
       if libraryPath(path) then
         local count=0
@@ -874,10 +876,10 @@ function app.assistant()
     btn("提示詞",function() snippets("prompts","提示詞管理",{{name="技術摘要",value="整理重點、風險與下一步。"}},function(v) prompt.value=v end) end)},actions}
 end
 function app.openChat()
-  if view and view.open then view.open("pixelspace.chat") else panel("AI 工作區",app.assistant()) end
+  if view and view.open then view.open("pixelspace.chat") else panel(tr("AI 工作區","AI workspace"),app.assistant()) end
 end
 if view and view.define then
-  view.define{name="pixelspace.chat",title="AI 工作區",dock="rhs",content=app.assistant,refreshOnOpen=false}
+  view.define{name="pixelspace.chat",title=tr("AI 工作區","AI workspace"),dock="rhs",content=app.assistant,refreshOnOpen=false}
 end
 
 ```

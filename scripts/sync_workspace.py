@@ -2,7 +2,7 @@
 import sys
 from pathlib import Path
 root=Path(__file__).resolve().parents[1]/"Library/Jonas"
-for page in ("Core.md","Workspace.md","FolderActions.md"):
+for page in ("Language.md","Core.md","Workspace.md","FolderActions.md"):
     text=(root/"KnowledgeBase"/page).read_text()
     target=root/"CorgiSpace"/page
     for old,new in [

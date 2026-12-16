@@ -7,6 +7,7 @@ files:
 - CorgiSpace/image-tools.js
 - CorgiSpace/export.js
 - CorgiSpace/projects.js
+- CorgiSpace/Language.md
 - CorgiSpace/Core.md
 - CorgiSpace/Workspace.md
 - CorgiSpace/Editor.md

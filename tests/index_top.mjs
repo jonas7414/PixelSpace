@@ -1,7 +1,7 @@
 // Isolated Chromium Space, opened on a dashboard, with a long Scroll.md.
 import assert from 'node:assert/strict'
 export async function checkTop(p,call) {
-  const home=p.locator('#sb-top .sb-actions button[title*="index page" i]').first()
+  const home=p.locator('#sb-top .sb-actions button[title*="index page" i],#sb-top .sb-actions button[title^="回到首頁"]').first()
   const top=()=>p.evaluate(()=>client.editorView.scrollDOM.scrollTop)
   const scroll=async y=>{
     await p.evaluate(y=>{client.editorView.scrollDOM.scrollTop=y},y)

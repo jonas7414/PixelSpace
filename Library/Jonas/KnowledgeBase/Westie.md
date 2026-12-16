@@ -8,6 +8,7 @@ pageDecoration:
 
 ```space-lua
 jonasKB = jonasKB or {}
+local tr=jonasKB.tr or function(zh) return zh end
 local westieKey = "jonas.PixelSpace.westie.motion.v1"
 
 function jonasKB.westieMotion()
@@ -28,7 +29,7 @@ function jonasKB.westieNode(compact)
     dom.span { class = "jkb-westie-rug", ["aria-hidden"] = "true" },
     dom.span { class = "jkb-westie-ball", ["aria-hidden"] = "true" },
     dom.details { class = "jkb-westie-pet",
-      dom.summary { ["aria-label"] = "與西高地玩耍",
+      dom.summary { ["aria-label"] = tr("與西高地玩耍","Play with Westie"),
         dom.span { class = "jkb-westie-sprite", ["aria-hidden"] = "true" } },
       dom.span { class = "jkb-westie-spark", ["aria-hidden"] = "true" }
     }
@@ -42,7 +43,7 @@ function jonasKB.westiePanel()
     jonasKB.westieNode(true),
     dom.button { type = "button", class = "jkb-westie-control",
       onclick = function() jonasKB.setWestieMotion(not jonasKB.westieMotion()) end,
-      motion and "暫停動畫" or "啟用動畫" },
+      motion and tr("暫停動畫","Pause animation") or tr("啟用動畫","Enable animation") },
     jonasKB.widthTools(),
     jonasKB.writingOptions and jonasKB.writingOptions() or "",
     jonasKB.fileTools(),
@@ -53,7 +54,7 @@ end
 
 if view and view.define then
   view.define {
-    name = "jonas.pixelspace.westie", title = "功能欄", command = "PixelSpace: Westie",
+    name = "jonas.pixelspace.westie", title = tr("功能欄","Sidebar"), command = "PixelSpace: Westie",
     dock = "rhs", content = jonasKB.westiePanel, refreshOnOpen = false,
     refreshOn = {"jonas.pixelSpace.westieChanged"}
   }

@@ -8,35 +8,36 @@ pageDecoration:
 
 ```space-lua
 corgiSpace = corgiSpace or {}
+local tr=corgiSpace.tr or function(zh) return zh end
 local function control(label, value, action)
   return dom.div { class = "corgispace-setting",
     dom.div { dom.strong { label }, dom.span { class = "corgispace-muted", dom.text(value) } },
-    dom.button { type = "button", class = "corgispace-button", onclick = action, "變更" }
+    dom.button { type = "button", class = "corgispace-button", onclick = action, tr("變更","Change") }
   }
 end
 function corgiSpace.settingsNode()
   local p = corgiSpace.preferences()
-  local labels = {off = "靜態", gentle = "輕度", active = "活潑"}
+  local labels = {off = tr("靜態","Still"), gentle = tr("輕度","Gentle"), active = tr("活潑","Active")}
   return dom.div { class = "corgispace-ui corgispace-settings",
     corgiSpace.scene(p, true),
-    control("柯基名稱", p.name, function()
-      local name = editor.prompt("柯基名稱", p.name)
+    control(tr("柯基名稱","Corgi name"), p.name, function()
+      local name = editor.prompt(tr("柯基名稱","Corgi name"), p.name)
       if name and not corgiSpace.setPreference("name", name) then editor.flashNotification("請輸入有效名稱（最多 96 UTF-8 bytes）", "warning") end
     end),
-    control("動畫頻率", labels[p.motion], function()
-      local picked = editor.filterBox("動畫頻率", {{name = "靜態", value = "off"}, {name = "輕度", value = "gentle"}, {name = "活潑", value = "active"}})
+    control(tr("動畫頻率","Animation frequency"), labels[p.motion], function()
+      local picked = editor.filterBox(tr("動畫頻率","Animation frequency"), {{name = tr("靜態","Still"), value = "off"}, {name = tr("輕度","Gentle"), value = "gentle"}, {name = tr("活潑","Active"), value = "active"}})
       if picked then corgiSpace.setPreference("motion", picked.value) end
     end),
-    control("柯基陪伴", p.companion and "開啟" or "關閉", function() corgiSpace.setPreference("companion", not corgiSpace.preferences().companion) end),
-    control("日夜場景", p.daylight and "跟隨本機時間" or "固定白天", function() corgiSpace.setPreference("daylight", not corgiSpace.preferences().daylight) end),
-    control("專注模式", p.focus and "開啟" or "關閉", function() corgiSpace.setPreference("focus", not corgiSpace.preferences().focus) end),
+    control(tr("柯基陪伴","Show Corgi"), p.companion and tr("開啟","On") or tr("關閉","Off"), function() corgiSpace.setPreference("companion", not corgiSpace.preferences().companion) end),
+    control(tr("日夜場景","Day and night"), p.daylight and tr("跟隨本機時間","Local time") or tr("固定白天","Always daytime"), function() corgiSpace.setPreference("daylight", not corgiSpace.preferences().daylight) end),
+    control(tr("專注模式","Focus mode"), p.focus and tr("開啟","On") or tr("關閉","Off"), function() corgiSpace.setPreference("focus", not corgiSpace.preferences().focus) end),
     dom.div { class = "corgispace-actions",
-      dom.button { type = "button", class = "corgispace-button", onclick = function() theme.setDeviceTheme("Library/Jonas/CorgiSpace/Light") end, "淺色" },
-      dom.button { type = "button", class = "corgispace-button", onclick = function() theme.setDeviceTheme("Library/Jonas/CorgiSpace/Dark") end, "深色" },
-      dom.button { type = "button", class = "corgispace-button", onclick = function() theme.setDeviceTheme(nil) end, "跟隨 Space" },
+      dom.button { type = "button", class = "corgispace-button", onclick = function() theme.setDeviceTheme("Library/Jonas/CorgiSpace/Light") end, tr("淺色","Light") },
+      dom.button { type = "button", class = "corgispace-button", onclick = function() theme.setDeviceTheme("Library/Jonas/CorgiSpace/Dark") end, tr("深色","Dark") },
+      dom.button { type = "button", class = "corgispace-button", onclick = function() theme.setDeviceTheme(nil) end, tr("跟隨 Space","Use Space default") },
       dom.button { type = "button", class = "corgispace-button", onclick = function()
-        if editor.confirm("恢復 CorgiSpace 的裝置偏好？") then corgiSpace.resetPreferences() end
-      end, "還原設定" }
+        if editor.confirm(tr("恢復 CorgiSpace 的裝置偏好？","Reset CorgiSpace preferences on this device?")) then corgiSpace.resetPreferences() end
+      end, tr("還原設定","Reset preferences") }
     }
   }
 end
@@ -58,7 +59,7 @@ function corgiSpace.launcher()
     dom.button { type = "button", class = "corgispace-button", onclick = function() corgiSpace.openHome() end, "開啟首頁" },
     dom.button { type = "button", class = "corgispace-button", onclick = function() theme.setDeviceTheme("Library/Jonas/CorgiSpace/Light") end, "淺色主題" },
     dom.button { type = "button", class = "corgispace-button", onclick = function() theme.setDeviceTheme("Library/Jonas/CorgiSpace/Dark") end, "深色主題" },
-    dom.button { type = "button", class = "corgispace-button", onclick = corgiSpace.openSettings, "陪伴設定" }
+    dom.button { type = "button", class = "corgispace-button", onclick = corgiSpace.openSettings, tr("陪伴設定","Companion settings") }
   }
 end
 

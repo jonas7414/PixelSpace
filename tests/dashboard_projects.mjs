@@ -85,7 +85,7 @@ export async function checkProjects(p,root,pack,out) {
   await p.keyboard.insertText('只在筆記')
   await p.waitForFunction(()=>!client.ui.viewState.unsavedChanges)
   assert.ok(fs.readFileSync(note,'utf8').includes('只在筆記'))
-  await p.locator('#sb-top .sb-actions button[title*="index page" i]').first().click()
+  await p.locator('#sb-top .sb-actions button[title*="index page" i],#sb-top .sb-actions button[title^="回到首頁"]').first().click()
   await check.waitFor()
   assert.equal(await board.getByRole('checkbox').count(),1)
   assert.equal(fs.readFileSync(file,'utf8'),saved)

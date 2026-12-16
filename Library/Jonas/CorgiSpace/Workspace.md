@@ -8,6 +8,7 @@ pageDecoration:
 
 ```space-lua
 corgiSpace=corgiSpace or {}
+local tr=corgiSpace.tr or function(zh) return zh end
 local app=corgiSpace
 local prefix="jonas.CorgiSpace.workspace.v1."
 -- Client.getIndexRef() is what SilverBullet 3.0.1 actually navigates to.
@@ -71,7 +72,7 @@ local function update(key,path,action)
   return list
 end
 local function jump(path)
-  if not permitted(path) or not space.fileExists(path) then return flash("檔案已移動或刪除。") end
+  if not permitted(path) or not space.fileExists(path) then return flash(tr("檔案已移動或刪除。","File moved or deleted.")) end
   (editor.open or editor.navigate)({path=path})
 end
 local function btn(label,fn,title)
@@ -79,16 +80,16 @@ local function btn(label,fn,title)
 end
 
 function app.quickNote()
-  if system.getMode()~="rw" then return flash("目前為唯讀。") end
+  if system.getMode()~="rw" then return flash(tr("目前為唯讀。","Read-only mode.")) end
   local doc=js.window.document
-  local title=dom.input{placeholder="標題（選填）",["aria-label"]="標題"}
-  local body=dom.textarea{rows="9",placeholder="寫下一段文字或 Markdown",["aria-label"]="快速筆記內容"}
+  local title=dom.input{placeholder=tr("標題（選填）","Title (optional)"),["aria-label"]=tr("標題","Title")}
+  local body=dom.textarea{rows="9",placeholder=tr("寫下一段文字或 Markdown","Write text or Markdown"),["aria-label"]=tr("快速筆記內容","Quick note content")}
   local dialog,busy
   local function save()
     if busy then return end
     local text=body.value
     local label=title.value:match("^%s*(.-)%s*$")
-    if not text:match("%S") then return flash("請先輸入內容。") end
+    if not text:match("%S") then return flash(tr("請先輸入內容。","Enter some text first.")) end
     if label:find('[%c/\\:*?"<>|]') or label:sub(1,1)=="." or #label>100 then return flash("標題太長或含有不允許的字元。") end
     local path="Inbox/"..(label~="" and label or os.date("%Y-%m-%d %H-%M-%S"))
     busy=true
@@ -105,8 +106,8 @@ function app.quickNote()
     editor.flashNotification("已儲存 "..path)
   end
   dialog=dom.dialog{class="psw-dialog sb-nav-native",onclose=function() dialog.remove() end,
-    dom.h2{"快速筆記"},title,body,dom.div{class="psw-row",
-      btn("取消",function() if not busy then dialog.close() end end),btn("儲存至 Inbox",save)}}
+    dom.h2{tr("快速筆記","Quick note")},title,body,dom.div{class="psw-row",
+      btn(tr("取消","Cancel"),function() if not busy then dialog.close() end end),btn(tr("儲存至 Inbox","Save to Inbox"),save)}}
   doc.body.appendChild(dialog)
   dialog.showModal()
   body.focus()
@@ -141,7 +142,7 @@ function app.outline()
   local page,text=editor.getCurrentPage(),editor.getText()
   local choices=app.headings()
   if #choices==0 then return flash("此筆記沒有 H1–H6 標題。") end
-  local pick=editor.filterBox("本頁目錄",choices)
+  local pick=editor.filterBox(tr("本頁目錄","Outline"),choices)
   if pick and editor.getCurrentPage()==page and editor.getText()==text then editor.moveCursorToLine(tonumber(pick.value),1,true) end
 end
 
@@ -157,8 +158,8 @@ local function enhance(article)
       for _ in (raw:gsub("\n$","").."\n"):gmatch("\n") do table.insert(nums,tostring(#nums+1)) end
       local gutter=dom.span{class="psw-nums",hidden="hidden",["aria-hidden"]="true",dom.text(table.concat(nums,"\n"))}
       pre.before(dom.div{class="psw-row psw-code",dom.strong{dom.text(lang)},
-        btn("行號",function() gutter.hidden=not gutter.hidden end),
-        btn("複製",function() editor.copyToClipboard(raw) end)})
+        btn(tr("行號","Line numbers"),function() gutter.hidden=not gutter.hidden end),
+        btn(tr("複製","Copy"),function() editor.copyToClipboard(raw) end)})
       pre.prepend(gutter)
     end
   end
@@ -166,7 +167,7 @@ local function enhance(article)
   local function zoom(index)
     local modal
     local img=dom.img{alt=""}
-    local size=dom.input{type="range",min="25",max="300",value="100",["aria-label"]="縮放比例"}
+    local size=dom.input{type="range",min="25",max="300",value="100",["aria-label"]=tr("縮放比例","Zoom")}
     local function show(delta)
       index=(index+delta+images.length)%images.length
       local source=images.item(index)
@@ -177,8 +178,8 @@ local function enhance(article)
     end
     size.addEventListener("input",function() img.style.width=size.value.."%" end)
     modal=dom.dialog{class="psw-dialog psw-reading",onclose=function() modal.remove() end,
-      dom.div{class="psw-row",btn("上一張",function() show(-1) end),btn("下一張",function() show(1) end),
-      btn("關閉",function() modal.close() end)},size,dom.div{class="psw-zoom",img}}
+      dom.div{class="psw-row",btn(tr("上一張","Previous"),function() show(-1) end),btn(tr("下一張","Next"),function() show(1) end),
+      btn(tr("關閉","Close"),function() modal.close() end)},size,dom.div{class="psw-zoom",img}}
     show(0)
     js.window.document.body.appendChild(modal)
     modal.showModal()
@@ -238,7 +239,7 @@ function app.exportNote()
     local pele=nil
     if html:find('data-lang="mermaid"',1,true) then pele=js.importFromSpace(base.."pele-1.13.0.js") end
     if page~=editor.getCurrentPage() or source~=editor.getText() then return flash("筆記已變更，請重新匯出。") end
-    tools.openExport(js.window.client,page,source,html,pele)
+    tools.openExport(js.window.client,page,source,html,pele,app.english)
   end)
   if not ok then flash("無法開啟匯出，請檢查主題模組。") end
 end
@@ -260,8 +261,8 @@ function app.readMode(other)
     side.prepend(dom.strong{dom.text(other)})
   end
   dialog=dom.dialog{class="psw-dialog psw-reading"..(side and " psw-split" or ""),onclose=function() dialog.remove() end,
-    dom.div{class="psw-row",dom.strong{dom.text(editor.getCurrentPage())},btn("返回編輯",function() dialog.close() end),
-      btn("列印 / PDF",function() js.window.print() end),btn("匯出本頁",app.exportNote)},content}
+    dom.div{class="psw-row",dom.strong{dom.text(editor.getCurrentPage())},btn(tr("返回編輯","Back to editor"),function() dialog.close() end),
+      btn(tr("列印 / PDF","Print / PDF"),function() js.window.print() end),btn(tr("匯出本頁","Export page"),app.exportNote)},content}
   if side then dialog.appendChild(side) end
   doc.body.appendChild(dialog)
   dialog.showModal()
@@ -273,7 +274,7 @@ function app.compare()
       table.insert(items,{name=file.name,value=file.name})
     end
   end
-  local pick=editor.filterBox("並排閱讀",items)
+  local pick=editor.filterBox(tr("並排閱讀","Split reading"),items)
   if pick then app.readMode(pick.value) end
 end
 
@@ -303,7 +304,7 @@ local function exists(path)
 end
 
 local function childPath(base,label,initial)
-  local name=editor.prompt(label.."（"..(base=="" and "根目錄" or base).."）",initial or "")
+  local name=editor.prompt(label.."（"..(base=="" and tr("根目錄","Root") or base).."）",initial or "")
   if not name then return end
   name=name:match("^%s*(.-)%s*$")
   local path=base..name
@@ -313,14 +314,14 @@ local function childPath(base,label,initial)
     flash("請輸入有效的名稱，不含路徑或 .md。")
     return
   end
-  if exists(path) then flash("同名資料夾或筆記已存在。"); return end
+  if exists(path) then flash(tr("同名資料夾或筆記已存在。","That folder or note already exists.")); return end
   return path
 end
 
 function app.addChild(base,folder)
-  if not writableSpace() then return flash("目前為唯讀。") end
+  if not writableSpace() then return flash(tr("目前為唯讀。","Read-only mode.")) end
   if folder and not space.listFolders() then return flash("此 Space 不支援空資料夾。") end
-  local path=childPath(base,folder and "新增資料夾" or "新增筆記")
+  local path=childPath(base,folder and tr("新增資料夾","New folder") or tr("新增筆記","New note"))
   if not path then return end
   local ok=pcall(function()
     assert(writableSpace() and app.canManageNote(path..".md"))
@@ -340,7 +341,7 @@ end
 local function renameFolder(path)
   local old=path:sub(1,-2)
   local base=old:match("^(.*/)") or ""
-  local dest=childPath(base,"重新命名資料夾",old:sub(#base+1))
+  local dest=childPath(base,tr("重新命名資料夾","Rename folder"),old:sub(#base+1))
   if not dest then return end
   local found=locate(space.listFolders() or {},old)
   local function moved(value) return dest..value:sub(#old+1) end
@@ -374,8 +375,8 @@ local function renameFolder(path)
 end
 
 function app.indexHeading(base,folder)
-  local text=folder and "資料夾" or "筆記"
-  local label="新增"..text
+  local text=folder and tr("資料夾","Folders") or tr("筆記","Notes")
+  local label=folder and tr("新增資料夾","New folder") or tr("新增筆記","New note")
   return dom.div{class="jfi-heading",dom.h2{text},writableSpace() and
     dom.button{type="button",class="jfi-add",title=label,["aria-label"]=label,
       onclick=function() app.addChild(base,folder) end,"＋"} or nil}
@@ -383,7 +384,7 @@ end
 
 function app.indexCard(node,path)
   if not permitted(path) then return node end
-  local label="更多操作 "..path
+  local label=tr("更多操作 ","More actions for ")..path
   return dom.div{class="jfi-card",node,
     dom.button{type="button",class="jfi-more",title=label,["aria-label"]=label,
       onclick=function() app.pageMenu(path) end,"⋯"}}
@@ -392,18 +393,18 @@ end
 function app.pageMenu(path)
   if not permitted(path) then return end
   local starred=locate(entries("stars"),path)
-  local options={{name=starred and "取消收藏" or "加入收藏",value="star"},
-    {name="置頂至收藏首位",value="pin"},{name="複製路徑",value="copy"}}
+  local options={{name=starred and tr("取消收藏","Remove from favorites") or tr("加入收藏","Add to favorites"),value="star"},
+    {name=tr("置頂至收藏首位","Pin to top"),value="pin"},{name=tr("複製路徑","Copy path"),value="copy"}}
   local writable=path:sub(-3)==".md" and writableSpace() and app.canManageNote(path)
   if path:sub(-1)=="/" and writableSpace() then
-    table.insert(options,1,{name="重新命名資料夾",value="renameFolder"})
+    table.insert(options,1,{name=tr("重新命名資料夾","Rename folder"),value="renameFolder"})
   elseif path:sub(-3)==".md" then
-    table.insert(options,1,{name=writable and "編輯筆記" or "開啟筆記",value="edit"})
+    table.insert(options,1,{name=writable and tr("編輯筆記","Edit note") or tr("開啟筆記","Open note"),value="edit"})
   end
   if writable then
-    table.insert(options,{name="重新命名或移動",value="move"})
-    table.insert(options,{name="複製筆記",value="duplicate"})
-    table.insert(options,{name="移至回收桶",value="trash"})
+    table.insert(options,{name=tr("重新命名或移動","Rename or move"),value="move"})
+    table.insert(options,{name=tr("複製筆記","Duplicate note"),value="duplicate"})
+    table.insert(options,{name=tr("移至回收桶","Move to trash"),value="trash"})
   end
   local item=editor.filterBox(path,options)
   if not item then return end
@@ -412,14 +413,14 @@ function app.pageMenu(path)
   elseif k=="edit" then return jump(path)
   elseif k=="star" or k=="pin" then
     update("stars",path,k=="pin" and "pin" or "toggle")
-    editor.flashNotification(k=="pin" and "已置頂" or (starred and "已取消收藏" or "已加入收藏"))
+    editor.flashNotification(k=="pin" and tr("已置頂","Pinned") or (starred and tr("已取消收藏","Removed from favorites") or tr("已加入收藏","Added to favorites")))
   elseif k=="copy" then editor.copyToClipboard(path)
   elseif writable and k=="trash" then
     if editor.getCurrentPage()==path:sub(1,-4) then return flash("請先離開此筆記，再從首頁移至回收桶。") end
     app.trashNote(path)
   elseif writable and (k=="move" or k=="duplicate") then
     local name=path:sub(1,-4)
-    local dest=editor.prompt("完整筆記路徑，不含 .md",k=="move" and name or name.." 副本")
+    local dest=editor.prompt(tr("完整筆記路徑，不含 .md","Note path without .md"),k=="move" and name or name.." 副本")
     if not dest or dest==name then return end
     if dest~=dest:match("^%s*(.-)%s*$") or not permitted(dest) or dest:sub(-1)=="/" or dest:lower():sub(-3)==".md" or
        not app.canManageNote(dest..".md") then return flash("無法使用這個路徑。") end
@@ -574,7 +575,7 @@ local function report(title,text,refs)
     links.appendChild(btn(target,function() dialog.close(); jump(target) end))
   end
   dialog=dom.dialog{class="psw-dialog",onclose=function() dialog.remove() end,
-    dom.div{class="psw-row",dom.strong{dom.text(title)},btn("關閉",function() dialog.close() end)},
+    dom.div{class="psw-row",dom.strong{dom.text(title)},btn(tr("關閉","Close"),function() dialog.close() end)},
     dom.div{class="psw-answer",dom.text(text)},links}
   js.window.document.body.appendChild(dialog)
   dialog.showModal()
@@ -594,9 +595,9 @@ local function ask(task,input,refs)
   report("AI 建議 · 未更動筆記",reply,refs)
 end
 function app.knowledge()
-  local pick=editor.filterBox("知識工具",{
-    {name="相關筆記 · 本機",value="related"},{name="檢查完全重複 · 本機",value="duplicates"},
-    {name="資料夾問答",value="ask"},{name="建議分類與標籤",value="tags"},{name="AI 使用量",value="usage"}})
+  local pick=editor.filterBox(tr("知識工具","Knowledge tools"),{
+    {name=tr("相關筆記 · 本機","Related notes (local)"),value="related"},{name=tr("檢查完全重複 · 本機","Find duplicates (local)"),value="duplicates"},
+    {name=tr("資料夾問答","Ask a folder"),value="ask"},{name=tr("建議分類與標籤","Suggest categories and tags"),value="tags"},{name=tr("AI 使用量","AI usage"),value="usage"}})
   if not pick then return end
   local kind=pick.value
   if kind=="usage" then
@@ -647,19 +648,19 @@ function app.knowledge()
 end
 
 local function projects()
-  local host=dom.div{class="ps-projects",contenteditable="false",dom.h2{"待辦事項"}}
+  local host=dom.div{class="ps-projects",contenteditable="false",dom.h2{tr("待辦事項","Tasks")}}
   if js and js.importFromSpace and js.window and js.window.client then
     js.window.requestAnimationFrame(function()
       local ok=pcall(function()
         local tools=js.importFromSpace("Library/Jonas/CorgiSpace/projects.js")
-        tools.mount(js.window.client,host)
+        tools.mount(js.window.client,host,app.english)
       end)
       if not ok then host.appendChild(dom.small{"待辦工具載入失敗，請檢查主題檔案。"}) end
     end)
   end
   return host
 end
-local titles={projects="待辦事項",folders="資料夾",recent="最近更新",heat="筆記最後更新",timer="專注計時"}
+local titles={projects=tr("待辦事項","Tasks"),folders=tr("資料夾","Folders"),recent=tr("最近更新","Recently updated"),heat=tr("筆記最後更新","Note activity"),timer=tr("專注計時","Focus timer")}
 local defaults={"projects","folders","recent","heat","timer"}
 local function layoutPrefs()
   local stored=clientStore.get(prefix.."layout")
@@ -696,17 +697,17 @@ function app.customize(onSaved)
         draw()
       end
       rows.appendChild(dom.div{class="psw-row psw-layout",dom.strong{dom.text(titles[key])},
-        btn(prefs.hidden[key] and "顯示" or "隱藏",function() prefs.hidden[key]=not prefs.hidden[key]; draw() end),
-        btn("上移",function() move(-1) end),btn("下移",function() move(1) end)})
+        btn(prefs.hidden[key] and tr("顯示","Show") or tr("隱藏","Hide"),function() prefs.hidden[key]=not prefs.hidden[key]; draw() end),
+        btn(tr("上移","Move up"),function() move(-1) end),btn(tr("下移","Move down"),function() move(1) end)})
     end
     list.replaceChildren(rows)
   end
   draw()
   dialog=dom.dialog{class="psw-dialog",onclose=function() dialog.remove() end,
-    dom.h2{"自訂首頁"},list,dom.div{class="psw-row",
-      btn("還原預設",function() prefs={order={"projects","folders","recent","heat","timer"},hidden={}}; draw() end),
-      btn("取消",function() dialog.close() end),
-      btn("儲存",function() clientStore.set(prefix.."layout",prefs)
+    dom.h2{tr("自訂首頁","Customize dashboard")},list,dom.div{class="psw-row",
+      btn(tr("還原預設","Restore defaults"),function() prefs={order={"projects","folders","recent","heat","timer"},hidden={}}; draw() end),
+      btn(tr("取消","Cancel"),function() dialog.close() end),
+      btn(tr("儲存","Save"),function() clientStore.set(prefix.."layout",prefs)
         dialog.close()
         if type(onSaved)=="function" then pcall(onSaved) end
         changed() end)}}
@@ -732,7 +733,7 @@ local function heatmap(rows)
     grid.appendChild(dom.button{type="button",title=label,["aria-label"]=label,
       class="psw-level-"..level,onclick=function() editor.flashNotification(label) end})
   end
-  return dom.div{dom.h2{"筆記最後更新"},dom.small{"近 56 天 · 每篇只計最新一次，左上最早，右下今天"},grid}
+  return dom.div{dom.h2{tr("筆記最後更新","Note activity")},dom.small{tr("近 56 天 · 每篇只計最新一次，左上最早，右下今天","Last 56 days · Last edit per note, oldest first")},grid}
 end
 
 function app.timer()
@@ -745,14 +746,14 @@ function app.timer()
   local function tick()
     local state=clientStore.get(key)
     if type(state)~="table" or type(state.untilTime)~="number" then
-      label.textContent="專注 25:00"
+      label.textContent=tr("專注 25:00","Focus 25:00")
       stop()
       return
     end
     local seconds=math.max(0,state.untilTime-os.time())
     label.textContent=state.name.." "..string.format("%02d:%02d",math.floor(seconds/60),seconds%60)
     if seconds==0 then
-      label.textContent=state.name.."結束"
+      label.textContent=state.name..tr("結束"," complete")
       stop()
     elseif not ticker and js and js.window and js.window.setInterval then
       ticker=js.window.setInterval(function()
@@ -766,15 +767,15 @@ function app.timer()
   end
   tick()
   return dom.div{class="psw-row psw-clock",label,
-    btn("專注 25 分",function() start("專注",25) end),
-    btn("休息 5 分",function() start("休息",5) end),
-    btn("重設",function() clientStore.set(key,{}); tick() end)}
+    btn(tr("專注 25 分","Focus 25 min"),function() start(tr("專注","Focus"),25) end),
+    btn(tr("休息 5 分","Break 5 min"),function() start(tr("休息","Break"),5) end),
+    btn(tr("重設","Reset"),function() clientStore.set(key,{}); tick() end)}
 end
 
 function app.focusClock()
   local dialog
   dialog=dom.dialog{class="psw-dialog",onclose=function() dialog.remove() end,
-    app.timer(),dom.div{class="psw-row",btn("返回編輯",function() dialog.close() end)}}
+    app.timer(),dom.div{class="psw-row",btn(tr("返回編輯","Back to editor"),function() dialog.close() end)}}
   js.window.document.body.appendChild(dialog)
   dialog.showModal()
 end
@@ -792,7 +793,7 @@ function app.layout(folders,recent,rows,nativeHome)
       end
     end)
   end
-  local parts={dom.div{class="psw-row",btn("自訂首頁",customize),dom.small{dom.text("v"..app.version)}}}
+  local parts={dom.div{class="psw-row",btn(tr("自訂首頁","Customize dashboard"),customize),dom.small{dom.text("v"..app.version)},app.languageSelect and app.languageSelect() or nil}}
   for _,id in ipairs(prefs.order) do
     if not prefs.hidden[id] then
       if id=="projects" then table.insert(parts,projects())
@@ -831,11 +832,11 @@ function app.shelf(browse)
       if isFolder then browse(path:sub(1,-2)) else jump(path) end
     end,path)
     b.oncontextmenu=app.context(path)
-    return dom.div{class="psw-chip",b,btn("⋯",function() app.pageMenu(path) end,"管理 "..path)}
+    return dom.div{class="psw-chip",b,btn("⋯",function() app.pageMenu(path) end,tr("管理 ","Manage ")..path)}
   end
   for _,path in ipairs(entries("stars")) do table.insert(cards,card(path)) end
-  return dom.div{class="psw-shelf",dom.div{class="psw-row",btn("快速筆記",app.quickNote),btn("回收桶",app.recycleBin),btn("知識工具",app.knowledge),
-    btn("新增收藏",function()
+  return dom.div{class="psw-shelf",dom.div{class="psw-row",btn(tr("快速筆記","Quick note"),app.quickNote),btn(tr("回收桶","Trash"),app.recycleBin),btn(tr("知識工具","Knowledge tools"),app.knowledge),
+    btn(tr("新增收藏","Add favorite"),function()
       local options,seen={},{}
       for _,row in ipairs(space.listFiles()) do
         local path=row.name
@@ -849,7 +850,7 @@ function app.shelf(browse)
           if path:sub(-3)==".md" then table.insert(options,{name=path:sub(1,-4),value=path}) end
         end
       end
-      local pick=editor.filterBox("收藏筆記或資料夾",options)
+      local pick=editor.filterBox(tr("收藏筆記或資料夾","Favorite a note or folder"),options)
       if pick then update("stars",pick.value,"add") end
     end)},#cards>0 and dom.div{class="psw-row psw-stars",table.unpack(cards)} or ""}
 end
@@ -858,7 +859,7 @@ function app.tabs()
   local active=editor.getCurrentPage()..".md"
   local list=entries("tabs")
   if not locate(list,active) then list=update("tabs",active,"add") or {} end
-  local strip=dom.div{class="psw-row psw-tabs",["aria-label"]="筆記頁籤"}
+  local strip=dom.div{class="psw-row psw-tabs",["aria-label"]=tr("筆記頁籤","Note tabs")}
   local function tab(path)
     local label=path:match("([^/]+)%.md$") or path
     local b=btn(label,function() if active~=path then jump(path) end end,path)
@@ -883,22 +884,22 @@ function app.tabs()
       table.insert(options,{name=name,value=name})
       actions[name]=fn
     end
-    item("管理本頁",function() app.pageMenu(active) end)
-    item("目錄",app.outline)
-    item("閱讀",app.readMode)
-    item("並排閱讀",app.compare)
-    item("知識工具",app.knowledge)
-    item("AI 工作區",app.openChat)
-    item("筆記管理",app.library)
-    item("專注",app.focusClock)
-    local pick=editor.filterBox("筆記工具",options)
+    item(tr("管理本頁","Manage page"),function() app.pageMenu(active) end)
+    item(tr("目錄","Outline"),app.outline)
+    item(tr("閱讀","Read"),app.readMode)
+    item(tr("並排閱讀","Split reading"),app.compare)
+    item(tr("知識工具","Knowledge tools"),app.knowledge)
+    item(tr("AI 工作區","AI workspace"),app.openChat)
+    item(tr("筆記管理","Manage notes"),app.library)
+    item(tr("專注","Focus"),app.focusClock)
+    local pick=editor.filterBox(tr("筆記工具","Note tools"),options)
     if pick and actions[pick.value] then actions[pick.value]() end
   end
-  strip.appendChild(dom.div{class="psw-tab-actions",btn("＋",app.quickNote,"快速筆記"),btn("筆記工具",tools,"筆記工具")})
+  strip.appendChild(dom.div{class="psw-tab-actions",btn("＋",app.quickNote,tr("快速筆記","Quick note")),btn(tr("筆記工具","Note tools"),tools,tr("筆記工具","Note tools"))})
   return strip
 end
 -- One page-docked renderer per library. Keep inline widgets only for old notes.
-app.version="2.6.16"
+app.version="2.6.17"
 
 -- Keep a single progress row outside the page-top slot that SilverBullet
 -- replaces during sync. Only the currently connected anchor may render.
@@ -928,12 +929,12 @@ local function startLoading(page)
   local id="corgispace-home-progress"
   local previous=doc.getElementById(id)
   if previous then previous.dispatchEvent(js.new(win.Event,"ps-retire")) end
-  local label=dom.span{role="status","正在建立首頁索引…"}
+  local label=dom.span{role="status",tr("正在建立首頁索引…","Indexing dashboard…")}
   local function request()
     state.requested=true
     if state.show then state.show() end
   end
-  local row=dom.div{id=id,class="psw-row psw-home-loading",label,btn("立即顯示",request)}
+  local row=dom.div{id=id,class="psw-row psw-home-loading",label,btn(tr("立即顯示","Show now"),request)}
   local observer,timer
   local function stop()
     if loading~=state then return end
@@ -1009,7 +1010,7 @@ function app.pendingHome(nativeHome)
     state.show=show
   else
     pending=dom.div{class="psw-row psw-home-loading",
-      dom.span{role="status","正在建立首頁索引…"},btn("立即顯示",show)}
+      dom.span{role="status",tr("正在建立首頁索引…","Indexing dashboard…")},btn(tr("立即顯示","Show now"),show)}
     timer=win.setTimeout(show,10000)
   end
   return pending

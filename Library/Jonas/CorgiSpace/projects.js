@@ -33,7 +33,9 @@ function button(text,title,action) {
   return el
 }
 
-export async function mount(client,root) {
+export async function mount(client,root,english=false) {
+  const tr=(zh,en)=>english?en:zh
+  const display=g=>english && g===board.projects[0] ? "Inbox" : g.name
   const home=client.currentName()
   let snapshot,board,busy=false,hideDone=false,readonly
   const collapsed=new Set()
@@ -49,7 +51,7 @@ export async function mount(client,root) {
   const status=node('div','pt-status')
   status.setAttribute('role','status')
   const notify=message=>{status.textContent=message}
-  const refresh=button('更新','重新整理待辦',()=>load())
+  const refresh=button(tr('更新','Refresh'),tr('重新整理待辦','Refresh tasks'),()=>load())
   async function read() {
     try {
       const {data,meta}=await space.readDocument(path)
@@ -70,11 +72,11 @@ export async function mount(client,root) {
       readonly=client.isReadOnlyMode() || file?.meta?.perm==='ro'
       board=snapshot===null ? structuredClone(initial) : parseBoard(snapshot)
       if (!board) {
-        notify('待辦資料格式不符，未覆寫原檔。')
+        notify(tr('待辦資料格式不符，未覆寫原檔。','Invalid task data. The file was left unchanged.'))
         root.replaceChildren(status,refresh)
       } else render()
     } catch {
-      notify('讀取待辦失敗，請重新整理。')
+      notify(tr('讀取待辦失敗，請重新整理。','Could not load tasks. Refresh to retry.'))
       root.replaceChildren(status,refresh)
     } finally {
       busy=false
@@ -89,12 +91,12 @@ export async function mount(client,root) {
     const write=async()=>{
       const file=await read()
       if ((file?.text ?? null)!==snapshot) {
-        notify('待辦資料已變更，請重新整理待辦後再試。')
+        notify(tr('待辦資料已變更，請重新整理待辦後再試。','Tasks changed. Refresh before trying again.'))
         client.ui.flashNotification(status.textContent,'warning')
         return false
       }
       if (!active() || client.isReadOnlyMode() || file?.meta?.perm==='ro') {
-        notify('頁面或權限已變更，請重新整理。')
+        notify(tr('頁面或權限已變更，請重新整理。','Page or permissions changed. Refresh to retry.'))
         return false
       }
       await space.writeDocument(path,new TextEncoder().encode(next))
@@ -113,7 +115,7 @@ export async function mount(client,root) {
       }
       return ok
     } catch {
-      notify('未確認儲存成功，請重新整理並檢查寫入權限。')
+      notify(tr('未確認儲存成功，請重新整理並檢查寫入權限。','Save unconfirmed. Refresh and check write access.'))
       return false
     } finally {
       root.inert=false
@@ -131,33 +133,33 @@ export async function mount(client,root) {
     const dialog=node('dialog','psw-dialog sb-nav-native pt-dialog')
     const form=node('form')
     const input=node('input')
-    const label=project ? (rename?'編輯專案':'新增專案') : (task?'編輯待辦':'新增待辦')
-    input.placeholder=project?'輸入專案名稱':'輸入待辦內容'
+    const label=project ? (rename?tr('編輯專案','Edit project'):tr('新增專案','New project')) : (task?tr('編輯待辦','Edit task'):tr('新增待辦','New task'))
+    input.placeholder=project?tr('輸入專案名稱','Project name'):tr('輸入待辦內容','Task description')
     input.setAttribute('aria-label',input.placeholder)
     input.maxLength=project?80:500
     input.value=rename?group.name:task?.label || ''
     input.required=true
     const error=node('small')
     error.setAttribute('role','alert')
-    const submit=node('button','pt-primary',editing?'儲存':'新增')
+    const submit=node('button','pt-primary',editing?tr('儲存','Save'):tr('新增','Add'))
     submit.type='submit'
     const actions=node('div','pt-actions')
     const destination=node('select')
-    form.append(node('strong','',project?label:group.name+' · '+label),input)
+    form.append(node('strong','',project?label:display(group)+' · '+label),input)
     if (task) {
-      destination.setAttribute('aria-label','所屬專案')
-      board.projects.forEach((g,i)=>destination.add(new Option(g.name,String(i),false,i===index)))
+      destination.setAttribute('aria-label',tr('所屬專案','Project'))
+      board.projects.forEach((g,i)=>destination.add(new Option(display(g),String(i),false,i===index)))
       form.append(destination)
     }
-    const remove=button('刪除','刪除',()=>{
+    const remove=button(tr('刪除','Delete'),tr('刪除','Delete'),()=>{
       if (rename && group.tasks.length) {
-        error.textContent='請先移動或刪除此專案內的待辦。'
+        error.textContent=tr('請先移動或刪除此專案內的待辦。','Move or delete the tasks in this project first.')
         return
       }
-      if (window.confirm('確定刪除「'+(rename?group.name:task.label)+'」？')) commit(true)
+      if (window.confirm(tr('確定刪除「','Delete “')+(rename?group.name:task.label)+tr('」？','”?'))) commit(true)
     })
     if (editing) actions.append(remove)
-    actions.append(button('取消','取消',()=>dialog.close()),submit)
+    actions.append(button(tr('取消','Cancel'),tr('取消','Cancel'),()=>dialog.close()),submit)
     form.append(error,actions)
     dialog.append(form)
     dialog.setAttribute('aria-label',label)
@@ -166,10 +168,10 @@ export async function mount(client,root) {
     form.onsubmit=e=>{e.preventDefault();commit(false)}
     async function commit(deleting) {
       if (busy) return
-      if (original!==board) {error.textContent='待辦已更新，請重新開啟。';return}
+      if (original!==board) {error.textContent=tr('待辦已更新，請重新開啟。','Tasks changed. Reopen this dialog.');return}
       const value=input.value.trim()
       if (!deleting && (!value || /[\x00-\x1f]/.test(value))) {
-        error.textContent='請輸入單行文字。'
+        error.textContent=tr('請輸入單行文字。','Enter a single line of text.')
         return
       }
       const updated=structuredClone(board)
@@ -180,7 +182,7 @@ export async function mount(client,root) {
         else groups[index].tasks.splice(taskIndex,1)
       } else if (project) {
         if (groups.some((g,i)=>i!==index && g.name.toLowerCase()===value.toLowerCase())) {
-          error.textContent='已有同名專案。'
+          error.textContent=tr('已有同名專案。','This project name is already in use.')
           return
         }
         if (rename) groups[index].name=value
@@ -201,7 +203,7 @@ export async function mount(client,root) {
         if (!deleting) root.querySelectorAll('.pt-group')[target]?.scrollIntoView({block:'nearest'})
       } else {
         form.inert=false
-        error.textContent=status.textContent || '此頁已切換或無法寫入。'
+        error.textContent=status.textContent || tr('此頁已切換或無法寫入。','The page changed or could not be saved.')
       }
     }
     document.body.append(dialog)
@@ -212,12 +214,12 @@ export async function mount(client,root) {
     notify('')
     const tasks=board.projects.flatMap(g=>g.tasks)
     const top=node('div','pt-top')
-    top.append(node('h2','','待辦事項'),node('span','pt-count',tasks.filter(t=>!t.done).length+' 項未完成'))
+    top.append(node('h2','',tr('待辦事項','Tasks')),node('span','pt-count',tasks.filter(t=>!t.done).length+tr(' 項未完成',' open')))
     const tools=node('div','pt-actions')
     tools.append(refresh)
-    tools.append(button(hideDone?'顯示已完成':'隱藏已完成','切換已完成項目',()=>{hideDone=!hideDone;render()}))
+    tools.append(button(hideDone?tr('顯示已完成','Show completed'):tr('隱藏已完成','Hide completed'),tr('切換已完成項目','Toggle completed tasks'),()=>{hideDone=!hideDone;render()}))
     if (!readonly) {
-      const create=button('＋ 專案','新增專案',()=>edit())
+      const create=button(tr('＋ 專案','+ Project'),tr('新增專案','New project'),()=>edit())
       create.className='pt-primary'
       tools.append(create)
     }
@@ -228,7 +230,7 @@ export async function mount(client,root) {
       const row=node('div','pt-heading')
       const items=node('div','pt-items')
       const done=group.tasks.filter(t=>t.done).length
-      const toggle=button('',group.name,()=>{
+      const toggle=button('',display(group),()=>{
         if (items.hidden) collapsed.delete(group.name)
         else collapsed.add(group.name)
         fold()
@@ -238,12 +240,12 @@ export async function mount(client,root) {
         toggle.setAttribute('aria-expanded',String(!items.hidden))
       }
       toggle.className='pt-toggle'
-      toggle.append(node('strong','',group.name),node('span','pt-count',done+' / '+group.tasks.length))
+      toggle.append(node('strong','',display(group)),node('span','pt-count',done+' / '+group.tasks.length))
       fold()
       row.append(toggle)
       if (!readonly) {
-        row.append(button('＋ 待辦','新增待辦至'+group.name,()=>edit(group)))
-        if (group!==board.projects[0]) row.append(button('⋯','編輯專案 '+group.name,()=>edit(group,null,true)))
+        row.append(button(tr('＋ 待辦','+ Task'),tr('新增待辦至','Add task to ')+display(group),()=>edit(group)))
+        if (group!==board.projects[0]) row.append(button('⋯',tr('編輯專案 ','Edit project ')+group.name,()=>edit(group,null,true)))
       }
       for (const task of group.tasks) {
         if (hideDone && task.done) continue
@@ -260,10 +262,10 @@ export async function mount(client,root) {
         label.append(check,node('span','',task.label))
         const entry=node('div','pt-entry')
         entry.append(label)
-        if (!readonly) entry.append(button('⋯','編輯待辦 '+task.label,()=>edit(group,task)))
+        if (!readonly) entry.append(button('⋯',tr('編輯待辦 ','Edit task ')+task.label,()=>edit(group,task)))
         items.append(entry)
       }
-      if (!items.childElementCount) items.append(node('small','',group.tasks.length?'全部完成':'尚無待辦事項'))
+      if (!items.childElementCount) items.append(node('small','',group.tasks.length?tr('全部完成','All done'):tr('尚無待辦事項','No tasks yet')))
       card.append(row,items)
       groups.append(card)
     }

@@ -7,6 +7,7 @@ files:
 - KnowledgeBase/image-tools.js
 - KnowledgeBase/export.js
 - KnowledgeBase/projects.js
+- KnowledgeBase/Language.md
 - KnowledgeBase/Core.md
 - KnowledgeBase/Workspace.md
 - KnowledgeBase/Editor.md

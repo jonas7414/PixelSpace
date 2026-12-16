@@ -8,6 +8,7 @@ pageDecoration:
 
 ```space-lua
 jonasKB = jonasKB or {}
+local tr=jonasKB.tr or function(zh) return zh end
 
 -- Space file names are relative paths. Refuse hidden, ambiguous or system paths.
 local function validPath(path)
@@ -83,7 +84,7 @@ function jonasKB.folderDeleteChoices(rows, indexPage)
   local result={}
   for path,c in pairs(counts) do
     if not c.blocked and not protected(path,indexPage) then
-      result[#result+1]={name=path,value=path,description=tostring(c.files) .. " 個檔案"}
+      result[#result+1]={name=path,value=path,description=tostring(c.files) .. tr(" 個檔案"," files")}
     end
   end
   table.sort(result,function(a,b) return a.name<b.name end)
@@ -200,10 +201,10 @@ function jonasKB.recycleBin()
   if not selected then return end
   local batch={}
   for _,f in pairs(files) do if f.id==selected.id then table.insert(batch,f) end end
-  local options={{name="還原此檔案",value="one"}}
-  if #batch>1 then table.insert(options,{name="還原同批 "..#batch.." 個檔案",value="all"}) end
+  local options={{name=tr("還原此檔案","Restore this file"),value="one"}}
+  if #batch>1 then table.insert(options,{name=tr("還原同批 ","Restore batch of ")..#batch..tr(" 個檔案"," files"),value="all"}) end
   local expired=os.time()-selected.time>=30*86400
-  if expired then table.insert(options,{name="永久清除此檔案",value="purge"}) end
+  if expired then table.insert(options,{name=tr("永久清除此檔案","Delete permanently"),value="purge"}) end
   local action=editor.filterBox(selected.path,options)
   if not action then return end
   if action.value=="purge" and expired then
@@ -246,7 +247,7 @@ function jonasKB.deleteFolder()
   if not rows then return end
   local choices=jonasKB.folderDeleteChoices(rows,indexName())
   if #choices==0 then editor.flashNotification("沒有可刪除的資料夾。","info"); return end
-  local selected=editor.filterBox("刪除資料夾",choices)
+  local selected=editor.filterBox(tr("刪除資料夾","Delete folder"),choices)
   if not selected then return end
   local folder=selected.value
   if not validPath(folder) then return end
@@ -310,7 +311,7 @@ local function deleteNote(target)
   local choices,offered=noteInventory(rows)
   table.sort(choices,function(a,b) return a.name<b.name end)
   if #choices==0 then editor.flashNotification("沒有可刪除的筆記，請先離開正在編輯的筆記。","info"); return end
-  local pick=target and {value=target} or editor.filterBox("刪除單篇筆記",choices)
+  local pick=target and {value=target} or editor.filterBox(tr("刪除單篇筆記","Delete note"),choices)
   if not pick then return end
   local path=pick.value
   local before=offered[path]
@@ -332,9 +333,9 @@ end
 
 function jonasKB.deleteItem()
   if not canDelete() then editor.flashNotification("目前無法刪除。","warning"); return end
-  local pick=editor.filterBox("刪除筆記或資料夾",{
-    {name="單篇筆記",description="保留附件和資料夾",value="note"},
-    {name="整個資料夾",description="包含子資料夾、筆記及附件",value="folder"}
+  local pick=editor.filterBox(tr("刪除筆記或資料夾","Delete note or folder"),{
+    {name=tr("單篇筆記","Single note"),description=tr("保留附件和資料夾","Keep attachments and folders"),value="note"},
+    {name=tr("整個資料夾","Entire folder"),description=tr("包含子資料夾、筆記及附件","Include subfolders, notes and attachments"),value="folder"}
   })
   if not pick then return end
   if pick.value=="note" then deleteNote()
@@ -370,16 +371,16 @@ function jonasKB.widthTools()
   end
   local mode=widthMode()
   applyWidth(mode)
-  narrow=dom.button{type="button",["aria-pressed"]=tostring(mode=="narrow"),onclick=function() choose("narrow") end,"窄版"}
-  wide=dom.button{type="button",["aria-pressed"]=tostring(mode=="wide"),onclick=function() choose("wide") end,"寬版"}
-  return dom.div{class="ps-width-tools",role="group",["aria-label"]="頁面寬度",narrow,wide}
+  narrow=dom.button{type="button",["aria-pressed"]=tostring(mode=="narrow"),onclick=function() choose("narrow") end,tr("窄版","Narrow")}
+  wide=dom.button{type="button",["aria-pressed"]=tostring(mode=="wide"),onclick=function() choose("wide") end,tr("寬版","Wide")}
+  return dom.div{class="ps-width-tools",role="group",["aria-label"]=tr("頁面寬度","Page width"),narrow,wide}
 end
 
 function jonasKB.fileTools()
   return dom.div{class="ps-file-tools",
-    dom.button{type="button",onclick=function() editor.invokeCommand("Navigate: Tree") end,"資料夾樹"},
-    dom.button{type="button",onclick=jonasKB.deleteItem,"刪除筆記或資料夾"},
-    dom.button{type="button",onclick=jonasKB.recycleBin,"回收桶"}}
+    dom.button{type="button",onclick=function() editor.invokeCommand("Navigate: Tree") end,tr("資料夾樹","Folder tree")},
+    dom.button{type="button",onclick=jonasKB.deleteItem,tr("刪除筆記或資料夾","Delete note or folder")},
+    dom.button{type="button",onclick=jonasKB.recycleBin,tr("回收桶","Trash")}}
 end
 
 if command and command.define then

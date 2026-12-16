@@ -8,6 +8,7 @@ pageDecoration:
 
 ```space-lua
 corgiSpace = corgiSpace or {}
+local tr=corgiSpace.tr or function(zh) return zh end
 
 local function button(label, callback)
   return dom.button { type = "button", class = "corgispace-button", onclick = callback, label }
@@ -19,7 +20,7 @@ local function noteButton(p)
     type = "button", class = "corgispace-note", oncontextmenu=corgiSpace.context and corgiSpace.context(name..".md") or nil, onclick = function() editor.navigate(name) end,
     dom.span { class = "corgispace-note-text",
       dom.strong { dom.text(name:match("([^/]+)$") or name) },
-      dom.span { class = "corgispace-muted", dom.text(name:match("^(.*)/[^/]+$") or "根目錄") }
+      dom.span { class = "corgispace-muted", dom.text(name:match("^(.*)/[^/]+$") or tr("根目錄","Root")) }
     },
     dom.span { class = "corgispace-date", dom.text(tostring(p.lastModified or ""):sub(1, 10)) }
   }
@@ -66,7 +67,7 @@ local function fileRow(base,name)
   local path=base..name
   local note=name:sub(-3)==".md"
   local label=note and name:sub(1,-4) or name
-  local kind=note and "筆記" or (name:match("%.([%w]+)$") or "檔案"):upper()
+  local kind=note and tr("筆記","Notes") or (name:match("%.([%w]+)$") or tr("檔案","File")):upper()
   return dom.button{type="button",class="jfi-file",oncontextmenu=corgiSpace.context and corgiSpace.context(path) or nil,onclick=function()
     if not space.fileExists(path) then editor.flashNotification("檔案已移動，請重新整理索引。","warning"); return end
     editor.navigate({path=path})
@@ -80,11 +81,11 @@ local function folderIndex(inventory,dirs)
     return dom.button{type="button",onclick=function() show(target) end,dom.text(label)}
   end
   local function card(base,name,count)
-    return dom.button{type="button",class=prefix.."-folder",title="查看檔案清單",
+    return dom.button{type="button",class=prefix.."-folder",title=tr("查看檔案清單","View files"),
       oncontextmenu=corgiSpace.context and corgiSpace.context(base..name.."/") or nil,
       onclick=function() show(base..name) end,
       dom.strong{class=prefix.."-folder-title",dom.text(name)},
-      dom.span{class=prefix.."-muted",tostring(count).." 個檔案"}}
+      dom.span{class=prefix.."-muted",tostring(count)..tr(" 個檔案",count==1 and " file" or " files")}}
   end
   show=function(path,initial)
     local entries=initial or space.listFiles()
@@ -93,28 +94,28 @@ local function folderIndex(inventory,dirs)
     local rows=dom.div{class="jfi-content"}
     local bar=dom.div{class="jfi-nav"}
     if path~="" then
-      bar.appendChild(nav("上一層",path:match("^(.*)/[^/]+$") or ""))
-      bar.appendChild(nav("全部資料夾",""))
+      bar.appendChild(nav(tr("上一層","Up"),path:match("^(.*)/[^/]+$") or ""))
+      bar.appendChild(nav(tr("全部資料夾","All folders"),""))
       local part=""
       for name in path:gmatch("[^/]+") do
         part=part=="" and name or part.."/"..name
         bar.appendChild(dom.span{"／"})
         bar.appendChild(nav(name,part))
       end
-      bar.appendChild(nav("重新整理",path))
+      bar.appendChild(nav(tr("重新整理","Refresh"),path))
       rows.appendChild(bar)
     end
     rows.appendChild(corgiSpace.indexHeading(base,true))
     local cards=dom.div{class=prefix.."-grid"}
     for _,name in ipairs(folders) do cards.appendChild(corgiSpace.indexCard(card(base,name,counts[name]),base..name.."/")) end
     if #folders>0 then rows.appendChild(cards) end
-    if #folders==0 then rows.appendChild(dom.p{class=prefix.."-empty","尚無資料夾。"}) end
+    if #folders==0 then rows.appendChild(dom.p{class=prefix.."-empty",tr("尚無資料夾。","No folders yet.")}) end
     rows.appendChild(corgiSpace.indexHeading(base,false))
     local list=dom.div{class="jfi-list"}
     for _,name in ipairs(files) do
       list.appendChild(corgiSpace.indexCard(fileRow(base,name),base..name))
     end
-    if #files==0 then list.appendChild(dom.p{class="jfi-count","本層尚無筆記或檔案。"}) end
+    if #files==0 then list.appendChild(dom.p{class="jfi-count",tr("本層尚無筆記或檔案。","No notes or files here yet.")}) end
     rows.appendChild(list)
     current=path
     host.replaceChildren(rows)
@@ -139,38 +140,38 @@ function corgiSpace.dashboardNode(nativeHome,forceListing)
   local dirs=space.listFolders and space.listFolders() or {}
   local topFolders = contents("",inventory,dirs)
   if corgiSpace.rememberHome then corgiSpace.rememberHome(#rows,#topFolders) end
-  if #recent == 0 then recent[1] = dom.p { class = "corgispace-muted corgispace-empty", "尚無筆記，或索引仍在建立中。" } end
+  if #recent == 0 then recent[1] = dom.p { class = "corgispace-muted corgispace-empty", tr("尚無筆記，或索引仍在建立中。","No notes yet or indexing in progress.") } end
   return dom.div {
     class = "corgispace-dashboard corgispace-ui",
     dom.div { class = "corgispace-hero",
       dom.div { class = "corgispace-stats",
-        dom.div { class = "corgispace-stat", dom.span { class = "corgispace-muted", "筆記" }, dom.strong { tostring(#rows) } },
-        dom.div { class = "corgispace-stat", dom.span { class = "corgispace-muted", "頂層資料夾" }, dom.strong { tostring(#topFolders) } }
+        dom.div { class = "corgispace-stat", dom.span { class = "corgispace-muted", tr("筆記","Notes") }, dom.strong { tostring(#rows) } },
+        dom.div { class = "corgispace-stat", dom.span { class = "corgispace-muted", tr("頂層資料夾","Top-level folders") }, dom.strong { tostring(#topFolders) } }
       },
       corgiSpace.scene(prefs, false)
     },
     dom.div { class = "corgispace-actions",
-      button("資料夾", function() editor.invokeCommand("Navigate: Tree") end),
-      button("新增 / 開啟筆記", function()
-        local name = editor.prompt("筆記名稱（可包含資料夾）", "")
+      button(tr("資料夾","Folders"), function() editor.invokeCommand("Navigate: Tree") end),
+      button(tr("新增 / 開啟筆記","New or open note"), function()
+        local name = editor.prompt(tr("筆記名稱（可包含資料夾）","Note name (may include folders)"), "")
         if name and name:match("%S") then editor.navigate(name) end
       end),
-      button("今日筆記", function() editor.navigate("Journal/" .. os.date("%Y-%m-%d")) end),
-      button("切換深淺色", function()
+      button(tr("今日筆記","Daily note"), function() editor.navigate("Journal/" .. os.date("%Y-%m-%d")) end),
+      button(tr("切換深淺色","Toggle theme"), function()
         local active = theme.getActive()
         theme.setDeviceTheme("Library/Jonas/CorgiSpace/" .. (active and active.scheme == "dark" and "Light" or "Dark"))
       end),
-      button("功能欄", function()
+      button(tr("功能欄","Sidebar"), function()
         if view and view.open then view.open("jonas.corgispace.companion") else editor.flashNotification("此版本未提供側欄 API，仍可使用首頁柯基。") end
       end),
-      button("設定", function() corgiSpace.openSettings() end),
-      button("刪除筆記或資料夾", function() corgiSpace.deleteItem() end),
+      button(tr("設定","Settings"), function() corgiSpace.openSettings() end),
+      button(tr("刪除筆記或資料夾","Delete note or folder"), function() corgiSpace.deleteItem() end),
       corgiSpace.aiControls and corgiSpace.aiControls(true) or nil
     },
     corgiSpace.layout(dom.div {
     folderIndex(inventory,dirs)
     }, dom.div {
-    dom.h2 { "最近筆記" },
+    dom.h2 { tr("最近筆記","Recent notes") },
     dom.div { class = "corgispace-list", table.unpack(recent) }
     }, rows, nativeHome)
   }

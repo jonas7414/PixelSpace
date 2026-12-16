@@ -18,7 +18,8 @@ function button(text, action) {
   return node
 }
 
-export function mount(client, host, signal) {
+export function mount(client, host, signal, english=false) {
+  const tr=(zh,en)=>english?en:zh
   const view = client.editorView
   const layer = document.createElement('div')
   layer.className = 'ps-images'
@@ -44,7 +45,7 @@ export function mount(client, host, signal) {
     function edit(crop) {
       dismiss()
       if (!active()) return
-      dialog = editor(image,ref,crop,async (width,blob) => {
+      dialog = editor(image,ref,crop,tr,async (width,blob) => {
         if (crop) {
           if (!blob || !(blob.size <= Number(client.config.get('maximumDocumentSize',10))*1048576))
             throw Error('size')
@@ -64,8 +65,8 @@ export function mount(client, host, signal) {
     }
     menu = document.createElement('div')
     menu.className = 'ps-image-menu'
-    menu.append(button('調整大小',()=>edit(false)),button('裁切圖片',()=>edit(true)))
-    if (ref.width) menu.append(button('還原尺寸',()=>{
+    menu.append(button(tr('調整大小','Resize'),()=>edit(false)),button(tr('裁切圖片','Crop image'),()=>edit(true)))
+    if (ref.width) menu.append(button(tr('還原尺寸','Reset size'),()=>{
       dismiss()
       if (active()) apply(ref.path,'')
     }))
@@ -87,7 +88,7 @@ export function mount(client, host, signal) {
       let anchor = markers.get(image)
       if (!anchor) {
         anchor = button('⋯',()=>open(image,anchor))
-        anchor.setAttribute('aria-label','圖片選項')
+        anchor.setAttribute('aria-label',tr('圖片選項','Image options'))
         anchor.onmousedown = e=>e.preventDefault()
         markers.set(image,anchor)
         layer.append(anchor)
@@ -126,11 +127,11 @@ export function mount(client, host, signal) {
 }
 
 const clamp = (v,min,max) => Math.max(min,Math.min(max,v))
-function editor(image,ref,crop,save) {
+function editor(image,ref,crop,tr,save) {
   const dialog = document.createElement('dialog')
   dialog.className = 'ps-image-dialog'
   dialog.innerHTML = '<strong></strong><output></output><div class="ps-stage"><img draggable="false"><div class="ps-frame"></div></div><footer></footer><small role="status"></small>'
-  const title = crop?'裁切圖片':'調整大小'
+  const title = crop?tr('裁切圖片','Crop image'):tr('調整大小','Resize')
   dialog.setAttribute('aria-label', title)
   dialog.querySelector('strong').textContent = title
   const stage = dialog.querySelector('.ps-stage')
@@ -144,7 +145,7 @@ function editor(image,ref,crop,save) {
   slider.type = 'range'
   slider.min = 5
   slider.max = 100
-  slider.setAttribute('aria-label','寬度百分比')
+  slider.setAttribute('aria-label',tr('寬度百分比','Width percentage'))
   if (!crop) stage.after(slider)
   const initial = ref.width.endsWith('%') ? parseFloat(ref.width.slice(1)) :
     image.getBoundingClientRect().width / image.closest('.cm-content').getBoundingClientRect().width*100
@@ -168,7 +169,7 @@ function editor(image,ref,crop,save) {
   slider.oninput = ()=>{right=bottom=Number(slider.value)/100; paint()}
   if (crop) {
     box.classList.add('crop')
-    status.textContent = '拖曳四角裁切，拖曳框內移動。另存靜態 PNG，保留原圖。'
+    status.textContent = tr('拖曳四角裁切，拖曳框內移動。另存靜態 PNG，保留原圖。','Drag the corners to crop or drag inside to move. Saves a new PNG and keeps the original.')
   }
   for (const dir of crop?['nw','ne','sw','se']:['se']) {
     const handle = document.createElement('i')
@@ -201,7 +202,7 @@ function editor(image,ref,crop,save) {
     }
     paint()
   }
-  const apply = button(crop?'另存並套用':'套用',async ()=>{
+  const apply = button(crop?tr('另存並套用','Save and apply'):tr('套用','Apply'),async ()=>{
     const buttons = [...footer.children]
     buttons.forEach(b=>b.disabled=true)
     dialog.oncancel = e=>e.preventDefault()
@@ -220,13 +221,13 @@ function editor(image,ref,crop,save) {
       await save('|'+slider.value+'%',blob)
       dialog.close()
     } catch (err) {
-      status.textContent = err.message==='size'?'圖片過大，請縮小裁切範圍。':'無法套用，請確認筆記未變更及附件寫入權限。'
+      status.textContent = err.message==='size'?tr('圖片過大，請縮小裁切範圍。','Image too large. Try a smaller crop.'):tr('無法套用，請確認筆記未變更及附件寫入權限。','Could not apply. Check for note changes and attachment write permissions.')
       buttons.forEach(b=>b.disabled=false)
       dialog.oncancel = null
       stage.inert = slider.disabled = false
     }
   })
-  footer.append(button('重設',reset),button('取消',()=>dialog.close()),apply)
+  footer.append(button(tr('重設','Reset'),reset),button(tr('取消','Cancel'),()=>dialog.close()),apply)
   document.body.append(dialog)
   return dialog
 }
