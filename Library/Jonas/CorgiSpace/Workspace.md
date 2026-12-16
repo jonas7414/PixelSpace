@@ -237,12 +237,119 @@ local function migrate(old,new)
 end
 
 app.migrate=migrate
+local function writableSpace()
+  return system and system.getMode and system.getMode()=="rw"
+end
+
+local function exists(path)
+  local key=path:lower()
+  local function matches(name)
+    local value=name:lower()
+    return value==key or value==key..".md" or value:sub(1,#key+1)==key.."/"
+  end
+  for _,file in ipairs(space.listFiles()) do if matches(file.name) then return true end end
+  for _,dir in ipairs(space.listFolders() or {}) do if matches(dir) then return true end end
+  return space.fileExists(path..".md")~=false
+end
+
+local function childPath(base,label,initial)
+  local name=editor.prompt(label.."（"..(base=="" and "根目錄" or base).."）",initial or "")
+  if not name then return end
+  name=name:match("^%s*(.-)%s*$")
+  local path=base..name
+  if name==initial then return end
+  if name=="" or name:find('[%c/\\:*?"<>|]') or name:sub(-1)=="." or name:lower():sub(-3)==".md"
+     or not permitted(path.."/") or not app.canManageNote(path..".md") then
+    flash("請輸入有效的名稱，不含路徑或 .md。")
+    return
+  end
+  if exists(path) then flash("同名資料夾或筆記已存在。"); return end
+  return path
+end
+
+function app.addChild(base,folder)
+  if not writableSpace() then return flash("目前為唯讀。") end
+  if folder and not space.listFolders() then return flash("此 Space 不支援空資料夾。") end
+  local path=childPath(base,folder and "新增資料夾" or "新增筆記")
+  if not path then return end
+  local ok=pcall(function()
+    assert(writableSpace() and app.canManageNote(path..".md"))
+    if folder then
+      assert(space.createFolder(path)~=false)
+      assert(locate(space.listFolders() or {},path))
+    else
+      assert(space.fileExists(path..".md")==false)
+      assert(space.writePage(path,"")~=false and space.fileExists(path..".md"))
+    end
+  end)
+  if not ok then return flash("未確認建立成功，請重新整理並檢查權限。") end
+  changed()
+  if not folder then editor.navigate({path=path..".md"}) end
+end
+
+local function renameFolder(path)
+  local old=path:sub(1,-2)
+  local base=old:match("^(.*/)") or ""
+  local dest=childPath(base,"重新命名資料夾",old:sub(#base+1))
+  if not dest then return end
+  local found=locate(space.listFolders() or {},old)
+  local function moved(value) return dest..value:sub(#old+1) end
+  for _,file in ipairs(space.listFiles()) do
+    if file.name:sub(1,#path)==path then
+      found=true
+      if file.perm~="rw" or not app.canManagePath(file.name) or not app.canManagePath(moved(file.name)) then
+        return flash("資料夾包含受保護或唯讀的檔案。")
+      end
+    end
+  end
+  if not found or not writableSpace() or not app.canManagePath(old) then return flash("無法修改此資料夾。") end
+  local ok,result=pcall(function()
+    return system.invokeFunction("index.renameFolderCommand",{oldName=old,newName=dest,withPage=false})
+  end)
+  if not ok then changed(); return flash("重新命名未完成，請檢查新舊資料夾。") end
+  if result==false then return end
+  local dirs=space.listFolders()
+  if dirs and (locate(dirs,old) or not locate(dirs,dest)) then
+    changed()
+    return flash("未確認資料夾已完整移動，請檢查新舊路徑。")
+  end
+  for _,key in ipairs({"stars","tabs"}) do
+    local list,dirty=entries(key),false
+    for i,v in ipairs(list) do
+      if v:sub(1,#path)==path then list[i]=moved(v); dirty=true end
+    end
+    if dirty then clientStore.set(prefix..key,list) end
+  end
+  changed()
+end
+
+function app.indexHeading(base,folder)
+  local text=folder and "資料夾" or "筆記"
+  local label="新增"..text
+  return dom.div{class="jfi-heading",dom.h2{text},writableSpace() and
+    dom.button{type="button",class="jfi-add",title=label,["aria-label"]=label,
+      onclick=function() app.addChild(base,folder) end,"＋"} or nil}
+end
+
+function app.indexCard(node,path)
+  if not permitted(path) then return node end
+  local label="更多操作 "..path
+  return dom.div{class="jfi-card",node,
+    dom.button{type="button",class="jfi-more",title=label,["aria-label"]=label,
+      onclick=function() app.pageMenu(path) end,"⋯"}}
+end
+
 function app.pageMenu(path)
   if not permitted(path) then return end
   local starred=locate(entries("stars"),path)
   local options={{name=starred and "取消收藏" or "加入收藏",value="star"},
     {name="置頂至收藏首位",value="pin"},{name="複製路徑",value="copy"}}
-  local writable=path:sub(-3)==".md" and system.getMode()=="rw" and app.canManageNote(path)
+  local writable=path:sub(-3)==".md" and writableSpace() and app.canManageNote(path)
+  if path:sub(-1)=="/" and writableSpace() then
+    table.insert(options,1,{name="重新命名資料夾",value="renameFolder"})
+  elseif path:sub(-3)==".md" then
+    table.insert(options,1,{name=writable and "編輯筆記" or "開啟筆記",value="edit"})
+  end
   if writable then
     table.insert(options,{name="重新命名或移動",value="move"})
     table.insert(options,{name="複製筆記",value="duplicate"})
@@ -251,7 +358,9 @@ function app.pageMenu(path)
   local item=editor.filterBox(path,options)
   if not item then return end
   local k=item.value
-  if k=="star" or k=="pin" then
+  if k=="renameFolder" then return renameFolder(path)
+  elseif k=="edit" then return jump(path)
+  elseif k=="star" or k=="pin" then
     update("stars",path,k=="pin" and "pin" or "toggle")
     editor.flashNotification(k=="pin" and "已置頂" or (starred and "已取消收藏" or "已加入收藏"))
   elseif k=="copy" then editor.copyToClipboard(path)
@@ -714,7 +823,7 @@ function app.tabs()
   return strip
 end
 -- One page-docked renderer per library. Keep inline widgets only for old notes.
-app.version="2.6.5"
+app.version="2.6.6"
 
 -- Keep a single progress row outside the page-top slot that SilverBullet
 -- replaces during sync. Only the currently connected anchor may render.
@@ -905,6 +1014,18 @@ end
 ```
 
 ```space-style
+.jfi-heading { display:flex; align-items:center; gap:8px; margin:16px 0 10px; }
+.jfi-heading > h2 { margin:0 !important; }
+.jfi-card { position:relative; min-width:0; }
+.jfi-card > button:first-child { box-sizing:border-box; width:100%; height:100%; padding-inline-end:46px !important; }
+.jfi-card > .jfi-more,.jfi-heading > .jfi-add {
+  display:grid; place-items:center; width:36px; height:36px; border-radius:8px;
+  padding:0; border:1px solid transparent; color:var(--ui-accent-color);
+  font:600 20px/1 system-ui; background:transparent; cursor:pointer;
+}
+.jfi-card > .jfi-more { position:absolute; inset-block-start:4px; inset-inline-end:4px; z-index:1; }
+.jfi-heading > .jfi-add { border-color:var(--ui-surface-border-color); background:var(--panel-background-color); }
+.jfi-more:is(:hover,:focus-visible),.jfi-add:is(:hover,:focus-visible) { outline:1px solid var(--ui-accent-color); }
 .psw-row,.psw-chip { display:flex; align-items:center; gap:4px; min-width:0; }
 .psw-row { padding:5px 0; flex-wrap:wrap; font:500 13px/1.5 system-ui,sans-serif; color:var(--root-color); }
 #sb-editor > .psw-home-loading { flex:none; padding:8px 14px; gap:10px; }

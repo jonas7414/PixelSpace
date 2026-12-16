@@ -37,7 +37,7 @@ local function visible(path)
   return true
 end
 
-local function contents(path,entries)
+local function contents(path,entries,dirs)
   local base=path=="" and "" or path.."/"
   local folders,counts,files={},{},{}
   for _,entry in ipairs(entries) do
@@ -49,6 +49,12 @@ local function contents(path,entries)
         if not counts[child] then table.insert(folders,child); counts[child]=0 end
         counts[child]=counts[child]+1
       elseif rest~="" then table.insert(files,rest) end
+    end
+  end
+  for _,dir in ipairs(dirs or {}) do
+    if visible(dir.."/") and dir:sub(1,#base)==base then
+      local child=dir:sub(#base+1):match("^([^/]+)")
+      if child and not counts[child] then table.insert(folders,child); counts[child]=0 end
     end
   end
   table.sort(folders)
@@ -67,7 +73,7 @@ local function fileRow(base,name)
   end,dom.span{class="jfi-type",dom.text(kind)},dom.span{dom.text(label)}}
 end
 
-local function folderIndex(inventory)
+local function folderIndex(inventory,dirs)
   local host=dom.div{class="jfi"}
   local show
   local function nav(label,target)
@@ -82,7 +88,7 @@ local function folderIndex(inventory)
   end
   show=function(path,initial)
     local entries=initial or space.listFiles()
-    local folders,counts,files=contents(path,entries)
+    local folders,counts,files=contents(path,entries,initial and dirs or (space.listFolders and space.listFolders()))
     local base=path=="" and "" or path.."/"
     local rows=dom.div{class="jfi-content"}
     local bar=dom.div{class="jfi-nav"}
@@ -98,15 +104,18 @@ local function folderIndex(inventory)
       bar.appendChild(nav("重新整理",path))
       rows.appendChild(bar)
     end
+    rows.appendChild(corgiSpace.indexHeading(base,true))
     local cards=dom.div{class=prefix.."-grid"}
-    for _,name in ipairs(folders) do cards.appendChild(card(base,name,counts[name])) end
+    for _,name in ipairs(folders) do cards.appendChild(corgiSpace.indexCard(card(base,name,counts[name]),base..name.."/")) end
     if #folders>0 then rows.appendChild(cards) end
-    if path~="" then
-      rows.appendChild(dom.div{class="jfi-count",tostring(#folders).." 個子資料夾 · 本層 "..#files.." 個檔案"})
-      local list=dom.div{class="jfi-list"}
-      for _,name in ipairs(files) do list.appendChild(fileRow(base,name)) end
-      rows.appendChild(list)
-    elseif #folders==0 then rows.appendChild(dom.p{class=prefix.."-empty","尚無資料夾。"}) end
+    if #folders==0 then rows.appendChild(dom.p{class=prefix.."-empty","尚無資料夾。"}) end
+    rows.appendChild(corgiSpace.indexHeading(base,false))
+    local list=dom.div{class="jfi-list"}
+    for _,name in ipairs(files) do
+      list.appendChild(corgiSpace.indexCard(fileRow(base,name),base..name))
+    end
+    if #files==0 then list.appendChild(dom.p{class="jfi-count","本層尚無筆記或檔案。"}) end
+    rows.appendChild(list)
     current=path
     host.replaceChildren(rows)
   end
@@ -126,8 +135,9 @@ function corgiSpace.dashboardNode(nativeHome,forceListing)
   local inventory = space.listFiles()
   local rows = corgiSpace.homeRows(inventory)
   local recent = {}
-  for i=1,math.min(#rows,10) do recent[i]=noteButton(rows[i]) end
-  local topFolders = contents("",inventory)
+  for i=1,math.min(#rows,10) do recent[i]=corgiSpace.indexCard(noteButton(rows[i]),rows[i].name..".md") end
+  local dirs=space.listFolders and space.listFolders() or {}
+  local topFolders = contents("",inventory,dirs)
   if corgiSpace.rememberHome then corgiSpace.rememberHome(#rows,#topFolders) end
   if #recent == 0 then recent[1] = dom.p { class = "corgispace-muted corgispace-empty", "尚無筆記，或索引仍在建立中。" } end
   return dom.div {
@@ -158,8 +168,7 @@ function corgiSpace.dashboardNode(nativeHome,forceListing)
       corgiSpace.aiControls and corgiSpace.aiControls(true) or nil
     },
     corgiSpace.layout(dom.div {
-    dom.h2 { "資料夾" },
-    folderIndex(inventory)
+    folderIndex(inventory,dirs)
     }, dom.div {
     dom.h2 { "最近筆記" },
     dom.div { class = "corgispace-list", table.unpack(recent) }

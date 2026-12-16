@@ -1,5 +1,13 @@
 # PixelSpace
 
+## v2.6.6 · 首頁資料夾與筆記
+
+兩套主題請一起更新各自的 Dashboard.md、Workspace.md 和 FolderActions.md。
+
+- 在「資料夾」或「筆記」旁按「＋」，輸入名稱即可在目前瀏覽的層級建立項目。新筆記會直接開啟。空資料夾需要 Space 支援原生資料夾。
+- 點卡片可進入資料夾或開啟筆記。按卡片右上角的「⋯」可重新命名資料夾，或編輯、重新命名、移動筆記。資料夾改名會要求確認，並保留獨立的同名筆記。
+- 唯讀模式隱藏新增按鈕。新增名稱不含路徑或 .md，重名時不覆寫。
+
 ## v2.6.5 · 首頁冷啟動預覽
 
 請一起更新兩套主題各自的 `Workspace.md` 和 `Dashboard.md`。SilverBullet 3.0.1 在首次同步與索引完成時都可能重建頁首。當 `client.pageListSource` 為 `listing`，首頁先顯示「正在建立首頁索引…」。索引完成觸發新一輪渲染時，直接顯示完整儀表板。無此屬性的環境沿用原本的渲染方式。
@@ -45,7 +53,7 @@ NAS 驗證請在隔離環境分別將 Index page 設成 Home 及 Team/Start，�
 | PixelSpace | `github:jonas7414/PixelSpace@v2-workspace-preview/Library/Jonas/KnowledgeBase.md` | `Library/Jonas/KnowledgeBase/Home` |
 | CorgiSpace | `github:jonas7414/PixelSpace@v2-workspace-preview/Library/Jonas/CorgiSpace.md` | `Library/Jonas/CorgiSpace/Home` |
 
-兩套都使用 SilverBullet 3.0.1 原生 page-top View。更新後重新載入，確認「自訂首頁」旁顯示 v2.6.5。不要只複製 Dashboard.md，View 註冊與事件定義已移至 Workspace.md。
+兩套都使用 SilverBullet 3.0.1 原生 page-top View。更新後重新載入，確認「自訂首頁」旁顯示 v2.6.6。不要只複製 Dashboard.md，View 註冊與事件定義已移至 Workspace.md。
 
 - 個人首頁可保留原文。僅將原有的行內儀表板運算式換成 PixelSpace 的 `<!-- pixelspace-home -->` 或 CorgiSpace 的 `<!-- corgispace-home -->`。適用於 Jonas/Home、Corgi/Home、Clay/Home 或各自的 Index page。保留舊運算式時仍走舊 widget，原生 View 會讓出位置。
 - NAS 自有的 `Library/Jonas/SpaceHomepage.md` 不隨套件更新。若它也在同一頁掛載 View，先備份到 Space 之外，在隔離環境停用重疊的註冊再測。沿用自有 View 時，請讓 refreshOn 包含 `jonas.pixelSpace.foldersChanged` 或 `jonas.corgiSpace.foldersChanged`。使用共用 layout 的舊轉接頁另有儲存後局部更新。

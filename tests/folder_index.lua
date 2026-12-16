@@ -48,3 +48,60 @@ do
   space,editor.navigate,editor.flashNotification=oldSpace,oldNavigate,oldFlash
   print("PASS: folder drilldown, breadcrumbs, filters, literal labels, attachments and stale file guards")
 end
+
+-- The add buttons use the displayed directory, including empty folders.
+do
+  local oldSpace,oldSystem,oldEditor=space,system,editor
+  local dirs,files,answer,opened,mode,choice={}, {},nil,nil,"rw",nil
+  space={
+    listFolders=function() return dirs end,
+    listFiles=function() return files end,
+    createFolder=function(path) table.insert(dirs,path) end,
+    fileExists=function(path)
+      for _,file in ipairs(files) do if file.name==path then return true end end
+      return false
+    end,
+    deleteFile=function() error("unexpected deletion") end,
+    writePage=function(name,text)
+      assert(text=="" and not space.fileExists(name..".md"))
+      table.insert(files,{name=name..".md",perm="rw"})
+    end
+  }
+  system={getMode=function() return mode end,getConfig=function() return "index" end}
+  editor={getCurrentPage=function() return "index" end,prompt=function() return answer end,
+    flashNotification=function() end,navigate=function(ref) opened=ref.path end,
+    filterBox=function(_,items) choice=items[1].value end}
+  local function readIndex() return nodes(adapter.dashboardNode(),"jfi")[1] end
+  local panel=readIndex()
+  local add=nodes(panel,"jfi-add")
+  assert(#add==2 and add[1].title=="新增資料夾" and add[2].title=="新增筆記")
+  for _,bad in ipairs({"../test","Library","Home","index","a/b",".private","PS-Recycle","a.md"," "}) do
+    answer=bad
+    add[1].onclick()
+    add[2].onclick()
+  end
+  assert(#files==0 and #dirs==0)
+  answer="分類"
+  add[1].onclick()
+  add[1].onclick()
+  assert(#dirs==1 and dirs[1]=="分類")
+  panel=readIndex()
+  nodes(panel,"jfi-more")[1].onclick()
+  assert(choice=="renameFolder" and not opened)
+  nodes(panel,prefix.."-folder")[1].onclick()
+  answer="新筆記"
+  nodes(panel,"jfi-add")[2].onclick()
+  assert(opened=="分類/新筆記.md")
+  nodes(panel,"jfi-add")[2].onclick()
+  assert(#files==1)
+  panel=readIndex()
+  nodes(panel,"jfi-more")[1].onclick()
+  assert(choice=="edit")
+  mode="ro"
+  answer="不可寫入"
+  nodes(panel,"jfi-add")[1].onclick()
+  assert(#dirs==1 and #nodes(readIndex(),"jfi-add")==0)
+  nodes(panel,"jfi-nav")[1][1].onclick()
+  space,system,editor=oldSpace,oldSystem,oldEditor
+  print("PASS: empty folders, scoped creation, menus, protected names, conflicts and read-only mode")
+end

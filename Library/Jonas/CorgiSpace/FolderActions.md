@@ -294,9 +294,13 @@ local function noteInventory(rows)
   return choices,plans
 end
 
-function corgiSpace.canManageNote(path)
+function corgiSpace.canManagePath(path)
   local index=indexName()
-  return canDelete() and index and validPath(path) and path:sub(-3)==".md" and not protected(path,index)
+  return canDelete() and index and validPath(path) and not protected(path,index)
+end
+
+function corgiSpace.canManageNote(path)
+  return corgiSpace.canManagePath(path) and path:sub(-3)==".md"
 end
 
 local function deleteNote(target)
