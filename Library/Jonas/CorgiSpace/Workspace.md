@@ -883,7 +883,7 @@ function app.tabs()
   return strip
 end
 -- One page-docked renderer per library. Keep inline widgets only for old notes.
-app.version="2.6.13"
+app.version="2.6.14"
 
 -- Keep a single progress row outside the page-top slot that SilverBullet
 -- replaces during sync. Only the currently connected anchor may render.
@@ -1070,6 +1070,22 @@ if view and view.define then
 end
 if command and command.define then
   command.define{name="CorgiSpace: Home",run=app.openHome}
+  -- Position 0 is the start of the Markdown *below* the page-top dashboard.
+  -- Let the navigator resolve this Space's index and place the viewport at 0.
+  local custom=config and config.get and config.get({"commands","Navigate: Home"})
+  if not (custom and custom.run) then
+    command.define{name="Navigate: Home",run=function()
+      local client=js and js.window and js.window.client
+      local view=client and client.editorView
+      if view and view.scrollDOM and client.currentName()==app.indexName() and editor.getCurrentEditor()=="page" then
+        -- Reopening the current page can restore its old viewport. No history
+        -- entry or cursor change is needed when the dashboard is already open.
+        view.scrollDOM.scrollTop=0
+        return
+      end
+      editor.navigate({path="",scrollTop=0})
+    end}
+  end
 end
 ```
 
