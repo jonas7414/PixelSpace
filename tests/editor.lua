@@ -102,7 +102,7 @@ for _,group in ipairs(row()) do
 end
 assert(menus["插入"] and menus["段落與清單"] and menus["更多格式與設定"])
 assert(#row()<=15,"keep top level compact")
-for _,label in ipairs({"項目符號","待辦事項","程式碼區塊","警告","移除末欄","側邊目錄","薄荷底"}) do
+for _,label in ipairs({"匯出 PDF 或 HTML","項目符號","待辦事項","程式碼區塊","警告","移除末欄","側邊目錄","薄荷底"}) do
   assert(control(label).onclick)
 end
 control("字級").onchange({target={value="22"}})

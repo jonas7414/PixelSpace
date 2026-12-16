@@ -1,5 +1,16 @@
 # PixelSpace
 
+## v2.6.13 · 匯出 PDF 和 HTML
+
+更新 PixelSpace 或 CorgiSpace 時，一起更新套件清單、Workspace.md、Editor.md、export.js，並保留 pele-1.13.0.js。重新載入後，在筆記工具列點「⋯ → 匯出…」，或在閱讀模式點「匯出本頁」。
+
+- **PDF**　選擇 A4、A3 或 Letter，縮放比例可選 75%、90%、100%、125%。按「匯出」後在瀏覽器列印視窗選「另存為 PDF」。最後的檔名、頁首頁尾、縮放和紙張以瀏覽器設定為準。需要隱藏網址時，請取消列印頁首頁尾。
+- **HTML**　下載可離線閱讀的單一檔案。本機 PNG、JPEG、WebP、AVIF 和 GIF 可嵌入，包含主題拖放圖片與同資料夾相對路徑。外部圖片、父目錄路徑與不支援的媒體請先轉成本機圖片。無法載入的本機圖片或圖表會提示確認。
+- **匯出範圍**　取用目前編輯內容，可選擇是否加上筆記名稱和本機圖片。Mermaid 另轉成靜態圖，解析失敗時保留原始碼。核取方塊保留狀態。只處理單篇，不展開其他頁面或執行 Lua，動態內容可能顯示原始文字。分割閱讀時只匯出主頁。既有「列印 / PDF」維持原功能。
+- **分享前檢查**　HTML 內嵌圖片包含原始檔資料，可能帶有拍攝資訊。請確認筆記文字、圖片及連結適合分享。
+
+測試見 tests/export.mjs。在獨立 Chromium 測試 Space 建立「開發/附件/test.png」，開啟「開發/說明」，以 checkExport(page, outputPrefix) 驗證。測試會改寫該測試頁。PDF 使用 Chromium 列印引擎與 pdftotext 驗證。
+
 ## v2.6.12 · 斜線選單與待辦事項
 
 PixelSpace 和 CorgiSpace 請同步更新各自的 Core.md、Editor.md 和 Workspace.md。重新載入後在一般筆記空白行輸入 `/`，點選「待辦事項」，或等選單反白後按 Enter。輸入文字後按 Enter 續列，空項目再按 Enter 結束。勾選狀態存在 Markdown 筆記內。選取多行用「段落 → 清單 → 待辦事項」可批次轉換，保留既有完成狀態和空行。
@@ -126,7 +137,7 @@ NAS 驗證請在隔離環境分別將 Index page 設成 Home 及 Team/Start，�
 | PixelSpace | `github:jonas7414/PixelSpace@v2-workspace-preview/Library/Jonas/KnowledgeBase.md` | `Library/Jonas/KnowledgeBase/Home` |
 | CorgiSpace | `github:jonas7414/PixelSpace@v2-workspace-preview/Library/Jonas/CorgiSpace.md` | `Library/Jonas/CorgiSpace/Home` |
 
-兩套都使用 SilverBullet 3.0.1 原生 page-top View。更新後重新載入，確認「自訂首頁」旁顯示 v2.6.12。不要只複製 Dashboard.md，View 註冊與事件定義已移至 Workspace.md。
+兩套都使用 SilverBullet 3.0.1 原生 page-top View。更新後重新載入，確認「自訂首頁」旁顯示 v2.6.13。不要只複製 Dashboard.md，View 註冊與事件定義已移至 Workspace.md。
 
 - 個人首頁可保留原文。僅將原有的行內儀表板運算式換成 PixelSpace 的 `<!-- pixelspace-home -->` 或 CorgiSpace 的 `<!-- corgispace-home -->`。適用於 Jonas/Home、Corgi/Home、Clay/Home 或各自的 Index page。保留舊運算式時仍走舊 widget，原生 View 會讓出位置。
 - NAS 自有的 `Library/Jonas/SpaceHomepage.md` 不隨套件更新。若它也在同一頁掛載 View，先備份到 Space 之外，在隔離環境停用重疊的註冊再測。沿用自有 View 時，請讓 refreshOn 包含 `jonas.pixelSpace.foldersChanged` 或 `jonas.corgiSpace.foldersChanged`。使用共用 layout 的舊轉接頁另有儲存後局部更新。

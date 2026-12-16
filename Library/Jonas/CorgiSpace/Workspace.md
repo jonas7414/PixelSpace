@@ -195,6 +195,54 @@ local function enhance(article)
   end
 end
 
+-- The static renderer treats Markdown image URLs as Space-root paths.
+-- Resolve them relative to the page and omit remote media before rendering.
+local function exportMarkdown(source,page)
+  local tree=markdown.parseMarkdown(source)
+  local function visit(node)
+    if node.type=="Image" then
+      local raw=markdown.renderParseTree(node)
+      local label,url=raw:match("^!%[(.-)%]%((.*)%)$")
+      if url then
+        url=url:match("^<(.*)>$") or url
+        if url:sub(1,1)=="/" and url:sub(2,2)~="/" then
+          url=url:sub(2)
+        elseif url:sub(1,1)~="/" and not url:find(":",1,true) then
+          url=(page:match("^(.*/)") or "")..url:gsub("^%./","")
+        end
+        local replacement="〔外部或無法解析的圖片〕"
+        if permitted(url) and not url:find("[%[%]|<>]") then
+          replacement="!["..label.."](<"..url..">)"
+        end
+        node.children=nil
+        node.text=replacement
+      end
+    else
+      for _,child in ipairs(node.children or {}) do visit(child) end
+    end
+  end
+  visit(tree)
+  return markdown.renderParseTree(tree)
+end
+
+function app.exportNote()
+  local page=editor.getCurrentPage()
+  if editor.getCurrentEditor()~="page" or not permitted(page) or page:lower()=="config" then
+    return flash("請先開啟一般筆記。")
+  end
+  local ok=pcall(function()
+    local source=editor.getText()
+    local base="Library/Jonas/CorgiSpace/"
+    local tools=js.importFromSpace(base.."export.js")
+    local html=markdown.markdownToHtml(exportMarkdown(source,page))
+    local pele=nil
+    if html:find('data-lang="mermaid"',1,true) then pele=js.importFromSpace(base.."pele-1.13.0.js") end
+    if page~=editor.getCurrentPage() or source~=editor.getText() then return flash("筆記已變更，請重新匯出。") end
+    tools.openExport(js.window.client,page,source,html,pele)
+  end)
+  if not ok then flash("無法開啟匯出，請檢查主題模組。") end
+end
+
 function app.readMode(other)
   local doc=js.window.document
   local dialog
@@ -213,7 +261,7 @@ function app.readMode(other)
   end
   dialog=dom.dialog{class="psw-dialog psw-reading"..(side and " psw-split" or ""),onclose=function() dialog.remove() end,
     dom.div{class="psw-row",dom.strong{dom.text(editor.getCurrentPage())},btn("返回編輯",function() dialog.close() end),
-      btn("列印 / PDF",function() js.window.print() end)},content}
+      btn("列印 / PDF",function() js.window.print() end),btn("匯出本頁",app.exportNote)},content}
   if side then dialog.appendChild(side) end
   doc.body.appendChild(dialog)
   dialog.showModal()
@@ -835,7 +883,7 @@ function app.tabs()
   return strip
 end
 -- One page-docked renderer per library. Keep inline widgets only for old notes.
-app.version="2.6.12"
+app.version="2.6.13"
 
 -- Keep a single progress row outside the page-top slot that SilverBullet
 -- replaces during sync. Only the currently connected anchor may render.
@@ -1026,6 +1074,22 @@ end
 ```
 
 ```space-style
+dialog.ps-export {box-sizing:border-box;width:min(410px,94vw);max-height:90dvh;padding:20px 22px;border:1px solid var(--ui-surface-border-color);border-radius:15px;box-shadow:0 14px 54px #0003;background:var(--root-background-color);color:var(--root-color);font:14px/1.5 system-ui,sans-serif;margin:auto}
+.ps-export::backdrop {background:#14192366}
+.ps-export header,.ps-export label:not([hidden]),.ps-export footer {display:flex;align-items:center;justify-content:space-between;gap:10px}
+.ps-export header {font-size:17px;font-weight:650;margin-bottom:12px}
+.ps-export label {min-height:44px}
+.ps-export :is(input,select,button) {box-sizing:border-box;background:transparent;border:1px solid var(--ui-surface-border-color);color:inherit;border-radius:7px;font:inherit;padding:6px 10px}
+.ps-export select,.ps-export input:not([type]) {width:55%;min-width:0}
+.ps-export option {color:var(--root-color);background:var(--root-background-color)}
+.ps-export input[type=checkbox] {width:18px;height:18px;accent-color:#326aca;cursor:pointer}
+.ps-export button {cursor:pointer}
+.ps-export header button {border:none;font-size:20px;padding:0 6px}
+.ps-export button:hover {background:#7b859426}
+.ps-export p {font-size:13px;opacity:.8;margin:12px 0}
+.ps-export footer {justify-content:flex-end;padding-top:15px;border-top:1px solid var(--ui-surface-border-color)}
+.ps-export button[type=submit] {background:#2867ce;color:white;border-color:transparent;padding-inline:19px}
+.ps-export button:disabled {opacity:.6}
 .jfi-heading { display:flex; align-items:center; gap:8px; margin:16px 0 10px; }
 .jfi-heading > h2 { margin:0 !important; }
 .jfi-card { position:relative; min-width:0; }

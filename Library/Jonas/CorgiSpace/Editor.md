@@ -439,6 +439,10 @@ local function controls(p,compact,set)
   add(dom.span{class="ps-write-space"})
   tool("↶","復原","undo"); tool("↷","重做","redo")
   add(dropdown("more","⋯","更多格式與設定",{},function(panel)
+    panel.appendChild(button("匯出…","匯出 PDF 或 HTML",function()
+      panel.hidePopover()
+      if corgiSpace.exportNote then corgiSpace.exportNote() else warn("請更新 Workspace 模組。") end
+    end))
     local sizes={{"auto","預設字級"}}
     for i=12,32 do table.insert(sizes,{tostring(i),tostring(i).." px"}) end
     panel.appendChild(dom.small{"顯示設定"})
