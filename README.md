@@ -1,5 +1,16 @@
 # PixelSpace
 
+## v2.6.11 · 圖片縮放與裁切
+
+PixelSpace 和 CorgiSpace 請同步更新各自的套件清單、Editor.md、Workspace.md 和 image-tools.js。重新載入後，在一般筆記編輯器將游標移出圖片連結，點圖片右上角的「⋯」。
+
+- **調整大小**　拖曳預覽右下角或使用滑桿，按「套用」。以原生百分比寬度儲存，例如 `![[開發/附件/image-….png|60%]]`。可選 5% 至 100%，不改檔案。選「還原尺寸」可移除寬度。
+- **裁切圖片**　拖曳四角調整範圍，拖曳框內移動，按「另存並套用」。瀏覽器會將選區另存成同資料夾的 crop-UUID.png，保留目前寬度，只更新這一處連結。動畫會轉成靜態影格。裁切上限為 3,200 萬像素，輸出仍受 maximumDocumentSize 限制。
+- **復原**　按 Ctrl+Z 或 Cmd+Z 可復原連結。原圖、裁切副本都會保留，其他引用不受影響。存檔中切頁可能留下未引用的副本。
+- 適用於 v2.6.9 起由主題拖入「附件」的圖片及其裁切副本。閱讀模式、外部網址和一般 Markdown 圖片不提供此選單。
+
+瀏覽器測試 tests/image_edit.mjs 使用暫存 PNG。依 v2.6.9 的測試方式在全新隔離 Space 執行 checkEdit(page, root)，包含上傳、拖曳、重載、裁切、復原、窄螢幕取消、寫入失敗與筆記變更保護。
+
 ## v2.6.10 · Mermaid 圖表
 
 在一般 Markdown 筆記使用「插入 → Mermaid」，或直接貼入語言為 mermaid 的程式碼區塊。將游標移出區塊即可顯示圖表，進入區塊可修改原始碼。閱讀模式也支援圖表。語法範例見 tests/vfs.mmd。
@@ -98,7 +109,7 @@ NAS 驗證請在隔離環境分別將 Index page 設成 Home 及 Team/Start，�
 | PixelSpace | `github:jonas7414/PixelSpace@v2-workspace-preview/Library/Jonas/KnowledgeBase.md` | `Library/Jonas/KnowledgeBase/Home` |
 | CorgiSpace | `github:jonas7414/PixelSpace@v2-workspace-preview/Library/Jonas/CorgiSpace.md` | `Library/Jonas/CorgiSpace/Home` |
 
-兩套都使用 SilverBullet 3.0.1 原生 page-top View。更新後重新載入，確認「自訂首頁」旁顯示 v2.6.10。不要只複製 Dashboard.md，View 註冊與事件定義已移至 Workspace.md。
+兩套都使用 SilverBullet 3.0.1 原生 page-top View。更新後重新載入，確認「自訂首頁」旁顯示 v2.6.11。不要只複製 Dashboard.md，View 註冊與事件定義已移至 Workspace.md。
 
 - 個人首頁可保留原文。僅將原有的行內儀表板運算式換成 PixelSpace 的 `<!-- pixelspace-home -->` 或 CorgiSpace 的 `<!-- corgispace-home -->`。適用於 Jonas/Home、Corgi/Home、Clay/Home 或各自的 Index page。保留舊運算式時仍走舊 widget，原生 View 會讓出位置。
 - NAS 自有的 `Library/Jonas/SpaceHomepage.md` 不隨套件更新。若它也在同一頁掛載 View，先備份到 Space 之外，在隔離環境停用重疊的註冊再測。沿用自有 View 時，請讓 refreshOn 包含 `jonas.pixelSpace.foldersChanged` 或 `jonas.corgiSpace.foldersChanged`。使用共用 layout 的舊轉接頁另有儲存後局部更新。

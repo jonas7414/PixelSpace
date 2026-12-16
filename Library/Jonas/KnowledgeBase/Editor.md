@@ -582,6 +582,16 @@ local function mount()
   col.prepend(host)
   mountSave(host)
   mountImageDrop(col,host,ctrl.signal)
+  if js.importFromSpace and win.client and win.client.editorView then
+    win.requestAnimationFrame(function()
+      if ctrl.signal.aborted then return end
+      local ok=pcall(function()
+        local tools=js.importFromSpace(themePath.."image-tools.js")
+        if not ctrl.signal.aborted then tools.mount(win.client,col,ctrl.signal) end
+      end)
+      if not ok and not ctrl.signal.aborted then warn("無法載入圖片工具，請檢查主題檔案。") end
+    end)
+  end
   if jonasKB.progress then jonasKB.progress(col,host,ctrl.signal) end
   doc.addEventListener("keydown",function(e)
     if e.key=="Escape" and host.querySelector then
@@ -677,6 +687,34 @@ end
 ```
 
 ```space-style
+.ps-images > button,.ps-image-menu,.ps-image-dialog {
+  position:fixed; z-index:55; border:1px solid #8885; border-radius:12px;
+  color:var(--root-color,CanvasText); background:var(--root-background-color,Canvas);
+  box-shadow:0 4px 18px #0002; font:14px/1.5 system-ui,sans-serif;
+}
+.ps-images > button {width:30px;height:26px;padding:0;cursor:pointer;font:bold 18px/1 system-ui;border-radius:8px}
+.ps-image-menu {padding:4px;display:grid}
+.ps-image-menu button,.ps-image-dialog button {border:none;background:transparent;color:inherit;font:inherit;cursor:pointer;padding:7px 14px;border-radius:8px}
+.ps-image-menu button:hover,.ps-image-dialog button:hover,.ps-images > button:hover {background:#818ca94d}
+.ps-image-dialog {padding:20px;width:min(660px,90vw);box-sizing:border-box;margin:auto;max-height:94dvh;overflow:auto}
+.ps-image-dialog::backdrop {background:#10152694}
+.ps-image-dialog output {float:right;font-variant-numeric:tabular-nums}
+.ps-image-dialog input {width:100%}
+.ps-image-dialog footer {display:flex;justify-content:flex-end;gap:6px;margin:12px 0 4px}
+.ps-image-dialog footer button:first-child {margin-right:auto}
+.ps-image-dialog footer button:last-child {background:#3262cb;color:white}
+.ps-stage {margin:16px auto;position:relative;background:#8882;user-select:none}
+.ps-stage img {display:block;width:100%;height:auto;pointer-events:none}
+.ps-frame {position:absolute;outline:2px solid #528eff;touch-action:none;cursor:nwse-resize}
+.ps-frame.crop {cursor:move;box-shadow:0 0 0 100vmax #1118}
+.ps-stage:has(.crop) {overflow:hidden}
+.ps-frame i {position:absolute;width:16px;height:16px;background:#3262cb;border:2px solid white;border-radius:50%;box-shadow:0 1px 4px #0004}
+.ps-frame [data-dir^="n"] {top:-8px}
+.ps-frame [data-dir^="s"] {bottom:-8px}
+.ps-frame [data-dir$="w"] {left:-8px}
+.ps-frame [data-dir$="e"] {right:-8px}
+.ps-frame [data-dir="nw"],.ps-frame [data-dir="se"] {cursor:nwse-resize}
+.ps-frame [data-dir="ne"],.ps-frame [data-dir="sw"] {cursor:nesw-resize}
 #sb-editor:has(> .ps-writing) { display:flex; flex-direction:column; min-width:0; }
 #sb-editor[data-ps-writing] > .cm-editor {
   flex:1 1 auto; min-height:0;

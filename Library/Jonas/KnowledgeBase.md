@@ -4,6 +4,7 @@ tags: meta/library
 description: PixelSpace pixel-minimal light and dark themes, animated Westie, safe folder deletion and knowledge dashboard for SilverBullet 3.0.
 files:
 - KnowledgeBase/pele-1.13.0.js
+- KnowledgeBase/image-tools.js
 - KnowledgeBase/Core.md
 - KnowledgeBase/Workspace.md
 - KnowledgeBase/Editor.md

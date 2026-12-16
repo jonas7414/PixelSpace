@@ -12,3 +12,12 @@ if "--check" in sys.argv:
         raise SystemExit("Run python3 scripts/sync_editor.py")
 else:
     target.write_text(src)
+
+asset = "image-tools.js"
+source = (root / "KnowledgeBase" / asset).read_bytes()
+copy = root / "CorgiSpace" / asset
+if "--check" in sys.argv:
+    if copy.read_bytes() != source:
+        raise SystemExit("Run python3 scripts/sync_editor.py")
+else:
+    copy.write_bytes(source)
