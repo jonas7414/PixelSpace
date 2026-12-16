@@ -1,3 +1,1 @@
-# CorgiSpace
-
-${corgiSpace.dashboard()}
+<!-- corgispace-home -->

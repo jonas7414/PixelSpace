@@ -52,18 +52,10 @@ function corgiSpace.openSettings()
   editor.navigate("Library/Jonas/CorgiSpace/Settings")
 end
 
-function corgiSpace.openHome()
-  if virtualPage and virtualPage.define then
-    editor.navigate("corgispace:home")
-  else
-    editor.navigate("Library/Jonas/CorgiSpace/Home")
-  end
-end
-
 function corgiSpace.launcher()
   return dom.div {
     class = "corgispace-ui corgispace-actions",
-    dom.button { type = "button", class = "corgispace-button", onclick = corgiSpace.openHome, "開啟首頁" },
+    dom.button { type = "button", class = "corgispace-button", onclick = function() corgiSpace.openHome() end, "開啟首頁" },
     dom.button { type = "button", class = "corgispace-button", onclick = function() theme.setDeviceTheme("Library/Jonas/CorgiSpace/Light") end, "淺色主題" },
     dom.button { type = "button", class = "corgispace-button", onclick = function() theme.setDeviceTheme("Library/Jonas/CorgiSpace/Dark") end, "深色主題" },
     dom.button { type = "button", class = "corgispace-button", onclick = corgiSpace.openSettings, "陪伴設定" }
@@ -86,10 +78,7 @@ end
 if virtualPage and virtualPage.define then
   virtualPage.define {
     pattern = "^corgispace:(home)$",
-    run = function() return "${corgiSpace.dashboard()}" end
+    run = function() return "<!-- corgispace-home -->" end
   }
-end
-if command and command.define then
-  command.define { name = "CorgiSpace: Home", run = corgiSpace.openHome }
 end
 ```

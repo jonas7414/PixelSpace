@@ -2,6 +2,4 @@
 description: CorgiSpace homepage.
 ---
 
-# CorgiSpace
-
-${corgiSpace.dashboard()}
+<!-- corgispace-home -->

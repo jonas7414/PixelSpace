@@ -33,7 +33,7 @@ for mode, other in [("Dark", "Light"), ("Light", "Dark")]:
     themes[mode] = block(file, "space-style")
     assert f'html[data-sb-theme="Library/Jonas/CorgiSpace/{mode}"]' in themes[mode]
 for f in [lib/"Home.md", root/"examples/CorgiHome.md"]:
-    assert f.read_text().strip().endswith("${corgiSpace.dashboard()}")
+    assert f.read_text().strip().endswith("<!-- corgispace-home -->")
 catalog = (root/"REPO.md").read_text()
 assert "github:jonas7414/PixelSpace@main/Library/Jonas/KnowledgeBase.md" in catalog
 assert "github:jonas7414/PixelSpace@main/Library/Jonas/CorgiSpace.md" in catalog
@@ -126,12 +126,12 @@ assert(companion.content().class=="corgispace-panel corgispace-ui")
 local settingsView=registered["jonas.corgispace.settings"]
 assert(settingsView and settingsView.dock=="rhs" and settingsView.command=="CorgiSpace: Settings")
 assert(settingsView.content().class=="corgispace-ui corgispace-settings")
-assert(virtualRegistered["^corgispace:(home)$"].run()=="${corgiSpace.dashboard()}")
-commands["CorgiSpace: Home"].run(); assert(last=="corgispace:home")
+assert(virtualRegistered["^corgispace:(home)$"].run()=="<!-- corgispace-home -->")
+commands["CorgiSpace: Home"].run(); assert(last=="Library/Jonas/CorgiSpace/Home")
 corgiSpace.openSettings(); assert(last=="jonas.corgispace.settings")
 local launch=nodes(corgiSpace.launcher(),"corgispace-button")
 assert(#launch==4)
-launch[1].onclick(); assert(last=="corgispace:home")
+launch[1].onclick(); assert(last=="Library/Jonas/CorgiSpace/Home")
 launch[2].onclick(); assert(last=="Library/Jonas/CorgiSpace/Light")
 launch[3].onclick(); assert(last=="Library/Jonas/CorgiSpace/Dark")
 launch[4].onclick(); assert(last=="jonas.corgispace.settings")

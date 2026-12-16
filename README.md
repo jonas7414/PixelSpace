@@ -1,5 +1,21 @@
 # PixelSpace
 
+## v2.6.1 · 預覽分支的原生首頁
+
+測試請在各自的隔離 Space 更新完整 Library，確認來源為 `v2-workspace-preview`。下方 Install 區段的 main 是正式版。
+
+| 套件 | 預覽安裝來源 | Index page |
+| --- | --- | --- |
+| PixelSpace | `github:jonas7414/PixelSpace@v2-workspace-preview/Library/Jonas/KnowledgeBase.md` | `Library/Jonas/KnowledgeBase/Home` |
+| CorgiSpace | `github:jonas7414/PixelSpace@v2-workspace-preview/Library/Jonas/CorgiSpace.md` | `Library/Jonas/CorgiSpace/Home` |
+
+兩套都使用 SilverBullet 3.0.1 原生 page-top View。更新後重新載入，確認「自訂首頁」旁顯示 v2.6.1。不要只複製 Dashboard.md，View 註冊與事件定義已移至 Workspace.md。
+
+- 個人首頁可保留原文。僅將原有的行內儀表板運算式換成 PixelSpace 的 `<!-- pixelspace-home -->` 或 CorgiSpace 的 `<!-- corgispace-home -->`。適用於 Jonas/Home、Corgi/Home、Clay/Home 或各自的 Index page。保留舊運算式時仍走舊 widget，原生 View 會讓出位置。
+- NAS 自有的 `Library/Jonas/SpaceHomepage.md` 不隨套件更新。若它也在同一頁掛載 View，先備份到 Space 之外，在隔離環境停用重疊的註冊再測。沿用自有 View 時，請讓 refreshOn 包含 `jonas.pixelSpace.foldersChanged` 或 `jonas.corgiSpace.foldersChanged`。使用共用 layout 的舊轉接頁另有儲存後局部更新。
+- 驗收時先冷啟動首頁，再快速往返一般筆記。確認只有一份儀表板，點擊不露出運算式。隱藏和重排區塊後儲存，檢查立即生效、重載後保留、另一 Space 不變。實機閃爍須用瀏覽器確認。
+- 回復時使用 v2.6 提交 `5384cfab3803c1149a1bd337d94d8905f977735f` 的完整 Library，並還原原有 Index page、轉接頁與個人首頁備份。
+
 Minimal pixel-inspired workspace for SilverBullet 3.0: light/dark themes, animated desk, note statistics, folder cards and recently modified notes. CSS-only pixel art and gentle motion; no external assets or server changes.
 
 ## Install
@@ -35,7 +51,7 @@ Install [justyns/silverbullet-ai](https://github.com/justyns/silverbullet-ai) se
 
 ### 首頁資料夾索引
 
-兩套 Dashboard 都能逐層展開資料夾。卡片顯示子樹檔案總數，清單只列目前層級。只有附件的資料夾也會列出，空資料夾不顯示。已使用獨立擴充的 Space 請先在隔離環境驗證，再於切換時停用舊的 `Library/Jonas/FolderIndex.md`，保留 `Library/Jonas/SpaceHomepage.md`。回滾時先還原舊 Dashboard，再啟用獨立索引。
+兩套 Dashboard 都能逐層展開資料夾。卡片顯示子樹檔案總數，清單只列目前層級。只有附件的資料夾也會列出，空資料夾不顯示。已使用獨立擴充的 Space 請先在隔離環境驗證，再於切換時停用舊的 `Library/Jonas/FolderIndex.md`，依下方 v2.6.1 說明確認 `Library/Jonas/SpaceHomepage.md` 是否也在同一頁掛載首頁。回滾時先還原舊 Dashboard，再啟用獨立索引。
 
 ### 筆記編輯工具列
 
@@ -135,7 +151,7 @@ github:jonas7414/PixelSpace@main/Library/Jonas/CorgiSpace.md
 Choose **CorgiSpace Light** or **CorgiSpace Dark** with Theme: Select. For a space-wide
 default use Workbench → Configuration → Appearance → Theme. Open
 `Library/Jonas/CorgiSpace/Home` or create a regular note `Corgi/Home` containing
-`${corgiSpace.dashboard()}` and set that note as Index page. Use **Navigate: Tree**
+`<!-- corgispace-home -->` and set that note as Index page. Use **Navigate: Tree**
 for the native folder tree and **CorgiSpace: Companion** for the optional native
 right sidebar (requires the SilverBullet 3.x view API). Close it using the native
 panel controls; on small screens use the homepage instead.
@@ -160,11 +176,8 @@ for additional browser fixture checks on a working Chromium installation.
 The CorgiSpace library landing page now provides action buttons instead of
 links to theme source. **CorgiSpace: Settings** opens an independent native
 settings sidebar; the existing Settings page is a UI-only fallback.
-**CorgiSpace: Home** opens a read-only virtual homepage (`corgispace:home`)
-when the virtual-page API is available, avoiding routine source expansion
-while navigating. Existing regular note homepages still work. On editable
-pages SilverBullet may reveal the expression when the caret moves into it;
-the ordinary editor's live-preview behavior is intentionally not changed.
+**CorgiSpace: Home** opens the native page-top view on the packaged Home page.
+The old virtual route `corgispace:home` remains available as a marker-only alias.
 
 ### CorgiSpace folder deletion
 

@@ -447,7 +447,7 @@ local function layoutPrefs()
   return prefs
 end
 
-function app.customize()
+function app.customize(onSaved)
   local prefs=layoutPrefs()
   local dialog
   local list=dom.div{}
@@ -474,7 +474,10 @@ function app.customize()
     dom.h2{"自訂首頁"},list,dom.div{class="psw-row",
       btn("還原預設",function() prefs={order={"folders","recent","heat","timer"},hidden={}}; draw() end),
       btn("取消",function() dialog.close() end),
-      btn("儲存",function() clientStore.set(prefix.."layout",prefs); dialog.close(); changed() end)}}
+      btn("儲存",function() clientStore.set(prefix.."layout",prefs)
+        dialog.close()
+        if type(onSaved)=="function" then pcall(onSaved) end
+        changed() end)}}
   js.window.document.body.appendChild(dialog)
   dialog.showModal()
 end
@@ -546,7 +549,18 @@ end
 
 function app.layout(folders,recent,rows)
   local prefs=layoutPrefs()
-  local parts={dom.div{class="psw-row",btn("自訂首頁",app.customize)}}
+  local root
+  local function customize()
+    app.customize(function()
+      -- External home adapters may omit refreshOn. Repaint only their layout.
+      if root.isConnected and editor.getCurrentPage()~="Library/Jonas/CorgiSpace/Home"
+        and space and space.fileExists and space.fileExists("Library/Jonas/SpaceHomepage.md") then
+        local fresh=app.layout(folders,recent,rows)
+        root.replaceWith(fresh)
+      end
+    end)
+  end
+  local parts={dom.div{class="psw-row",btn("自訂首頁",customize),dom.small{dom.text("v"..app.version)}}}
   for _,id in ipairs(prefs.order) do
     if not prefs.hidden[id] then
       if id=="folders" then table.insert(parts,folders)
@@ -555,7 +569,8 @@ function app.layout(folders,recent,rows)
       elseif id=="timer" then table.insert(parts,app.timer()) end
     end
   end
-  return dom.div{class="psw-layout-root",table.unpack(parts)}
+  root=dom.div{class="psw-layout-root",table.unpack(parts)}
+  return root
 end
 
 local resetPet=nil
@@ -638,6 +653,57 @@ function app.tabs()
   if app.library then strip.appendChild(btn("筆記管理",app.library)) end
   strip.appendChild(btn("專注",app.focusClock))
   return strip
+end
+-- One page-docked renderer per library. Keep inline widgets only for old notes.
+app.version="2.6.1"
+local packageHome="Library/Jonas/CorgiSpace/Home"
+local homeMarker="<!-- corgispace-home -->"
+local homeEvents={"jonas.corgiSpace.foldersChanged","jonas.corgiSpace.preferences"}
+-- Only refresh date-dependent UI when the displayed day or light period changes.
+local function period()
+  local hour=tonumber(os.date("%H"))
+  return os.date("%Y-%m-%d")..((hour<6 or hour>=19) and "night" or "day")
+end
+if event and event.listen then
+  local lastPeriod=period()
+  event.listen{name="cron:minutePassed",run=function()
+    local now=period()
+    if now~=lastPeriod then
+      lastPeriod=now
+      event.dispatch(homeEvents[2],{})
+    end
+  end}
+end
+local function matchHome(page)
+  if type(page)~="string" or page=="" then return false end
+  if page==packageHome then return true end
+  if page=="Corgi/Home" or page=="Clay/Home" or page=="corgispace:home" then return true end
+  if not system or not system.getConfig then return false end
+  local index=system.getConfig("indexPage","index")
+  return type(index)=="string" and page==index:gsub("%.md$","")
+end
+function app.homeContent()
+  local page=editor.getCurrentPage()
+  if not matchHome(page) then return nil end
+  local source=editor.getText()
+  if type(source)~="string" or source:find("%$%{%s*[%w_]+%.dashboard%s*%(") then return nil end
+  if page~=packageHome and not source:find(homeMarker,1,true) then return nil end
+  if not app.dashboardNode or editor.getCurrentPage()~=page then return nil end
+  local node=app.dashboardNode()
+  if editor.getCurrentPage()==page then return node end
+end
+function app.dashboard()
+  return widget.new{display="block",content=function() return app.dashboardNode() end,refreshOn=homeEvents}
+end
+function app.openHome()
+  editor.navigate(packageHome)
+end
+if view and view.define then
+  view.define{name="jonas.corgispace.dashboard",title="CorgiSpace",dock="page-top",
+    frame="minimal",defaultOpen=true,content=app.homeContent,refreshOn=homeEvents}
+end
+if command and command.define then
+  command.define{name="CorgiSpace: Home",run=app.openHome}
 end
 ```
 

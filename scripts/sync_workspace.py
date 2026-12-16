@@ -7,6 +7,8 @@ for page in ("Core.md","Workspace.md","FolderActions.md"):
     target=root/"CorgiSpace"/page
     for old,new in [
         (".jkb-westie-scene:not(.jkb-westie-still) .jkb-westie-pet",".corgispace-scene:not(.corgispace-motion-off) .corgispace-pet-toggle"),
+        ('if page=="Jonas/Home" then','if page=="Corgi/Home" or page=="Clay/Home" or page=="corgispace:home" then'),
+        ("pixelSpace.westieChanged","corgiSpace.preferences"),
         ("jonasKB","corgiSpace"),("PixelSpace","CorgiSpace"),("pixelSpace","corgiSpace"),
         ("pixelspace","corgispace"),("Library/Jonas/KnowledgeBase/","Library/Jonas/CorgiSpace/"),
         ("jkb-dashboard","corgispace-dashboard"),("960px","920px")

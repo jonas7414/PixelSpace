@@ -166,14 +166,6 @@ function corgiSpace.dashboardNode()
     }, rows)
   }
 end
-
-function corgiSpace.dashboard()
-  return widget.new {
-    display = "block",
-    content = function() return corgiSpace.dashboardNode() end,
-    refreshOn = {"jonas.corgiSpace.preferences", "jonas.corgiSpace.foldersChanged", "cron:minutePassed"}
-  }
-end
 ```
 
 ```space-style

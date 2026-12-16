@@ -190,39 +190,6 @@ function jonasKB.dashboardNode()
     }, rows)
   }
 end
-
-local dashboardEvents = {"jonas.pixelSpace.foldersChanged", "jonas.pixelSpace.westieChanged"}
-local homePage = "Library/Jonas/KnowledgeBase/Home"
-
--- Keep existing inline dashboards usable without injecting a second view.
-function jonasKB.dashboard()
-  return widget.new { display = "block", content = jonasKB.dashboardNode,
-    refreshOn = dashboardEvents }
-end
-
-function jonasKB.homeContent()
-  local page = editor.getCurrentPage()
-  if page ~= homePage and page ~= "Jonas/Home" then return nil end
-  local source = editor.getText()
-  if type(source) ~= "string" or source:find("jonasKB.dashboard", 1, true) then return nil end
-  if page == "Jonas/Home" and not source:find("<!-- pixelspace-home -->", 1, true) then return nil end
-  return jonasKB.dashboardNode()
-end
-
-if view and view.define then
-  view.define {
-    name = "jonas.pixelspace.dashboard", title = "PixelSpace",
-    dock = "page-top", frame = "minimal", defaultOpen = true,
-    content = jonasKB.homeContent, refreshOn = dashboardEvents
-  }
-end
-
-if command and command.define then
-  command.define {
-    name = "PixelSpace: Home",
-    run = function() editor.navigate(homePage) end
-  }
-end
 ```
 
 ```space-style
