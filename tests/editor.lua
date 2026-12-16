@@ -78,8 +78,27 @@ assert(pop.hidden==false and pop.style.left=="8px" and pop.style.top=="102px")
 selection.isCollapsed=true; document.selectionchange(); frame(); assert(pop.hidden)
 selection.isCollapsed=false; selection.focusNode={}; document.selectionchange(); frame(); assert(pop.hidden)
 local function control(title)
- for _,v in ipairs(row()) do if v.title==title then return v end end
- error(title)
+ local function find(node)
+   if type(node)~="table" then return end
+   if node.title==title then return node end
+   for _,v in ipairs(node) do
+     local hit=find(v)
+     if hit then return hit end
+   end
+ end
+ return assert(find(row()),title)
+end
+local menus={}
+for _,group in ipairs(row()) do
+  if group.tag=="div" and group[2] and group[2].popover=="auto" then
+    assert(group[1].popovertarget==group[2].id)
+    menus[group[1].title]=group[2]
+  end
+end
+assert(menus["插入"] and menus["段落與清單"] and menus["更多格式與設定"])
+assert(#row()<=15,"keep top level compact")
+for _,label in ipairs({"項目符號","待辦事項","程式碼區塊","警告","移除末欄","側邊目錄","薄荷底"}) do
+  assert(control(label).onclick)
 end
 control("字級").onchange({target={value="22"}})
 assert(attributes["--ps-text-size"]=="22px")

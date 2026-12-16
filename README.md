@@ -1,5 +1,14 @@
 # PixelSpace
 
+## v2.6.7 · 筆記工具列
+
+PixelSpace 和 CorgiSpace 請一起更新各自的 Editor.md 和 Workspace.md。編輯區寬度達 850 px 時，頁籤與格式工具合為一列。窄螢幕會把部分操作移至「⋯」。格式選單使用瀏覽器原生 Popover API。
+
+- 「＋」建立快速筆記。「筆記工具」整合本頁管理、目錄、閱讀、並排、知識工具、AI 工作區、筆記管理和專注。
+- 「段落」包含標題、引用、清單和縮排。「插入」包含圖片、程式碼、表格和提示框。
+- 「⋯」可調整字型、字級、色彩、進階工具和收合狀態。收合後按 Aa 展開。
+- 工具圖示可懸停查看說明。點選選單外或按 Esc 關閉。反白工具列和頁籤仍可分別關閉。
+
 ## v2.6.6 · 首頁資料夾與筆記
 
 兩套主題請一起更新各自的 Dashboard.md、Workspace.md 和 FolderActions.md。
@@ -53,7 +62,7 @@ NAS 驗證請在隔離環境分別將 Index page 設成 Home 及 Team/Start，�
 | PixelSpace | `github:jonas7414/PixelSpace@v2-workspace-preview/Library/Jonas/KnowledgeBase.md` | `Library/Jonas/KnowledgeBase/Home` |
 | CorgiSpace | `github:jonas7414/PixelSpace@v2-workspace-preview/Library/Jonas/CorgiSpace.md` | `Library/Jonas/CorgiSpace/Home` |
 
-兩套都使用 SilverBullet 3.0.1 原生 page-top View。更新後重新載入，確認「自訂首頁」旁顯示 v2.6.6。不要只複製 Dashboard.md，View 註冊與事件定義已移至 Workspace.md。
+兩套都使用 SilverBullet 3.0.1 原生 page-top View。更新後重新載入，確認「自訂首頁」旁顯示 v2.6.7。不要只複製 Dashboard.md，View 註冊與事件定義已移至 Workspace.md。
 
 - 個人首頁可保留原文。僅將原有的行內儀表板運算式換成 PixelSpace 的 `<!-- pixelspace-home -->` 或 CorgiSpace 的 `<!-- corgispace-home -->`。適用於 Jonas/Home、Corgi/Home、Clay/Home 或各自的 Index page。保留舊運算式時仍走舊 widget，原生 View 會讓出位置。
 - NAS 自有的 `Library/Jonas/SpaceHomepage.md` 不隨套件更新。若它也在同一頁掛載 View，先備份到 Space 之外，在隔離環境停用重疊的註冊再測。沿用自有 View 時，請讓 refreshOn 包含 `jonas.pixelSpace.foldersChanged` 或 `jonas.corgiSpace.foldersChanged`。使用共用 layout 的舊轉接頁另有儲存後局部更新。

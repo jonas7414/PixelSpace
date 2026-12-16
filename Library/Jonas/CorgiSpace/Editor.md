@@ -213,9 +213,29 @@ corgiSpace.formatSelection=apply
 corgiSpace.capture=snapshot
 corgiSpace.replaceChecked=commit
 
+local strokes={
+  ["復原"]="M9 5 3 11l6 6M4 11h10a6 6 0 0 1 6 6v2",
+  ["重做"]="M15 5l6 6-6 6M20 11H10a6 6 0 0 0-6 6v2",
+  ["插入連結"]="M10 13a5 5 0 0 0 7.5.5l3-3a5 5 0 0 0-7-7L12 5M14 11a5 5 0 0 0-7.5-.5l-3 3a5 5 0 0 0 7 7L12 19",
+  ["行內程式碼"]="M7 7l-5 5 5 5M17 7l5 5-5 5M14 4l-4 16"
+}
+local function glyph(title,label)
+  local path=strokes[title]
+  local doc=js.window.document
+  if not path or not doc.createElementNS then return dom.text(label) end
+  local ns="http://www.w3.org/2000/svg"
+  local svg=doc.createElementNS(ns,"svg")
+  svg.setAttribute("viewBox","0 0 24 24")
+  svg.setAttribute("aria-hidden","true")
+  local line=doc.createElementNS(ns,"path")
+  line.setAttribute("d",path)
+  svg.appendChild(line)
+  return svg
+end
+
 local function button(label,title,callback)
   return dom.button{type="button",title=title,["aria-label"]=title,
-    onmousedown=function(e) e.preventDefault() end,onclick=callback,dom.text(label)}
+    onmousedown=function(e) e.preventDefault() end,onclick=callback,label==title and dom.text(label) or glyph(title,label)}
 end
 local function menu(title,items,selected,change)
   local options={}
@@ -230,38 +250,94 @@ local function menu(title,items,selected,change)
   end,table.unpack(options)}
 end
 
+-- Native popovers stay outside the editor's clipped scroll area. Keep the
+-- trigger and panel together so retiring the toolbar also retires its menus.
+local function dropdown(id,label,title,groups,extra)
+  local target=owner.."-write-"..id
+  local panel=dom.div{id=target,class="ps-write-menu",popover="auto",role="group",["aria-label"]=title}
+  local trigger=dom.button{type="button",title=title,["aria-label"]=title,popovertarget=target,
+    onmousedown=function(e) e.preventDefault() end,dom.text(label)}
+  panel.addEventListener("beforetoggle",function(e)
+    if e.newState~="open" then return end
+    local rect=trigger.getBoundingClientRect()
+    local win=js.window
+    panel.style.left=tostring(math.max(6,math.min(rect.left,win.innerWidth-240))).."px"
+    panel.style.top=tostring(rect.bottom+5).."px"
+    panel.style.maxHeight=tostring(math.max(80,win.innerHeight-rect.bottom-16)).."px"
+  end)
+  for _,group in ipairs(groups) do
+    panel.appendChild(dom.small{group[1]})
+    for i=2,#group do
+      local entry=group[i]
+      panel.appendChild(button(entry[2],entry[2],function()
+        panel.hidePopover()
+        apply(entry[1])
+      end))
+    end
+  end
+  if extra then extra(panel) end
+  return dom.div{class="ps-write-group ps-write-"..id,trigger,panel}
+end
+
 local function controls(p,compact,set)
   local items={}
   local function add(item) table.insert(items,item) end
   local function tool(text,title,kind) add(button(text,title,function() apply(kind) end)) end
+  local function divider() add(dom.span{class="ps-write-divider",["aria-hidden"]="true"}) end
+  local function fold() set("folded",not p.folded) end
+  local colors={{"blue","藍字"},{"red","紅字"},{"mint","薄荷底"},{"amber","琥珀底"}}
+  local ai={{"rewrite","改寫"},{"summary","摘要"},{"translate","翻成繁中"},{"explain","解釋程式碼"}}
   if not compact then
-    add(button(p.folded and "展開工具列" or "收合","切換工具列",function() set("folded",not p.folded) end))
-    if p.folded then return items end
-    add(menu("段落",{{"h0","正文"},{"h1","H1"},{"h2","H2"},{"h3","H3"},{"h4","H4"},{"h5","H5"},{"h6","H6"}},nil,apply))
-    add(menu("字型",{{"auto","主題字型"},{"inter","Inter"},{"noto","Noto Sans TC"},{"mono","JetBrains Mono"},{"serif","襯線體"}},p.font,function(v) set("font",v) end))
-    local sizes={{"auto","預設字級"}}
-    for i=12,32 do table.insert(sizes,{tostring(i),tostring(i).." px"}) end
-    local size=p.size or 17
-    add(button("−","縮小",function() set("size",math.max(12,size-1)) end))
-    add(menu("字級",sizes,p.size and tostring(p.size) or "auto",function(v) set("size",tonumber(v)) end))
-    add(button("+","放大",function() set("size",math.min(32,size+1)) end))
+    if p.folded then return {button("Aa","切換工具列",fold)} end
+    add(dropdown("paragraph","段落","段落與清單",{
+      {"文字",{"h0","正文"},{"quote","引用"},{"h1","標題 1"},{"h2","標題 2"},{"h3","標題 3"},{"h4","標題 4"},{"h5","標題 5"},{"h6","標題 6"}},
+      {"清單",{"bullet","項目符號"},{"number","編號"},{"task","待辦事項"},{"fold","摺疊區塊"},{"indent","縮排"},{"outdent","取消縮排"}}
+    }))
+    divider()
   end
   tool("B","粗體","bold"); tool("I","斜體","italic"); tool("S","刪除線","strike")
-  tool("標記","螢光標記","highlight"); tool("程式","行內程式碼","code"); tool("連結","插入連結","link")
-  if not compact then
-    add(menu("清單",{{"bullet","項目符號"},{"number","編號"},{"task","待辦事項"},{"quote","引用"},{"indent","縮排"},{"outdent","取消縮排"}},nil,apply))
-    add(menu("提示框",{{"note","資訊"},{"warning","警告"},{"error","錯誤"},{"success","成功"},{"important","重點"}},nil,apply))
-    add(menu("表格",{{"row","新增列"},{"col","新增欄"},{"dropRow","移除末列"},{"dropCol","移除末欄"}},nil,apply))
-    add(menu("插入",{{"image","圖片"},{"table","表格"},{"block","程式碼區塊"},{"rule","分隔線"}},nil,apply))
-    tool("復原","復原","undo"); tool("重做","重做","redo")
+  tool("A","螢光標記","highlight"); tool("</>","行內程式碼","code"); tool("↗","插入連結","link")
+  if compact then
+    add(menu("色彩",colors,nil,apply))
+    if system.listCommands()["AI: Open Assistant"] then add(menu("AI",ai,nil,apply)) end
+    return items
   end
-  add(menu("色彩",{{"blue","藍字"},{"red","紅字"},{"mint","薄荷底"},{"amber","琥珀底"}},nil,apply))
-  if not compact then
-    add(menu("進階",{{"fold","摺疊區塊"},{"diagram","Mermaid"},{"snippet","程式碼設定"},{"resize","圖片尺寸"},{"arrange","段落排序"},{"toc","側邊目錄"}},nil,apply))
-  end
+  divider()
+  add(dropdown("insert","插入","插入",{
+    {"內容",{"image","圖片"},{"table","表格"},{"block","程式碼區塊"},{"rule","分隔線"},{"diagram","Mermaid"}},
+    {"提示框",{"note","資訊"},{"warning","警告"},{"error","錯誤"},{"success","成功"},{"important","重點"}},
+    {"編輯表格",{"row","新增列"},{"col","新增欄"},{"dropRow","移除末列"},{"dropCol","移除末欄"}}
+  }))
   if system.listCommands()["AI: Open Assistant"] then
-    add(menu("AI",{{"rewrite","改寫"},{"summary","摘要"},{"translate","翻成繁中"},{"explain","解釋程式碼"}},nil,apply))
+    add(dropdown("ai","AI","AI 文字工具",{{"選取文字",table.unpack(ai)}}))
   end
+  add(dom.span{class="ps-write-space"})
+  tool("↶","復原","undo"); tool("↷","重做","redo")
+  add(dropdown("more","⋯","更多格式與設定",{},function(panel)
+    local sizes={{"auto","預設字級"}}
+    for i=12,32 do table.insert(sizes,{tostring(i),tostring(i).." px"}) end
+    panel.appendChild(dom.small{"顯示設定"})
+    panel.appendChild(menu("字型",{{"auto","主題字型"},{"inter","Inter"},{"noto","Noto Sans TC"},{"mono","JetBrains Mono"},{"serif","襯線體"}},p.font,function(v) set("font",v) end))
+    panel.appendChild(menu("字級",sizes,p.size and tostring(p.size) or "auto",function(v) set("size",tonumber(v)) end))
+    local size=p.size or 17
+    panel.appendChild(button("− 縮小","縮小",function() set("size",math.max(12,size-1)) end))
+    panel.appendChild(button("＋ 放大","放大",function() set("size",math.min(32,size+1)) end))
+    local function option(k,text,cls)
+      local b=button(text,text,function() panel.hidePopover(); apply(k) end)
+      if cls then b.setAttribute("class",cls) end
+      panel.appendChild(b)
+    end
+    panel.appendChild(dom.small{class="ps-narrow","常用操作"})
+    option("undo","復原","ps-narrow"); option("redo","重做","ps-narrow")
+    option("strike","刪除線","ps-narrow"); option("highlight","螢光標記","ps-narrow")
+    option("code","行內程式碼","ps-narrow")
+    panel.appendChild(dom.small{"色彩"})
+    for _,color in ipairs(colors) do option(color[1],color[2]) end
+    panel.appendChild(dom.small{"編輯工具"})
+    option("snippet","程式碼設定"); option("resize","圖片尺寸")
+    option("arrange","段落排序"); option("toc","側邊目錄")
+    panel.appendChild(button("收合工具列","切換工具列",fold))
+  end))
   return items
 end
 
@@ -319,6 +395,12 @@ local function mount()
   if p.size then col.style.setProperty("--ps-text-size",tostring(p.size).."px") end
   col.prepend(host)
   if corgiSpace.progress then corgiSpace.progress(col,host,ctrl.signal) end
+  doc.addEventListener("keydown",function(e)
+    if e.key=="Escape" and host.querySelector then
+      local panel=host.querySelector(".ps-write-menu:popover-open")
+      if panel then panel.hidePopover() end
+    end
+  end,{capture=true,signal=ctrl.signal})
   if not p.floating then return end
   doc.body.appendChild(pop)
   local function position()
@@ -411,29 +493,74 @@ end
 #sb-editor[data-ps-writing] > .cm-editor .cm-content {
   font-family:var(--ps-typeface,var(--editor-font));
 }
-.ps-writing { flex:none; min-width:0; background:var(--root-background-color); }
+.ps-writing { flex:none; display:flex; flex-wrap:wrap; min-width:0; container-type:inline-size; background:var(--root-background-color); }
 .ps-write-row {
-  display:flex; align-items:center; gap:3px; overflow-x:auto; overscroll-behavior-inline:contain;
-  scrollbar-width:thin; box-sizing:border-box; padding:5px 8px; color:var(--root-color);
+  display:flex; align-items:center; gap:2px; overflow-x:auto; overscroll-behavior-inline:contain;
+  scrollbar-width:thin; box-sizing:border-box; padding:4px 12px; color:var(--root-color);
   background:var(--root-background-color); border-bottom:1px solid var(--ui-surface-border-color);
   font:500 13px/1.35 system-ui,sans-serif; white-space:nowrap;
 }
+.ps-writing > :is(.psw-tabs,.ps-write-row) { flex:0 0 100%; min-width:0; box-sizing:border-box; }
+.ps-writing:has(> .psx-progress) { position:relative; padding-bottom:2px; }
+.ps-writing > .psx-progress { position:absolute; bottom:0; left:0; pointer-events:none; }
+@container (min-width:850px) {
+  .ps-writing > .psw-tabs { flex:1 1 260px; }
+  .ps-writing > .psw-tabs + .ps-write-row { flex:0 1 auto; }
+  .ps-writing > .psw-tabs + .ps-write-row::before {
+    content:""; height:16px; width:1px; margin-right:8px; background:var(--ui-surface-border-color);
+  }
+  .ps-writing > .psw-tabs + .ps-write-row .ps-write-space { flex:none; width:12px; }
+}
 .ps-write-row[hidden] { display:none !important; }
 .ps-write-row :is(button,select),.ps-writing-options button {
-  flex:none; color:inherit; border:1px solid transparent; background:transparent;
-  border-radius:5px; font:inherit; padding:4px 8px; cursor:pointer; min-height:33px; min-width:30px;
+  flex:none; color:inherit; border:0; background:transparent; box-sizing:border-box;
+  border-radius:5px; font:inherit; padding:4px 7px; cursor:pointer; min-height:30px; min-width:30px;
 }
-.ps-write-row select,.ps-writing-options button { background:var(--panel-background-color); border-color:var(--ui-surface-border-color); }
-.ps-write-row :is(button,select):hover { background:var(--subtle-background-color); color:var(--ui-accent-color); }
+.ps-write-row :is(button,select):hover,.ps-write-group:has(:popover-open) > button {
+  background:color-mix(in srgb,currentColor 8%,transparent);
+}
 .ps-write-row :is(button,select):focus-visible,.ps-writing-options button:focus-visible { outline:2px solid var(--ui-accent-color); outline-offset:-2px; }
-.ps-write-row button[title="粗體"] { font-weight:800; }
-.ps-write-row button[title="斜體"] { font-family:Georgia,serif; font-style:italic; }
-.ps-write-row button[title="刪除線"] { text-decoration:line-through; }
+.ps-write-row > button[title="粗體"] { font-weight:800; font-size:15px; }
+.ps-write-row > button[title="斜體"] { font:italic 600 16px Georgia,serif; }
+.ps-write-row > button[title="刪除線"] { text-decoration:line-through; }
+.ps-write-row > button[title="螢光標記"] { text-decoration:underline 3px #d2a453; text-underline-offset:3px; }
+.ps-write-row > button[title="行內程式碼"] { font:600 12px monospace; letter-spacing:-1px; }
+.ps-write-row > button:is([title="復原"],[title="重做"],[title="插入連結"]),.ps-write-more > button { font-size:18px; line-height:1; }
+.ps-write-row > button svg { display:block; width:16px; height:16px; fill:none; stroke:currentColor; stroke-width:1.8; stroke-linecap:round; stroke-linejoin:round; margin:auto; }
+body:has(.ps-write-menu:popover-open) .ps-write-pop { display:none; }
+.ps-write-more > button[title] { font-size:0; }
+.ps-write-more > button::before { content:""; display:inline-block; width:3px; height:3px; border-radius:50%; background:currentColor; box-shadow:-5px 0,5px 0; }
+.ps-write-divider { flex:none; height:16px; width:1px; margin-inline:5px; background:var(--ui-surface-border-color); }
+.ps-write-space { flex:1; }
+.ps-write-group { flex:none; }
+.ps-write-group:not(.ps-write-more) > button::after {
+  content:""; display:inline-block; width:5px; height:5px; margin:0 1px 3px 8px;
+  border:solid currentColor; border-width:0 1px 1px 0; transform:rotate(45deg); opacity:.6;
+}
+.ps-write-menu {
+  position:fixed; inset:auto; margin:0; padding:6px; box-sizing:border-box; width:min(234px,calc(100vw - 12px));
+  overflow:auto; overscroll-behavior:contain; background:var(--root-background-color); color:var(--root-color);
+  border:1px solid var(--ui-surface-border-color); border-radius:10px; box-shadow:0 5px 24px #0002,0 1px 4px #0001;
+}
+.ps-write-menu:popover-open { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:2px; }
+.ps-write-menu small { grid-column:1/-1; font-size:11px; color:var(--subtle-color); padding:5px 7px; }
+.ps-write-menu small:not(:first-child) { margin-top:4px; padding-top:9px; border-top:1px solid var(--ui-surface-border-color); }
+.ps-write-menu :is(button,select) { text-align:start; width:100%; }
+.ps-write-menu select { background:var(--panel-background-color); }
+.ps-write-menu option { color:var(--root-color); background:var(--root-background-color); }
+.ps-write-menu .ps-narrow { display:none; }
+@container (max-width:550px) {
+  .ps-writing .ps-write-row { padding-inline:4px; gap:0; }
+  .ps-write-row > button:is([title="復原"],[title="重做"],[title="刪除線"],[title="螢光標記"],[title="行內程式碼"]),.ps-write-divider { display:none; }
+  .ps-write-menu .ps-narrow { display:block; }
+}
+.ps-writing-options button { background:var(--panel-background-color); border:1px solid var(--ui-surface-border-color); }
 .ps-write-pop { position:fixed; z-index:50; max-width:calc(100vw - 16px); border:1px solid var(--ui-surface-border-color); border-radius:9px; box-shadow:0 6px 20px #0002; }
 .ps-writing-options { display:grid; grid-template-columns:repeat(auto-fit,minmax(min(100%,115px),1fr)); gap:5px; margin:8px 0; color:var(--root-color); font:500 13px system-ui,sans-serif; }
 .ps-writing-options button[aria-pressed="true"] { color:var(--ui-accent-contrast-color); background:var(--ui-accent-color); }
 @media (pointer:coarse),(max-width:600px) {
-  .ps-write-row :is(button,select),.ps-writing-options button { min-height:44px; min-width:40px; font-size:16px; }
+  .ps-write-row :is(button,select),.ps-writing-options button { min-height:40px; min-width:36px; }
+  .ps-write-row select { font-size:16px; }
 }
 @media (prefers-reduced-motion:no-preference) {
   .ps-write-row button { transition:background-color .13s ease,color .13s ease; }

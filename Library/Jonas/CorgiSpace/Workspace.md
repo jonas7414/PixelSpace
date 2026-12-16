@@ -811,19 +811,29 @@ function app.tabs()
     return chip
   end
   for _,path in ipairs(list) do strip.appendChild(tab(path)) end
-  strip.appendChild(btn("⋯",function() app.pageMenu(active) end,"管理本頁"))
-  strip.appendChild(btn("快速筆記",app.quickNote))
-  strip.appendChild(btn("目錄",app.outline))
-  strip.appendChild(btn("閱讀",app.readMode))
-  strip.appendChild(btn("並排",app.compare))
-  strip.appendChild(btn("知識工具",app.knowledge))
-  if app.openChat then strip.appendChild(btn("AI 工作區",app.openChat)) end
-  if app.library then strip.appendChild(btn("筆記管理",app.library)) end
-  strip.appendChild(btn("專注",app.focusClock))
+  local function tools()
+    local options,actions={},{}
+    local function item(name,fn)
+      if not fn then return end
+      table.insert(options,{name=name,value=name})
+      actions[name]=fn
+    end
+    item("管理本頁",function() app.pageMenu(active) end)
+    item("目錄",app.outline)
+    item("閱讀",app.readMode)
+    item("並排閱讀",app.compare)
+    item("知識工具",app.knowledge)
+    item("AI 工作區",app.openChat)
+    item("筆記管理",app.library)
+    item("專注",app.focusClock)
+    local pick=editor.filterBox("筆記工具",options)
+    if pick and actions[pick.value] then actions[pick.value]() end
+  end
+  strip.appendChild(dom.div{class="psw-tab-actions",btn("＋",app.quickNote,"快速筆記"),btn("筆記工具",tools,"筆記工具")})
   return strip
 end
 -- One page-docked renderer per library. Keep inline widgets only for old notes.
-app.version="2.6.6"
+app.version="2.6.7"
 
 -- Keep a single progress row outside the page-top slot that SilverBullet
 -- replaces during sync. Only the currently connected anchor may render.
@@ -1033,7 +1043,20 @@ end
 .psw-row button { flex:none; border:1px solid var(--ui-surface-border-color); border-radius:6px; padding:6px 10px; background:var(--panel-background-color); color:inherit; font:inherit; cursor:pointer; }
 .psw-row button:hover,.psw-row button:focus-visible { outline:2px solid var(--ui-accent-color); outline-offset:-2px; }
 .psw-answer { white-space:pre-wrap; overflow-wrap:anywhere; line-height:1.75; }
-.psw-tabs { flex-wrap:nowrap; overflow-x:auto; scrollbar-width:thin; padding-inline:8px; }
+.psw-tabs.psw-row { flex-wrap:nowrap; overflow-x:auto; scrollbar-width:thin; gap:2px; padding:0 8px; border-bottom:1px solid var(--ui-surface-border-color); }
+.psw-tabs .psw-chip { background:transparent; border-radius:0; border-bottom:2px solid transparent; padding-top:2px; max-width:min(220px,65%); color:var(--subtle-color); }
+.psw-tabs .psw-chip[aria-current="page"] { background:transparent; color:var(--root-color); border-color:var(--ui-accent-color); }
+.psw-tabs.psw-row button { border:0; background:transparent; border-radius:5px; padding:5px 8px; min-height:30px; }
+.psw-tabs.psw-row button:hover { background:color-mix(in srgb,currentColor 8%,transparent); outline:none; }
+.psw-tabs .psw-chip button:last-child { padding-inline:5px; opacity:.55; }
+.psw-tabs .psw-chip:hover button:last-child { opacity:1; }
+.psw-tabs.psw-row .psw-tab-actions button:last-child { font:500 12px system-ui,sans-serif; color:var(--subtle-color); }
+.psw-tab-actions button:last-child::after {
+  content:""; display:inline-block; width:5px; height:5px; margin:0 1px 3px 8px;
+  border:solid currentColor; border-width:0 1px 1px 0; transform:rotate(45deg); opacity:.6;
+}
+.psw-tab-actions { display:flex; flex:none; margin-left:auto; position:sticky; right:0; background:var(--root-background-color); font-size:16px; }
+
 .psw-chip { flex:none; gap:0; max-width:100%; border-radius:6px; background:var(--panel-background-color); }
 .psw-chip button { border:0; background:transparent; }
 .psw-chip button:first-child { flex:1 1 auto; white-space:nowrap; text-overflow:ellipsis; max-width:210px; overflow:hidden; min-width:0; }
