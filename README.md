@@ -1,5 +1,14 @@
 # PixelSpace
 
+## v2.6.8 · 筆記儲存狀態
+
+PixelSpace 和 CorgiSpace 請一起更新各自的 Editor.md 和 Workspace.md。一般可編輯筆記沿用 SilverBullet 3.0.1 原生自動儲存。通常在停止輸入約一秒後寫入。主題只顯示狀態，不會額外寫入筆記或保存筆記副本。
+
+- 編輯時顯示「待儲存」或「儲存中」。寫入十秒後仍未收到成功事件，顯示「儲存未確認」。請保留編輯頁，留意系統通知與重試結果。
+- 圓形勾號旁顯示距上次儲存的時間，移到圖示上可查看日期與時間。切頁及重新整理後以該筆記的最後修改時間為準。若無可用時間，顯示「尚未儲存」。
+- 勾號代表目前 Space 的寫入狀態。離線同步模式下仍需另外確認伺服器同步進度。
+- 工具列監聽 editor:pageModified、editor:pageSaving、editor:pageSaved 和 cron:secondPassed。時間優先讀取 3.0.1 客戶端內部的 lastKnownDiskModified，缺少時改讀 currentPageMeta().lastModified。
+
 ## v2.6.7 · 筆記工具列
 
 PixelSpace 和 CorgiSpace 請一起更新各自的 Editor.md 和 Workspace.md。編輯區寬度達 850 px 時，頁籤與格式工具合為一列。窄螢幕會把部分操作移至「⋯」。格式選單使用瀏覽器原生 Popover API。
@@ -62,7 +71,7 @@ NAS 驗證請在隔離環境分別將 Index page 設成 Home 及 Team/Start，�
 | PixelSpace | `github:jonas7414/PixelSpace@v2-workspace-preview/Library/Jonas/KnowledgeBase.md` | `Library/Jonas/KnowledgeBase/Home` |
 | CorgiSpace | `github:jonas7414/PixelSpace@v2-workspace-preview/Library/Jonas/CorgiSpace.md` | `Library/Jonas/CorgiSpace/Home` |
 
-兩套都使用 SilverBullet 3.0.1 原生 page-top View。更新後重新載入，確認「自訂首頁」旁顯示 v2.6.7。不要只複製 Dashboard.md，View 註冊與事件定義已移至 Workspace.md。
+兩套都使用 SilverBullet 3.0.1 原生 page-top View。更新後重新載入，確認「自訂首頁」旁顯示 v2.6.8。不要只複製 Dashboard.md，View 註冊與事件定義已移至 Workspace.md。
 
 - 個人首頁可保留原文。僅將原有的行內儀表板運算式換成 PixelSpace 的 `<!-- pixelspace-home -->` 或 CorgiSpace 的 `<!-- corgispace-home -->`。適用於 Jonas/Home、Corgi/Home、Clay/Home 或各自的 Index page。保留舊運算式時仍走舊 widget，原生 View 會讓出位置。
 - NAS 自有的 `Library/Jonas/SpaceHomepage.md` 不隨套件更新。若它也在同一頁掛載 View，先備份到 Space 之外，在隔離環境停用重疊的註冊再測。沿用自有 View 時，請讓 refreshOn 包含 `jonas.pixelSpace.foldersChanged` 或 `jonas.corgiSpace.foldersChanged`。使用共用 layout 的舊轉接頁另有儲存後局部更新。

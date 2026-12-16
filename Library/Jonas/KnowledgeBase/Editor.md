@@ -214,6 +214,8 @@ jonasKB.capture=snapshot
 jonasKB.replaceChecked=commit
 
 local strokes={
+  ["已儲存"]="M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0M7.5 12l3 3 6-6",
+  ["待儲存"]="M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0M12 6v6l4 2",
   ["復原"]="M9 5 3 11l6 6M4 11h10a6 6 0 0 1 6 6v2",
   ["重做"]="M15 5l6 6-6 6M20 11H10a6 6 0 0 0-6 6v2",
   ["插入連結"]="M10 13a5 5 0 0 0 7.5.5l3-3a5 5 0 0 0-7-7L12 5M14 11a5 5 0 0 0-7.5-.5l-3 3a5 5 0 0 0 7 7L12 19",
@@ -341,6 +343,79 @@ local function controls(p,compact,set)
   return items
 end
 
+-- SilverBullet owns the write and retry cycle. Observe only the active page.
+local saveStatus
+local function elapsed(seconds)
+  if seconds<1 then return "剛剛" end
+  if seconds<60 then return tostring(seconds).." 秒前" end
+  if seconds<3600 then return tostring(math.floor(seconds/60)).." 分鐘前" end
+  if seconds<86400 then return tostring(math.floor(seconds/3600)).." 小時前" end
+  return tostring(math.floor(seconds/86400)).." 天前"
+end
+
+local function diskTime(client)
+  local manager=client.contentManager
+  local ms=manager and manager.lastKnownDiskModified
+  if not ms and client.currentPageMeta then
+    local meta=client.currentPageMeta()
+    if meta and meta.lastModified then ms=js.window.Date.parse(meta.lastModified) end
+  end
+  if type(ms)=="number" and ms>0 then return math.floor(ms/1000) end
+end
+
+local function updateSave(kind,e)
+  local status=saveStatus
+  if not status or not status.node.isConnected then return end
+  local client=js.window.client
+  if client.currentName()~=status.page then return end
+  if e and type(e.data)=="string" and e.data~=status.page then return end
+  local now=os.time()
+  if kind=="modified" then
+    status.dirty=true
+  elseif kind=="saving" then
+    status.started=now
+    status.dirty=false
+  elseif kind=="saved" then
+    status.started=nil
+    status.at=diskTime(client) or now
+  end
+  local state,text
+  if status.started and now-status.started>=10 then
+    state,text="unknown","儲存未確認"
+  elseif status.dirty then
+    state,text="dirty","待儲存"
+  elseif status.started then
+    state,text="saving","儲存中"
+  -- The view reducer can still expose the previous flag in pageSaved.
+  -- A newer edit is tracked separately by status.dirty above.
+  elseif kind~="saved" and client.ui.viewState.unsavedChanges then
+    state,text="dirty","待儲存"
+  elseif status.at then
+    state,text="saved",elapsed(math.max(0,now-status.at))
+  else
+    state,text="new","尚未儲存"
+  end
+  if status.state==state and status.text==text then return end
+  status.state,status.text=state,text
+  status.node.setAttribute("data-state",state)
+  status.label.textContent=text
+  local title=state=="saved" and "上次儲存："..text or text
+  if status.at then title=title.." · "..os.date("%Y-%m-%d %H:%M:%S",status.at) end
+  status.node.setAttribute("title",title)
+  status.node.setAttribute("aria-label",title)
+end
+
+local function mountSave(host)
+  local client=js.window.client
+  if not client or not client.ui or not client.ui.viewState or not host.querySelector then return end
+  local label=dom.span{}
+  local node=dom.span{class="ps-save-status",role="img",glyph("已儲存",""),glyph("待儲存",""),label}
+  local actions=host.querySelector(".psw-tab-actions")
+  if actions then actions.prepend(node) else host.prepend(node) end
+  saveStatus={node=node,label=label,page=client.currentName(),at=diskTime(client)}
+  updateSave()
+end
+
 -- Keep the toolbar outside the virtualized document, above its own scroller.
 local generation=0
 local dispose
@@ -368,6 +443,7 @@ local function mount()
   pop.hidden=true
   local ctrl=js.new(win.AbortController)
   local function retire()
+    saveStatus=nil
     ctrl.abort()
     pop.remove()
     host.remove()
@@ -394,6 +470,7 @@ local function mount()
   if p.font~="auto" then col.style.setProperty("--ps-typeface",fonts[p.font]) end
   if p.size then col.style.setProperty("--ps-text-size",tostring(p.size).."px") end
   col.prepend(host)
+  mountSave(host)
   if jonasKB.progress then jonasKB.progress(col,host,ctrl.signal) end
   doc.addEventListener("keydown",function(e)
     if e.key=="Escape" and host.querySelector then
@@ -477,6 +554,10 @@ if event and event.listen then
     doc.addEventListener(stop,function() observer.disconnect() end,{once=true})
     refresh()
   end}
+  event.listen{name="editor:pageModified",run=function() updateSave("modified") end}
+  event.listen{name="editor:pageSaving",run=function(e) updateSave("saving",e) end}
+  event.listen{name="editor:pageSaved",run=function(e) updateSave("saved",e) end}
+  event.listen{name="cron:secondPassed",run=function() updateSave() end}
   event.listen{name="editor:pageLoaded",run=refresh}
   event.listen{name="editor:pageReloaded",run=refresh}
   event.listen{name="editor:documentLoaded",run=refresh}
@@ -493,6 +574,16 @@ end
 #sb-editor[data-ps-writing] > .cm-editor .cm-content {
   font-family:var(--ps-typeface,var(--editor-font));
 }
+.ps-save-status {
+  display:inline-flex; flex:none; align-items:center; justify-content:center; gap:5px; padding-inline:7px;
+  color:var(--subtle-color); font:500 12px/1.4 system-ui,sans-serif; font-variant-numeric:tabular-nums;
+  white-space:nowrap; cursor:default; user-select:none;
+}
+.ps-writing > .ps-save-status { min-height:28px; margin-left:auto; }
+.ps-save-status svg { width:15px; height:15px; fill:none; stroke:currentColor; stroke-linecap:round; stroke-linejoin:round; stroke-width:1.8; }
+.ps-save-status[data-state="saved"] svg:first-child { color:var(--ui-accent-color); }
+.ps-save-status[data-state="saved"] svg:nth-child(2),.ps-save-status:not([data-state="saved"]) svg:first-child { display:none; }
+.ps-save-status[data-state="unknown"] { color:var(--ui-accent-color); font-weight:650; }
 .ps-writing { flex:none; display:flex; flex-wrap:wrap; min-width:0; container-type:inline-size; background:var(--root-background-color); }
 .ps-write-row {
   display:flex; align-items:center; gap:2px; overflow-x:auto; overscroll-behavior-inline:contain;

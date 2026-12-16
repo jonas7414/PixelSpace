@@ -116,6 +116,52 @@ page="Work/Test"; events["editor:pageLoaded"](); frame()
 assert(attributes["--ps-text-size"]=="22px")
 print("PASS: "..ownerName.." Markdown, history, guards, AI confirmation, toolbar settings and navigation")
 
+do
+  local oldDiv,clock=dom.div,os.time
+  local now=1700000000
+  os.time=function() return now end
+  local manager={lastKnownDiskModified=now*1000}
+  js.window.client={currentName=function() return page end,contentManager=manager,ui={viewState={unsavedChanges=false}}}
+  dom.div=function(t)
+    local el=oldDiv(t)
+    if t.class=="ps-writing" then el.querySelector=function() end end
+    return el
+  end
+  events["editor:pageLoaded"](); frame()
+  local host=ids[hostId]
+  local badge=host[#host]
+  assert(badge.class=="ps-save-status")
+  local function check(state,text)
+    events["cron:secondPassed"]()
+    assert(badge["data-state"]==state and badge[3].textContent==text,text)
+  end
+  check("saved","剛剛")
+  now=now+59;check("saved","59 秒前")
+  now=now+1;check("saved","1 分鐘前")
+  now=now+3540;check("saved","1 小時前")
+  now=now+82800;check("saved","1 天前")
+  events["editor:pageModified"]()
+  check("dirty","待儲存")
+  events["editor:pageSaving"]()
+  check("saving","儲存中")
+  events["editor:pageSaved"]({data="Other"})
+  now=now+11;check("unknown","儲存未確認")
+  events["editor:pageSaving"]()
+  events["editor:pageModified"]()
+  events["editor:pageSaved"]()
+  check("dirty","待儲存")
+  events["editor:pageSaving"]()
+  manager.lastKnownDiskModified=now*1000
+  events["editor:pageSaved"]()
+  check("saved","剛剛")
+  manager.lastKnownDiskModified=nil
+  events["editor:pageLoaded"]();frame()
+  host=ids[hostId]; badge=host[#host]
+  check("new","尚未儲存")
+  js.window.client=nil
+  dom.div,os.time=oldDiv,clock
+  print("PASS: save status timing, unknown write, newer edit, wrong page and missing timestamp")
+end
 document.documentElement["data-sb-theme"]="Library/Other/Light"
 events["editor:pageLoaded"](); frame()
 assert(not ids[hostId] and not attributes["--ps-text-size"])
