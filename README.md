@@ -1,5 +1,16 @@
 # PixelSpace
 
+## v2.6.9 · 拖放圖片
+
+PixelSpace 和 CorgiSpace 請一起更新各自的 Editor.md 和 Workspace.md。開啟可編輯的一般 Markdown 筆記，從電腦拖入一張或多張圖片。
+
+- 放在正文會依放開位置插入。放在筆記工具列會依原本游標位置插入。多張圖以換行分隔，一次插入所有連結。
+- 例如在「開發/說明」拖入圖片，原檔會存進「開發/附件/」，使用 image- 加隨機 UUID 命名，並以 SilverBullet 的圖片連結嵌入。根目錄筆記共用該 Space 根目錄的「附件/」。
+- PNG、JPEG、GIF、WebP 和 AVIF 需瀏覽器可解碼。每張沿用 maximumDocumentSize 限制，預設 10 MiB。請將圖片與其他檔案分開拖入。剪貼簿和檔案樹仍沿用原生操作。
+- 上傳期間若切頁或改動內容，會停止插入。部分寫入後中斷或復原連結，已存的附件仍保留。路徑含方括號、井字號或直線時不會自動產生連結。
+
+瀏覽器回歸測試見 tests/image_drop.mjs。請只在隔離的 Chromium 測試 Space 執行，建立內容為 hello 的「開發/說明」並開啟，傳入 Playwright page 和 Space 根目錄呼叫 checkImageDrop。
+
 ## v2.6.8 · 筆記儲存狀態
 
 PixelSpace 和 CorgiSpace 請一起更新各自的 Editor.md 和 Workspace.md。一般可編輯筆記沿用 SilverBullet 3.0.1 原生自動儲存。通常在停止輸入約一秒後寫入。主題只顯示狀態，不會額外寫入筆記或保存筆記副本。
@@ -71,7 +82,7 @@ NAS 驗證請在隔離環境分別將 Index page 設成 Home 及 Team/Start，�
 | PixelSpace | `github:jonas7414/PixelSpace@v2-workspace-preview/Library/Jonas/KnowledgeBase.md` | `Library/Jonas/KnowledgeBase/Home` |
 | CorgiSpace | `github:jonas7414/PixelSpace@v2-workspace-preview/Library/Jonas/CorgiSpace.md` | `Library/Jonas/CorgiSpace/Home` |
 
-兩套都使用 SilverBullet 3.0.1 原生 page-top View。更新後重新載入，確認「自訂首頁」旁顯示 v2.6.8。不要只複製 Dashboard.md，View 註冊與事件定義已移至 Workspace.md。
+兩套都使用 SilverBullet 3.0.1 原生 page-top View。更新後重新載入，確認「自訂首頁」旁顯示 v2.6.9。不要只複製 Dashboard.md，View 註冊與事件定義已移至 Workspace.md。
 
 - 個人首頁可保留原文。僅將原有的行內儀表板運算式換成 PixelSpace 的 `<!-- pixelspace-home -->` 或 CorgiSpace 的 `<!-- corgispace-home -->`。適用於 Jonas/Home、Corgi/Home、Clay/Home 或各自的 Index page。保留舊運算式時仍走舊 widget，原生 View 會讓出位置。
 - NAS 自有的 `Library/Jonas/SpaceHomepage.md` 不隨套件更新。若它也在同一頁掛載 View，先備份到 Space 之外，在隔離環境停用重疊的註冊再測。沿用自有 View 時，請讓 refreshOn 包含 `jonas.pixelSpace.foldersChanged` 或 `jonas.corgiSpace.foldersChanged`。使用共用 layout 的舊轉接頁另有儲存後局部更新。

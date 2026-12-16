@@ -58,6 +58,115 @@ local function commit(s,a,b,replacement,start,finish)
   editor.focus()
 end
 
+-- External raster files only. Let the native handlers keep tree drags,
+-- plain text, links, clipboard paste and non-image uploads.
+local imageExt={["image/png"]="png",["image/jpeg"]="jpg",["image/gif"]="gif",
+  ["image/webp"]="webp",["image/avif"]="avif"}
+local function mountImageDrop(col,host,signal)
+  local win=js.window
+  local client=win.client
+  if not client or not client.editorView then return end
+  local view=client.editorView
+  local busy=false
+  local opts={capture=true,signal=signal}
+  local function external(e)
+    local dt=e.dataTransfer
+    return dt and dt.types.includes("Files") and not dt.types.includes("application/x-sb-space-file")
+      and (view.dom.contains(e.target) or host.contains(e.target))
+  end
+  local function clear() col.removeAttribute("data-ps-drop") end
+  col.addEventListener("dragover",function(e)
+    if busy or not external(e) then return end
+    local items=e.dataTransfer.items
+    for i=1,items.length do
+      local item=items[i]
+      if item and imageExt[item.type] then
+        e.preventDefault()
+        e.dataTransfer.dropEffect="copy"
+        col.setAttribute("data-ps-drop","ready")
+        return
+      end
+    end
+  end,opts)
+  col.addEventListener("dragleave",function(e)
+    if not busy and (not e.relatedTarget or not col.contains(e.relatedTarget)) then clear() end
+  end,opts)
+  col.addEventListener("drop",function(e)
+    if not busy then clear() end
+    if not external(e) then return end
+    -- Keep this capture synchronous. In Space Lua even table.insert can
+    -- yield before stopImmediatePropagation and trigger a second upload.
+    local files,hasImage={},false
+    local list=e.dataTransfer.files
+    local i=0
+    while i<list.length do
+      local file=list.item(i)
+      i=i+1
+      files[i]=file
+      if imageExt[file.type] then hasImage=true end
+    end
+    if e.eventPhase==0 then return end
+    if not hasImage then
+      if host.contains(e.target) then e.preventDefault() end
+      return
+    end
+    e.preventDefault()
+    e.stopImmediatePropagation()
+    if busy then return warn("請等上一批圖片上傳完成。") end
+    local page=client.currentName()
+    local original=view.state.sliceDoc(0)
+    local at=host.contains(e.target) and view.state.selection.main.head
+      or view.posAtCoords({x=e.clientX,y=e.clientY},false)
+    if type(at)~="number" then return warn("請將圖片拖到筆記文字區。") end
+    if not allowed() or client.isReadOnlyMode() then return warn("目前無法編輯此頁。") end
+    local limit=tonumber(config.get("maximumDocumentSize",10))
+    if not limit or limit<=0 then return warn("請確認附件大小限制。") end
+    for _,file in ipairs(files) do
+      if not imageExt[file.type] then return warn("請將圖片與其他檔案分開拖入。") end
+      if file.size==0 or file.size>limit*1024*1024 then return warn("圖片為空或超過 "..limit.." MiB 限制。") end
+    end
+    local folder=(page:match("^(.*/)") or "").."附件/"
+    if folder:find("[%[%]|#]") then return warn("目前路徑無法建立圖片連結。") end
+    local function active()
+      return not signal.aborted and client.currentName()==page and not client.isReadOnlyMode()
+        and view.state.sliceDoc(0)==original
+    end
+    if busy or not active() then return warn("筆記已變更或正在上傳，請重新拖入。") end
+    local links={}
+    busy=true
+    col.setAttribute("data-ps-drop","uploading")
+    local reason="圖片上傳失敗"
+    local ok=pcall(function()
+      for _,file in ipairs(files) do
+        local ext=imageExt[file.type]
+        local path=folder.."image-"..win.crypto.randomUUID().."."..ext
+        reason="無法讀取圖片"
+        local bitmap=win.createImageBitmap(file)
+        bitmap.close()
+        local data=js.new(win.Uint8Array,file.arrayBuffer())
+        assert(data.byteLength==file.size)
+        reason="無法檢查附件路徑"
+        assert(space.fileExists(path)==false)
+        reason="筆記已切換或變更"
+        assert(active())
+        reason="無法寫入附件"
+        assert(space.writeDocument(path,data)~=false)
+        table.insert(links,"![["..path.."]]")
+      end
+      reason="筆記已切換或變更"
+      assert(active())
+      local insert=table.concat(links,"\n")
+      view.dispatch({changes={from=at,to=at,insert=insert},selection={anchor=at+#insert},scrollIntoView=true})
+      view.focus()
+    end)
+    busy=false
+    if not signal.aborted then clear() end
+    if not ok then
+      warn(reason.."，未插入連結。"..(#links>0 and "已寫入 "..#links.." 張至 "..folder or ""))
+    end
+  end,opts)
+end
+
 local tick=string.char(96)
 local marks={bold="**",italic="_",strike="~~",highlight="==",code=tick}
 local function mark(s,token)
@@ -445,6 +554,7 @@ local function mount()
   local function retire()
     saveStatus=nil
     ctrl.abort()
+    col.removeAttribute("data-ps-drop")
     pop.remove()
     host.remove()
     if col.getAttribute("data-ps-writing")==owner then
@@ -471,6 +581,7 @@ local function mount()
   if p.size then col.style.setProperty("--ps-text-size",tostring(p.size).."px") end
   col.prepend(host)
   mountSave(host)
+  mountImageDrop(col,host,ctrl.signal)
   if jonasKB.progress then jonasKB.progress(col,host,ctrl.signal) end
   doc.addEventListener("keydown",function(e)
     if e.key=="Escape" and host.querySelector then
@@ -574,6 +685,13 @@ end
 #sb-editor[data-ps-writing] > .cm-editor .cm-content {
   font-family:var(--ps-typeface,var(--editor-font));
 }
+#sb-editor[data-ps-drop] > .cm-editor { outline:2px dashed var(--ui-accent-color); outline-offset:-4px; }
+#sb-editor[data-ps-drop] > .ps-writing::after {
+  content:"放開以上傳圖片"; position:absolute; inset:0; z-index:5; pointer-events:none;
+  display:grid; place-items:center; color:var(--ui-accent-color); background:var(--root-background-color);
+  font:500 14px system-ui,sans-serif;
+}
+#sb-editor[data-ps-drop="uploading"] > .ps-writing::after { content:"正在上傳圖片…"; }
 .ps-save-status {
   display:inline-flex; flex:none; align-items:center; justify-content:center; gap:5px; padding-inline:7px;
   color:var(--subtle-color); font:500 12px/1.4 system-ui,sans-serif; font-variant-numeric:tabular-nums;
@@ -584,7 +702,7 @@ end
 .ps-save-status[data-state="saved"] svg:first-child { color:var(--ui-accent-color); }
 .ps-save-status[data-state="saved"] svg:nth-child(2),.ps-save-status:not([data-state="saved"]) svg:first-child { display:none; }
 .ps-save-status[data-state="unknown"] { color:var(--ui-accent-color); font-weight:650; }
-.ps-writing { flex:none; display:flex; flex-wrap:wrap; min-width:0; container-type:inline-size; background:var(--root-background-color); }
+.ps-writing { position:relative; flex:none; display:flex; flex-wrap:wrap; min-width:0; container-type:inline-size; background:var(--root-background-color); }
 .ps-write-row {
   display:flex; align-items:center; gap:2px; overflow-x:auto; overscroll-behavior-inline:contain;
   scrollbar-width:thin; box-sizing:border-box; padding:4px 12px; color:var(--root-color);
