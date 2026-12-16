@@ -1,5 +1,27 @@
 # PixelSpace
 
+## v2.6.3 · 首頁索引與冷啟動測試版
+
+兩套主題的內容查詢已解除區域變數對 index.contentPages 的遮蔽。請一起更新 Workspace.md 與 Dashboard.md。原生 View 儲存後使用現有事件刷新，舊轉接頁直接更新版面，兩者都不再探測 SpaceHomepage.md。
+
+啟動時若 SilverBullet 3.0.1 客戶端的內部旗標 widgetReadyDispatched 明確為 false，原生首頁先不掛載，等待 [maybeDispatchWidgetsReady](https://github.com/silverbulletmd/silverbullet/blob/1a4e3ad61b2ae696cdb33790a7282b5a30a5e63d/client/client.ts) 觸發的 widget 重建。沒有此旗標時照常渲染。這可能推遲首次出現時間，需核對冷啟動結果。若仍有缺口，請保留取樣紀錄。
+
+### 隔離測試
+
+1. 在與 v2.6.2 相同的合成筆記 Space 等待索引完成。以相同的首頁排除條件比較直接查詢和 jonasKB.homeRows({}) 或 corgiSpace.homeRows({}) 的名稱集合，使用空清單排除備援。原測試資料預期 7 / 5。
+2. 分別測試 Home、Team/Start 及套件原生首頁。停用外部轉接頁，儲存後確認只有一個儀表板，沒有 SpaceHomepage.md 404。再測試舊轉接頁單獨掛載。
+3. 使用隔離、已登入的 Playwright 頁面，每次冷啟動建立新 context，在 goto 前安裝探針。首次出現 .jfi 起觀察 3500 ms，不要在這段時間點擊或切頁。F5 後可再次讀取。事件陣列依序為毫秒、page-top 數、儀表板數、索引數、外層節點序號、儀表板節點序號及啟動旗標。對照首次出現時間與缺口，DOM 取樣不等同實際可見畫面。
+
+```js
+import {installHomeProbe, readHomeProbe} from "./tests/home_probe.mjs";
+await installHomeProbe(page);
+await page.goto(homeURL);
+console.log(await readHomeProbe(page));
+await page.reload();
+console.log(await readHomeProbe(page));
+```
+
+探針的合成測試可用 `node --test tests/home_probe.test.mjs` 執行，不能替代瀏覽器驗收。回退基準為 `758375d`。
 ## v2.6.2 · 預覽分支的原生首頁
 
 修正 SilverBullet 3.0.1 實際首頁與 Lua 設定不同步的情況。優先採用 [Client.getIndexRef](https://github.com/silverbulletmd/silverbullet/blob/1a4e3ad61b2ae696cdb33790a7282b5a30a5e63d/client/client.ts)，其次讀取啟動設定的 indexPage，最後才使用 system.getConfig。前兩項依賴 3.0.1 客戶端內部實作。首頁判斷、編輯工具、刪除保護和 AI 候選使用相同的路徑。索引為空或查詢失敗時，以當前檔案清單暫列最近筆記，索引恢復後再以索引為準。暫列範圍可能和索引不同，沒有讀取筆記正文。
@@ -13,7 +35,7 @@ NAS 驗證請在隔離環境分別將 Index page 設成 Home 及 Team/Start，�
 | PixelSpace | `github:jonas7414/PixelSpace@v2-workspace-preview/Library/Jonas/KnowledgeBase.md` | `Library/Jonas/KnowledgeBase/Home` |
 | CorgiSpace | `github:jonas7414/PixelSpace@v2-workspace-preview/Library/Jonas/CorgiSpace.md` | `Library/Jonas/CorgiSpace/Home` |
 
-兩套都使用 SilverBullet 3.0.1 原生 page-top View。更新後重新載入，確認「自訂首頁」旁顯示 v2.6.2。不要只複製 Dashboard.md，View 註冊與事件定義已移至 Workspace.md。
+兩套都使用 SilverBullet 3.0.1 原生 page-top View。更新後重新載入，確認「自訂首頁」旁顯示 v2.6.3。不要只複製 Dashboard.md，View 註冊與事件定義已移至 Workspace.md。
 
 - 個人首頁可保留原文。僅將原有的行內儀表板運算式換成 PixelSpace 的 `<!-- pixelspace-home -->` 或 CorgiSpace 的 `<!-- corgispace-home -->`。適用於 Jonas/Home、Corgi/Home、Clay/Home 或各自的 Index page。保留舊運算式時仍走舊 widget，原生 View 會讓出位置。
 - NAS 自有的 `Library/Jonas/SpaceHomepage.md` 不隨套件更新。若它也在同一頁掛載 View，先備份到 Space 之外，在隔離環境停用重疊的註冊再測。沿用自有 View 時，請讓 refreshOn 包含 `jonas.pixelSpace.foldersChanged` 或 `jonas.corgiSpace.foldersChanged`。使用共用 layout 的舊轉接頁另有儲存後局部更新。

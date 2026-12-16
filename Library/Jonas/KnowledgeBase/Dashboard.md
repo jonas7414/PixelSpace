@@ -136,7 +136,7 @@ local function folderIndex(inventory)
   return host
 end
 
-function jonasKB.dashboardNode()
+function jonasKB.dashboardNode(nativeHome)
   local inventory = space.listFiles()
   local rows = jonasKB.homeRows(inventory)
   local recent = {}
@@ -182,7 +182,7 @@ function jonasKB.dashboardNode()
     }, dom.div {
     dom.h2 { "最近更新" },
     dom.div { class = "jkb-list", table.unpack(recent) }
-    }, rows)
+    }, rows, nativeHome)
   }
 end
 ```

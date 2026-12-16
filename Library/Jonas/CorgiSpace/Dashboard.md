@@ -117,7 +117,7 @@ local function folderIndex(inventory)
   return host
 end
 
-function corgiSpace.dashboardNode()
+function corgiSpace.dashboardNode(nativeHome)
   local prefs = corgiSpace.preferences()
   local inventory = space.listFiles()
   local rows = corgiSpace.homeRows(inventory)
@@ -158,7 +158,7 @@ function corgiSpace.dashboardNode()
     }, dom.div {
     dom.h2 { "最近筆記" },
     dom.div { class = "corgispace-list", table.unpack(recent) }
-    }, rows)
+    }, rows, nativeHome)
   }
 end
 ```

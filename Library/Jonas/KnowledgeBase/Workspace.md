@@ -300,9 +300,9 @@ end
 
 -- Reuse the folder inventory during startup if the content index is not ready.
 function app.homeRows(inventory)
-  local index=app.indexName()
+  local homePath=app.indexName()
   local function include(name)
-    return name~=index and name~="Jonas/Home" and name~="Corgi/Home" and name~="Clay/Home"
+    return name~=homePath and name~="Jonas/Home" and name~="Corgi/Home" and name~="Clay/Home"
   end
   local ok,rows=pcall(function()
     return query[[
@@ -320,7 +320,7 @@ function app.homeRows(inventory)
   end
   for _,file in ipairs(inventory) do
     local path=file.name
-    if eligible(path,index) and include(path:sub(1,-4)) then
+    if eligible(path,homePath) and include(path:sub(1,-4)) then
       local t=tonumber(file.lastModified) or 0
       if t>100000000000 then t=math.floor(t/1000) end
       table.insert(out,{name=path:sub(1,-4),lastModified=t>0 and os.date("%Y-%m-%d",t) or "",stamp=t})
@@ -606,14 +606,14 @@ function app.focusClock()
   dialog.showModal()
 end
 
-function app.layout(folders,recent,rows)
+function app.layout(folders,recent,rows,nativeHome)
   local prefs=layoutPrefs()
   local root
   local function customize()
     app.customize(function()
-      -- External home adapters may omit refreshOn. Repaint only their layout.
-      if root.isConnected and editor.getCurrentPage()~="Library/Jonas/KnowledgeBase/Home"
-        and space and space.fileExists and space.fileExists("Library/Jonas/SpaceHomepage.md") then
+      -- The native view owns its refresh. External callers need a local
+      -- repaint, regardless of the adapter filename or filesystem access.
+      if nativeHome~=true and root.isConnected then
         local fresh=app.layout(folders,recent,rows)
         root.replaceWith(fresh)
       end
@@ -714,7 +714,7 @@ function app.tabs()
   return strip
 end
 -- One page-docked renderer per library. Keep inline widgets only for old notes.
-app.version="2.6.2"
+app.version="2.6.3"
 local packageHome="Library/Jonas/KnowledgeBase/Home"
 local homeMarker="<!-- pixelspace-home -->"
 local homeEvents={"jonas.pixelSpace.foldersChanged","jonas.pixelSpace.westieChanged"}
@@ -742,11 +742,16 @@ end
 function app.homeContent()
   local page=editor.getCurrentPage()
   if not matchHome(page) then return nil end
+  -- 3.0.1 sets this flag immediately before rebuilding all widget hosts.
+  -- Avoid constructing a dashboard in the host about to be discarded.
+  -- A missing flag on other runtimes does not block the view.
+  local client=js and js.window and js.window.client
+  if client and client.widgetReadyDispatched==false then return nil end
   local source=editor.getText()
   if type(source)~="string" or source:find("%$%{%s*[%w_]+%.dashboard%s*%(") then return nil end
   if page~=packageHome and not source:find(homeMarker,1,true) then return nil end
   if not app.dashboardNode or editor.getCurrentPage()~=page then return nil end
-  local node=app.dashboardNode()
+  local node=app.dashboardNode(true)
   if editor.getCurrentPage()==page then return node end
 end
 function app.dashboard()

@@ -7,11 +7,37 @@ do
   local marker="<!-- "..ownerName.."-home -->"
   local personal=isCorgi and "Clay/Home" or "Jonas/Home"
   local change=isCorgi and "jonas.corgiSpace.foldersChanged" or "jonas.pixelSpace.foldersChanged"
-  assert(app.version=="2.6.2" and home.dock=="page-top" and home.defaultOpen and home.frame=="minimal")
+  assert(app.version=="2.6.3" and home.dock=="page-top" and home.defaultOpen and home.frame=="minimal")
   local docks=0
   for _,v in pairs(views) do if v.dock=="page-top" then docks=docks+1 end end
   assert(docks==1 and home.refreshOn[1]==change and app.dashboard().refreshOn[1]==change)
   for _,e in ipairs(home.refreshOn) do assert(e~="cron:minutePassed") end
+  -- SilverBullet resolves index inside the query's lexical scope. The Lua
+  -- fixture must fail if the host function binds a local with that name.
+  local baseQuery=query
+  local function scopeQuery(source)
+    assert(source:find("index.contentPages()",1,true))
+    for level=2,12 do
+      local info=debug.getinfo(level,"f")
+      if not info then break end
+      if info.func==app.homeRows then
+        local slot=1
+        while true do
+          local name=debug.getlocal(level,slot)
+          if not name then break end
+          if name=="index" then error("shadowed query namespace") end
+          slot=slot+1
+        end
+        return {{name="IndexedOnly",lastModified="2026-12-16"}}
+      end
+    end
+    error("homeRows stack frame missing")
+  end
+  query=scopeQuery
+  local indexed=app.homeRows({})
+  assert(#indexed==1 and indexed[1].name=="IndexedOnly","index namespace hidden or inventory used")
+  query=baseQuery
+  print("PASS: "..ownerName.." unshadowed query scope and empty inventory")
   local reads=0
   query=function() reads=reads+1; return {} end
   local body=marker
@@ -22,7 +48,11 @@ do
   body=nil
   assert(home.content()==nil and reads==0)
   body=marker
+  js.window.client={widgetReadyDispatched=false}
+  assert(home.content()==nil and reads==0,"avoid rendering into pre-rebuild host")
+  js.window.client.widgetReadyDispatched=true
   local mounted=home.content()
+  js.window.client=nil
   assert(mounted and reads==1)
   local function layout(root)
     for _,child in ipairs(root) do
@@ -30,7 +60,7 @@ do
     end
   end
   local original=layout(mounted)
-  assert(original and #original==5 and original[1][2][1]=="v2.6.2")
+  assert(original and #original==5 and original[1][2][1]=="v2.6.3")
   local fired=0
   event.dispatch=function(key)
     assert(key==change)
@@ -91,14 +121,28 @@ do
   system.getConfig=function() return "Other/Home.md" end
   assert(home.content())
   page=personal
-  docs["Library/Jonas/SpaceHomepage.md"]="fixture"
+  local fileExists=space.fileExists
+  local probes,swaps=0,0
+  space.fileExists=function(path)
+    if path=="Library/Jonas/SpaceHomepage.md" then probes=probes+1 end
+    return fileExists(path)
+  end
+  local native=layout(home.content())
+  native.replaceWith=function() swaps=swaps+1 end
+  native[1][1].onclick()
+  dialog[3][3].onclick()
+  assert(swaps==0 and probes==0 and fired==2)
+  -- No file probe, even for an adapter installed under a different name.
+
   local legacy=layout(app.dashboardNode())
   local swapped=nil
   legacy.replaceWith=function(fresh) swapped=fresh end
   event.dispatch=function(key) assert(key==change) end
   legacy[1][1].onclick()
   dialog[3][1].onclick(); dialog[3][3].onclick()
-  assert(swapped and #swapped==5)
+  assert(swapped and #swapped==5 and probes==0)
+  space.fileExists=fileExists
+  print("PASS: "..ownerName.." boot gate, native save and adapter save without file probes")
   page=pkg
   query=function() page="Away"; return {} end
   assert(not home.content())
