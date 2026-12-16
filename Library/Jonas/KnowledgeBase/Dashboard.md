@@ -146,6 +146,7 @@ function jonasKB.dashboardNode(nativeHome,forceListing)
   local recent = {}
   for i=1,math.min(#rows,10) do recent[i]=noteButton(rows[i]) end
   local topFolders = contents("",inventory)
+  if jonasKB.rememberHome then jonasKB.rememberHome(#rows,#topFolders) end
   if #recent == 0 then
     table.insert(recent, dom.div { class = "jkb-empty", "尚無筆記，或索引仍在建立中。" })
   end

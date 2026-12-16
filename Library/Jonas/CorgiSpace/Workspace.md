@@ -714,29 +714,120 @@ function app.tabs()
   return strip
 end
 -- One page-docked renderer per library. Keep inline widgets only for old notes.
-app.version="2.6.4"
+app.version="2.6.5"
 
--- During first sync SilverBullet replaces the listing-backed page slot
--- twice. The index-backed rebuild will call dashboardNode again.
+-- Keep a single progress row outside the page-top slot that SilverBullet
+-- replaces during sync. Only the currently connected anchor may render.
+local loading
+local countsKey=prefix.."lastHomeCounts"
+function app.rememberHome(notes,folders)
+  local win=js and js.window
+  if not win or not win.client or win.client.pageListSource~="index" then return end
+  win.requestAnimationFrame(function()
+    local old=clientStore.get(countsKey)
+    if type(old)~="table" or old.notes~=notes or old.folders~=folders then
+      clientStore.set(countsKey,{notes=notes,folders=folders})
+    end
+  end)
+end
+
+local function startLoading(page)
+  local win=js.window
+  local doc=win.document
+  local col=doc and doc.getElementById("sb-editor")
+  if not col or not win.MutationObserver or not col.querySelector then return end
+  if loading then
+    if loading.page==page and (loading.preview or loading.row.isConnected) then return loading end
+    loading.stop()
+  end
+  local state={page=page}
+  local id="corgispace-home-progress"
+  local previous=doc.getElementById(id)
+  if previous then previous.dispatchEvent(js.new(win.Event,"ps-retire")) end
+  local label=dom.span{role="status","正在建立首頁索引…"}
+  local function request()
+    state.requested=true
+    if state.show then state.show() end
+  end
+  local row=dom.div{id=id,class="psw-row psw-home-loading",label,btn("立即顯示",request)}
+  local observer,timer
+  local function stop()
+    if loading~=state then return end
+    loading=nil
+    observer.disconnect()
+    win.clearTimeout(timer)
+    row.remove()
+    if state.preview then state.preview.remove() end
+    state.show=nil
+  end
+  state.row=row
+  state.stop=stop
+  loading=state
+  row.addEventListener("ps-retire",stop,{once=true})
+  observer=js.new(win.MutationObserver,function()
+    if loading~=state then return end
+    if win.client.currentName()~=page or col.querySelector(".corgispace-dashboard:not(.psw-home-preview) .jfi") then
+      stop()
+    elseif state.preview then
+      -- Core clears the slot before the indexed view has finished rendering.
+      -- Keep the live fallback until the replacement is actually mounted.
+      if not state.preview.isConnected then
+        local slot=col.querySelector(".sb-page-slot-page-top")
+        if slot then slot.prepend(state.preview) end
+      end
+    elseif not row.isConnected then
+      stop()
+    elseif state.requested and state.show then
+      state.show()
+    end
+  end)
+  col.prepend(row)
+  observer.observe(col,{childList=true,subtree=true})
+  timer=win.setTimeout(function()
+    if loading~=state then return end
+    if not state.show or win.client.currentName()~=page then stop() else request() end
+  end,10000)
+  state.timer=timer
+  win.requestAnimationFrame(function()
+    if loading~=state then return end
+    local old=clientStore.get(countsKey)
+    if type(old)=="table" and type(old.notes)=="number" and type(old.folders)=="number" then
+      label.textContent="正在更新… 上次："..old.notes.." 篇筆記，"..old.folders.." 個頂層資料夾"
+    end
+  end)
+  return state
+end
+
 function app.pendingHome(nativeHome)
   local win=js and js.window
   local client=win and win.client
   if not client or client.pageListSource~="listing" or not win.setTimeout then return nil end
   local page=editor.getCurrentPage()
-  local pending,timer
+  local state=startLoading(page)
+  local pending,timer,busy
   local function show()
-    if not pending.isConnected or editor.getCurrentPage()~=page then return end
+    if busy or (state and state.preview) or not pending.isConnected or editor.getCurrentPage()~=page then return end
+    busy=true
     if timer then win.clearTimeout(timer); timer=nil end
     local dashboard=app.dashboardNode(nativeHome,true)
     if pending.isConnected and editor.getCurrentPage()==page then
+      if state and nativeHome and loading==state then
+        state.preview=dashboard
+        dashboard.classList.add("psw-home-preview")
+        state.row.remove()
+        win.clearTimeout(state.timer)
+      end
       pending.replaceWith(dashboard)
     end
   end
-  pending=dom.div{class="psw-row psw-home-loading",
-    dom.span{role="status","正在建立首頁索引…"},btn("立即顯示",show)}
-  -- A stalled index must not block the file-list fallback. Normal startup
-  -- uses the new page slot immediately, without waiting for the timeout.
-  timer=win.setTimeout(show,10000)
+  if state then
+    pending=dom.div{class="psw-home-anchor"}
+    state.show=show
+  else
+    pending=dom.div{class="psw-row psw-home-loading",
+      dom.span{role="status","正在建立首頁索引…"},btn("立即顯示",show)}
+    timer=win.setTimeout(show,10000)
+  end
   return pending
 end
 local packageHome="Library/Jonas/CorgiSpace/Home"
@@ -763,6 +854,22 @@ local function matchHome(page)
   if page=="Corgi/Home" or page=="Clay/Home" or page=="corgispace:home" then return true end
   return page==app.indexName()
 end
+-- Prime a marked home before the first widget rebuild. Ordinary pages,
+-- inline dashboards and warm clients do not need a progress row.
+if event and event.listen then
+  event.listen{name="system:ready",run=function()
+    local win=js and js.window
+    local client=win and win.client
+    if not client or client.fullIndexCompleted~=false then return end
+    local page=editor.getCurrentPage()
+    if not matchHome(page) then return end
+    local source=editor.getText()
+    if type(source)=="string" and source:find(homeMarker,1,true)
+       and not source:find("%$%{%s*[%w_]+%.dashboard%s*%(") then
+      startLoading(page)
+    end
+  end}
+end
 function app.homeContent()
   local page=editor.getCurrentPage()
   if not matchHome(page) then return nil end
@@ -772,8 +879,12 @@ function app.homeContent()
   local client=js and js.window and js.window.client
   if client and client.widgetReadyDispatched==false then return nil end
   local source=editor.getText()
-  if type(source)~="string" or source:find("%$%{%s*[%w_]+%.dashboard%s*%(") then return nil end
-  if page~=packageHome and not source:find(homeMarker,1,true) then return nil end
+  if type(source)~="string" or source:find("%$%{%s*[%w_]+%.dashboard%s*%(")
+     or (page~=packageHome and not source:find(homeMarker,1,true)) then
+    -- An unmarked page can still have a separate legacy dashboard view.
+    if loading and loading.page==page and loading.preview then loading.stop() end
+    return nil
+  end
   if not app.dashboardNode or editor.getCurrentPage()~=page then return nil end
   local node=app.dashboardNode(true)
   if editor.getCurrentPage()==page then return node end
@@ -796,6 +907,8 @@ end
 ```space-style
 .psw-row,.psw-chip { display:flex; align-items:center; gap:4px; min-width:0; }
 .psw-row { padding:5px 0; flex-wrap:wrap; font:500 13px/1.5 system-ui,sans-serif; color:var(--root-color); }
+#sb-editor > .psw-home-loading { flex:none; padding:8px 14px; gap:10px; }
+#sb-editor > .psw-home-loading::before { content:""; width:12px; height:12px; background:var(--ui-accent-color); border-radius:3px; }
 .psw-row button { flex:none; border:1px solid var(--ui-surface-border-color); border-radius:6px; padding:6px 10px; background:var(--panel-background-color); color:inherit; font:inherit; cursor:pointer; }
 .psw-row button:hover,.psw-row button:focus-visible { outline:2px solid var(--ui-accent-color); outline-offset:-2px; }
 .psw-answer { white-space:pre-wrap; overflow-wrap:anywhere; line-height:1.75; }

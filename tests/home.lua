@@ -7,7 +7,7 @@ do
   local marker="<!-- "..ownerName.."-home -->"
   local personal=isCorgi and "Clay/Home" or "Jonas/Home"
   local change=isCorgi and "jonas.corgiSpace.foldersChanged" or "jonas.pixelSpace.foldersChanged"
-  assert(app.version=="2.6.4" and home.dock=="page-top" and home.defaultOpen and home.frame=="minimal")
+  assert(app.version=="2.6.5" and home.dock=="page-top" and home.defaultOpen and home.frame=="minimal")
   local docks=0
   for _,v in pairs(views) do if v.dock=="page-top" then docks=docks+1 end end
   assert(docks==1 and home.refreshOn[1]==change and app.dashboard().refreshOn[1]==change)
@@ -60,7 +60,7 @@ do
     end
   end
   local original=layout(mounted)
-  assert(original and #original==5 and original[1][2][1]=="v2.6.4")
+  assert(original and #original==5 and original[1][2][1]=="v2.6.5")
   local fired=0
   event.dispatch=function(key)
     assert(key==change)
@@ -148,8 +148,74 @@ do
   local stale=home.content()
   stale.replaceWith=function() error("mounted after navigation") end
   page="Away"; timeout(); page=personal
+  -- A page-top replacement must reuse the editor-owned status and redirect
+  -- the button to the most recent mount, without retaining note data.
+  local savedWindow,savedNew=js.window,js.new
+  local row,observe,closed,complete
+  local editorHost={
+    prepend=function(v) assert(not row); row=v end,
+    querySelector=function(selector)
+      if selector==".sb-page-slot-page-top" then
+        return {prepend=function(v) assert(v==replacement); v.isConnected=true end}
+      end
+      return complete
+    end
+  }
+  js.window={
+    client={pageListSource="index",currentName=function() return page end},
+    requestAnimationFrame=function(fn) fn() end,
+    setTimeout=savedWindow.setTimeout,clearTimeout=savedWindow.clearTimeout,
+    document={getElementById=function(id) if id=="sb-editor" then return editorHost end end},
+    MutationObserver=true
+  }
+  js.new=function(_,fn)
+    observe=fn
+    return {observe=function() end,disconnect=function() closed=true end}
+  end
+  app.rememberHome(17,3)
+  js.window.client.pageListSource="listing"
+  local first=app.dashboardNode()
+  assert(first.class=="psw-home-anchor" and row[1].textContent:find("17",1,true))
+  local previousBody=body
+  body=""
+  assert(not home.content() and row.isConnected,"unmarked adapter owns its progress")
+  body=previousBody
+  first.isConnected=false
+  local second=app.dashboardNode()
+  second.replaceWith=function(v) replacement=v end
+  replacement=nil
+  row[2].onclick()
+  assert(layout(replacement) and row.isConnected)
+  complete=true
+  observe()
+  assert(closed and not row.isConnected)
+  row=nil;complete=nil;closed=nil
+  local pending=home.content()
+  pending.replaceWith=function(v) replacement=v end
+  local div=dom.div
+  dom.div=function(t)
+    local v=div(t)
+    v.classList={add=function(name) assert(name=="psw-home-preview") end}
+    return v
+  end
+  timeout()
+  dom.div=div
+  assert(layout(replacement) and not row.isConnected)
+  replacement.isConnected=false
+  observe()
+  assert(replacement.isConnected and not closed,"retain fallback during slot rebuild")
+  complete=true
+  observe()
+  assert(closed and not replacement.isConnected,"retire preview after indexed mount")
+  row=nil;complete=nil;closed=nil
+  app.dashboardNode()
+  page="Away";observe()
+  assert(closed and not row.isConnected)
+  page=personal
+  js.window,js.new=savedWindow,savedNew
   js.window.client=nil
   js.window.setTimeout,js.window.clearTimeout=savedSet,savedClear
+  print("PASS: "..ownerName.." persistent home status, cached counts and observer cleanup")
   print("PASS: "..ownerName.." listing, indexed mount, manual and timeout fallback, detached and stale pages")
   local fileExists=space.fileExists
   local probes,swaps=0,0
