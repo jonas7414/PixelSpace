@@ -19,9 +19,11 @@ function safeTree(html) {
       continue
     }
     const attr = name=>el.getAttribute(name) || ''
-    const href=attr('href'), src=attr('src'), alt=attr('alt'), width=el.style.width
+    const href=attr('href'), src=attr('src'), alt=attr('alt'), width=el.style.width||(/^\d+$/.test(attr('width'))?attr('width')+'px':'')
+    const tint=el.localName==='span'&&el.className.match(/^(?:p|psx-(?:blue|red|amber|mint))$/)?.[0]
     const checked=el.hasAttribute('checked'), type=attr('type'), lang=attr('data-lang')
     for (const name of el.getAttributeNames()) el.removeAttribute(name)
+    if(tint)el.className=tint
     if (el.localName==='a' && /^https?:\/\/|^mailto:|^#/i.test(href)) {
       el.setAttribute('href',href)
       el.rel='noopener noreferrer'
@@ -63,7 +65,7 @@ async function embed(img,client) {
   test.src=url
   await test.decode()
   img.src=url
-  return true
+  return test
 }
 
 async function build(html,client,pele,opts) {
@@ -218,22 +220,44 @@ export function openExport(client,page,source,html,pele,english=false) {
 // Share a frozen, inert document tree. Never post raw Markdown or page paths.
 async function snapshot(html,client,pele,images,heading) {
   const tree=safeTree(html).content
+  for(const span of Array.from(tree.children).filter(el=>el.matches('span.p'))){
+    const p=document.createElement('p')
+    p.append(...span.childNodes)
+    span.replaceWith(p)
+  }
   for(const a of tree.querySelectorAll('a')) a.replaceWith(document.createTextNode(a.textContent))
-  for(const input of tree.querySelectorAll('input')) input.replaceWith(input.checked?'[x] ':'[ ] ')
+  for(const input of tree.querySelectorAll('input')){
+    const task=document.createElement('span')
+    task.className=input.checked?'task checked':'task'
+    task.textContent=input.checked?'[x] ':'[ ] '
+    input.replaceWith(task)
+  }
   for(const img of tree.querySelectorAll('img')) {
-    if (!images || !(await embed(img,client))) {img.replaceWith('〔—〕');continue}
-    await img.decode()
-    img.src=raster(img)
-    for(const k of img.getAttributeNames()) if(k!=='src')img.removeAttribute(k)
+    // The template's ownerDocument is inert. Rasterize the already decoded
+    // Image returned by embed, not the detached element in the template.
+    const decoded=images&&await embed(img,client)
+    if(!decoded){img.replaceWith('〔—〕');continue}
+    img.src=raster(decoded)
+    for(const k of img.getAttributeNames()) if(k!=='src'&&k!=='style')img.removeAttribute(k)
   }
   for(const pre of tree.querySelectorAll('pre[data-diagram]')){
     pre.querySelectorAll('br').forEach(br=>br.replaceWith('\n'))
     try {
       const {svg}=pele.render(pre.textContent.replaceAll('\u00a0',' '))
       const img=new Image()
-      img.src='data:image/svg+xml;charset=utf-8,'+encodeURIComponent(svg)
+      const diagram=new DOMParser().parseFromString(svg,'image/svg+xml').documentElement
+      const palette=getComputedStyle(document.documentElement)
+      for(const [token,key] of Object.entries({bg:'root-background-color',fg:'root-color',muted:'subtle-color',accent:'ui-accent-color'})){
+        const value=palette.getPropertyValue('--'+key).trim()
+        if(/^#[0-9a-f]{6}$/i.test(value))diagram.style.setProperty('--pele-'+token,value)
+      }
+      for(const [token,percent] of Object.entries({line:75,surface:6,'surface-alt':12,border:45})){
+        diagram.style.setProperty('--pele-'+token,'color-mix(in srgb,var(--pele-fg) '+percent+'%,var(--pele-bg))')
+      }
+      img.src='data:image/svg+xml;charset=utf-8,'+encodeURIComponent(new XMLSerializer().serializeToString(diagram))
       await img.decode()
       img.src=raster(img)
+      img.className='diagram'
       pre.replaceWith(img)
     } catch {throw Error('diagram')}
   }
@@ -254,8 +278,10 @@ async function snapshot(html,client,pele,images,heading) {
   }
   function encode(el){
     if(el.nodeType!==1)return el.nodeType===3?el.textContent:''
-    if(el.localName==='img')return ['img',el.src]
-    return [el.localName,Array.from(el.childNodes,encode)]
+    if(el.localName==='img')return ['img',el.src,el.className==='diagram'?'diagram':el.style.width]
+    const node=[el.localName,Array.from(el.childNodes,encode)]
+    if(el.localName==='span'&&el.className)node.push(el.className)
+    return node
   }
   const note=['div',Array.from(tree.childNodes,encode)]
   return {tree,note}
@@ -278,7 +304,14 @@ async function post(action,fields){
 // A live link carries the private key. Editors only need its public counterpart.
 async function seal(note,recipient,raw){
   const dark=document.documentElement.dataset.sbTheme?.endsWith('/Dark')||false
-  const plain=enc.encode(JSON.stringify({note,dark}))
+  // Send only bounded preferences, never the editor DOM or custom CSS.
+  const editor=document.querySelector('#sb-editor .cm-content')
+  const style=editor&&getComputedStyle(editor)
+  const family=style?.fontFamily||''
+  const font=family.includes('Noto Sans TC')?'noto':family.includes('Noto Serif TC')?'serif':
+    family.includes('JetBrains Mono')?'mono':'inter'
+  const size=Math.round(parseFloat(style?.fontSize)||17)
+  const plain=enc.encode(JSON.stringify({note,dark,font,size}))
   if(plain.length>6000000)throw Error('size')
   const iv=crypto.getRandomValues(new Uint8Array(12))
   let key,header=new Uint8Array()

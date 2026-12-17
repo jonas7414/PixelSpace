@@ -239,7 +239,7 @@ if event and event.listen then
     if not saved or not e then return end
     local name=type(e.data)=="table" and e.data[2] and e.data[2].name or e.data
     if name~=saved.page then return end
-    local tools=js.importFromSpace("Library/Jonas/CorgiSpace/export.js?v=bundle-"..app.version)
+    local tools=js.importFromSpace("Library/Jonas/CorgiSpace/export.js?v=appearance-"..app.version)
     tools.syncSaved(js.window.client,saved.page,saved.text,function()
       return shareRender(saved.page,saved.text)
     end,app.english)
@@ -253,7 +253,7 @@ function app.shareNote()
   end
   local source=editor.getText()
   local ok=pcall(function()
-    local tools=js.importFromSpace("Library/Jonas/CorgiSpace/export.js?v=bundle-"..app.version)
+    local tools=js.importFromSpace("Library/Jonas/CorgiSpace/export.js?v=appearance-"..app.version)
     local canShare,data=pcall(shareRender,page,source)
     if not canShare then data={} end
     if page~=editor.getCurrentPage() or source~=editor.getText() then return flash(tr("筆記已變更，請重試。","Note changed. Try again.")) end

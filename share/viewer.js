@@ -7,14 +7,25 @@ const hex=bytes=>Array.from(new Uint8Array(bytes),n=>n.toString(16).padStart(2,'
 function render(value,depth=0){
   if(depth>80) throw Error()
   if(typeof value==='string')return document.createTextNode(value)
-  const [tag,children]=value
+  const [tag,children,format]=value
   if(tag==='img'&&typeof children==='string'&&/^data:image\/png;base64,[a-zA-Z0-9+/]+=*$/.test(children)){
     const image=new Image()
+    if(format==='diagram')image.className='diagram'
+    else if(typeof format==='string'&&/^\d{1,4}(?:\.\d{1,3})?(px|%)$/.test(format))image.style.width=format
     image.src=children
     return image
   }
   if(!tags.has(tag)||!Array.isArray(children))throw Error()
   const el=document.createElement(tag)
+  if(tag==='span'&&['task','task checked'].includes(format)){
+    el.className=format
+    el.setAttribute('role','checkbox')
+    el.setAttribute('aria-checked',String(format==='task checked'))
+    el.setAttribute('aria-readonly','true')
+    el.textContent=format==='task checked'?'✓':''
+    return el
+  }
+  if(tag==='span'&&['psx-blue','psx-red','psx-mint','psx-amber'].includes(format))el.className=format
   if(tag==='details')el.open=true
   for(const child of children)el.append(render(child,depth+1))
   return el
@@ -71,6 +82,8 @@ async function load(){
     document.documentElement.classList.toggle('dark',data.dark===true)
     title.textContent=out.theme+(live?' · 自動同步':' · 分享筆記')
     time.textContent='有效至 '+new Date(out.expires*1000).toLocaleString()
+    root.dataset.font=['inter','mono','serif','noto'].includes(data.font)?data.font:'inter'
+    root.style.fontSize=(Number.isInteger(data.size)&&data.size>=12&&data.size<=32?data.size:17)+'px'
     root.replaceChildren(note)
     revision=out.revision
     clearTimeout(timer)
