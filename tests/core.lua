@@ -18,6 +18,9 @@ do
   writeMock("abc"); perform("blue"); assert(docText=='<span class="psx-blue">abc</span>')
   writeMock("abc"); slash[ownerName.."-fold"](); assert(docText:find("<details>",1,true))
   writeMock(""); slash[ownerName.."-diagram"](); assert(docText:find("flowchart LR",1,true))
+  for id,header in pairs({gantt="gantt",mindmap="mindmap",sequence="sequenceDiagram"}) do
+    writeMock(""); slash[ownerName.."-"..id](); assert(docText:find("mermaid\n"..header.."\n",1,true))
+  end
   action="lua"; manual="1"; writeMock("print(1)"); perform("snippet"); assert(docText:find("pscode:1:1",1,true))
   writeMock("first\n\nsecond"); perform("arrange")
   local group=dialog[2][1][1]

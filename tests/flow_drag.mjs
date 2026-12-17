@@ -1,3 +1,4 @@
+import {openShare} from './share.mjs'
 import assert from 'node:assert/strict'
 import {verifyVfs} from './mermaid.mjs'
 export async function checkDrag(page,pack){
@@ -7,7 +8,7 @@ export async function checkDrag(page,pack){
   const box=page.locator('dialog.ps-drag-flow')
   const open=async()=>{
     await chart.scrollIntoViewIfNeeded()
-    await page.getByRole('button',{name:'流程圖選項'}).first().click()
+    await page.getByRole('button',{name:'圖表選項'}).first().click()
     await page.getByText('拖曳編輯',{exact:true}).click()
     await box.locator('.pele-node').first().waitFor()
   }
@@ -91,7 +92,7 @@ export async function checkDrag(page,pack){
   await click('自動排列')
   await click('取消')
   assert.equal(await read(),text)
-  await page.locator('.psw-tab-actions').getByText('分享',{exact:true}).click()
+  await openShare(page)
   const preview=page.locator('.ps-share-preview img')
   await preview.waitFor()
   assert.ok(await preview.evaluate(img=>img.src.startsWith('data:image/png')))

@@ -16,6 +16,15 @@ export function proxy(port,sb,share){
   }).listen(port,'127.0.0.1')
 }
 
+export async function openShare(page){
+  const actions=page.locator('.psw-tab-actions').first()
+  await actions.getByText('筆記工具',{exact:true}).waitFor()
+  assert.equal(await page.locator('.psw-tab-actions').getByText('分享',{exact:true}).count(),0)
+  await page.locator('.ps-write-row [popovertarget$="-write-more"]').first().click()
+  await page.locator('.ps-write-menu:popover-open').getByText('分享…',{exact:true}).click()
+  await page.locator('dialog.ps-share').waitFor()
+}
+
 export async function checkShare(page,browser,pack,dark) {
   assert.equal(new URL(page.url()).hostname,'127.0.0.1')
   const note='---\nprivate: DO_NOT_SHARE\n---\n# Demo\n\nHello **World**\n\n<!-- HIDDEN -->\n\n[link](https://example.invalid/secret)\n\n'+String.fromCharCode(96).repeat(3)+'mermaid\nflowchart TD\n  A --> B\n'+String.fromCharCode(96).repeat(3)
@@ -31,7 +40,7 @@ export async function checkShare(page,browser,pack,dark) {
       return original.call(this,url,...args)
     }
   })
-  await page.locator('.psw-tab-actions').getByText('分享',{exact:true}).click()
+  await openShare(page)
   const dialog=page.locator('dialog.ps-share')
   await dialog.waitFor()
   await dialog.locator('article h1').waitFor()
@@ -91,7 +100,7 @@ export async function checkShare(page,browser,pack,dark) {
         v.dispatch({changes:{from:v.state.doc.length,insert:'\n\n<!-- unfinished'}})
       })
       await page.waitForFunction(()=>!client.ui.viewState.unsavedChanges)
-      await page.locator('.psw-tab-actions').getByText('分享',{exact:true}).click()
+      await openShare(page)
       await dialog.getByText(/暫停同步/).waitFor()
       assert.equal(await dialog.locator('[type=submit]').isDisabled(),true)
       page.once('dialog',d=>d.accept())

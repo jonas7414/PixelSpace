@@ -162,6 +162,15 @@ local function resize(s)
     app.replaceChecked(s,s.a,s.b+#prev,src.."<!--psw:"..size.value.."-->",0,#src)
   end)}})
 end
+local charts={
+  diagram="flowchart LR\n  A --> B",
+  gantt=tr("gantt\n  title 專案排程\n  dateFormat YYYY-MM-DD\n  section 開發\n  規劃 :a1, 2026-01-05, 3d\n  實作 :a2, after a1, 5d",
+    "gantt\n  title Project timeline\n  dateFormat YYYY-MM-DD\n  section Development\n  Plan :a1, 2026-01-05, 3d\n  Build :a2, after a1, 5d"),
+  mindmap=tr("mindmap\n  root((主題))\n    目標\n      里程碑\n    資源\n      團隊",
+    "mindmap\n  root((Topic))\n    Goals\n      Milestones\n    Resources\n      Team"),
+  sequence=tr("sequenceDiagram\n  participant U as 使用者\n  participant S as 系統\n  U->>S: 送出請求\n  S-->>U: 回傳結果",
+    "sequenceDiagram\n  participant U as User\n  participant S as System\n  U->>S: Request\n  S-->>U: Response")
+}
 local colors={blue=true,red=true,mint=true,amber=true}
 function app.extraEdit(kind,s,commit)
   if colors[kind] then
@@ -170,9 +179,9 @@ function app.extraEdit(kind,s,commit)
   elseif kind=="arrange" then arrange(s)
   elseif kind=="resize" then resize(s)
   elseif kind=="fold" then replace(s,"\n<details>\n<summary>標題</summary>\n\n"..s.value.."\n\n</details>\n")
-  elseif kind=="diagram" then
+  elseif charts[kind] then
     if not s.value:find(fence,1,true) then
-      local block="\n"..fence.."mermaid\n"..(s.value=="" and "flowchart LR\n  A --> B" or s.value).."\n"..fence.."\n"
+      local block="\n"..fence.."mermaid\n"..(s.value=="" and charts[kind] or s.value).."\n"..fence.."\n"
       commit(s,s.a,s.b,block,#block,#block)
     end
   elseif kind=="snippet" then
@@ -288,6 +297,9 @@ if slashCommand and slashCommand.define then
   for _,pair in ipairs({
     {"fold",tr("摺疊區塊","Toggle block"),{"toggle","details"},tr("/toggle · 插入可展開的區塊","/toggle · Insert a collapsible block")},
     {"diagram",tr("流程圖","Flowchart"),{"mermaid","flowchart"},tr("/mermaid · 插入流程圖","/mermaid · Insert a flowchart")},
+    {"gantt",tr("甘特圖","Gantt chart"),{"gantt"},tr("/gantt · 插入甘特圖","/gantt · Insert a Gantt chart")},
+    {"mindmap",tr("心智圖","Mind map"),{"mindmap"},tr("/mindmap · 插入心智圖","/mindmap · Insert a mind map")},
+    {"sequence",tr("時序圖","Sequence diagram"),{"sequence","sequenceDiagram"},tr("/sequence · 插入時序圖","/sequence · Insert a sequence diagram")},
     {"snippet",tr("程式碼設定","Code settings"),{"snippet"}},{"table",tr("表格","Table"),{"grid"}},{"note",tr("資訊框","Note callout"),{"info"}}
   }) do
     local id=pair[1]

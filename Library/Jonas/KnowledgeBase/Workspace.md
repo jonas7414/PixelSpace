@@ -960,7 +960,7 @@ function app.tabs(signal)
     local pick=editor.filterBox(tr("筆記工具","Note tools"),options)
     if pick and actions[pick.value] then actions[pick.value]() end
   end
-  strip.appendChild(dom.div{class="psw-tab-actions",btn(tr("分享","Share"),app.shareNote),btn(tr("筆記工具","Note tools"),tools,tr("筆記工具","Note tools"))})
+  strip.appendChild(dom.div{class="psw-tab-actions",btn(tr("筆記工具","Note tools"),tools,tr("筆記工具","Note tools"))})
   return strip
 end
 -- One page-docked renderer per library. Keep inline widgets only for old notes.

@@ -103,8 +103,13 @@ export function mount(client, host, signal, english=false, getPele) {
       dialog.showModal()
       dialog.querySelector('textarea')?.focus()
     }
-    menu.append(button(tr('拖曳編輯','Drag to edit'),()=>openEditor(true)),
-      button(tr('AI 產生流程圖','Generate with AI'),()=>openEditor(false)),button(tr('編輯原始碼','Edit source'),()=>{
+    const source=ref.doc.sliceString(ref.from,ref.to)
+    const header=source.split('\n').find(line=>line.trim()&&!line.trimStart().startsWith('%%'))
+    if(!header||/^\s*(?:flowchart|graph)\b/i.test(header)){
+      menu.append(button(tr('拖曳編輯','Drag to edit'),()=>openEditor(true)),
+        button(tr('AI 產生流程圖','Generate with AI'),()=>openEditor(false)))
+    }
+    menu.append(button(tr('編輯原始碼','Edit source'),()=>{
       dismiss()
       if(active()){
         view.dispatch({selection:{anchor:ref.from},scrollIntoView:true})
@@ -133,7 +138,7 @@ export function mount(client, host, signal, english=false, getPele) {
       let anchor = markers.get(image)
       if (!anchor) {
         anchor = button('⋯',()=>chart?flowMenu(image,anchor):open(image,anchor))
-        anchor.setAttribute('aria-label',chart?tr('流程圖選項','Flowchart options'):tr('圖片選項','Image options'))
+        anchor.setAttribute('aria-label',chart?tr('圖表選項','Chart options'):tr('圖片選項','Image options'))
         anchor.onmousedown = e=>e.preventDefault()
         markers.set(image,anchor)
         layer.append(anchor)

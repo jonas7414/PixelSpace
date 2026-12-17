@@ -30,7 +30,7 @@ export async function checkFlowchart(page,pack) {
   const dialog=page.locator('dialog.ps-flow')
   const open=async()=>{
     await chart.nth(1).scrollIntoViewIfNeeded()
-    await page.getByRole('button',{name:'流程圖選項'}).last().click()
+    await page.getByRole('button',{name:'圖表選項'}).last().click()
     await page.locator('.ps-image-menu').getByText('AI 產生流程圖').click()
     await dialog.waitFor()
   }

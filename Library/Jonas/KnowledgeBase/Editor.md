@@ -464,7 +464,8 @@ local function controls(p,compact,set)
   end
   divider()
   add(dropdown("insert",tr("插入","Insert"),tr("插入","Insert"),{
-    {tr("內容","Content"),{"image",tr("圖片","Image")},{"table",tr("表格","Table")},{"block",tr("程式碼區塊","Code block")},{"rule",tr("分隔線","Divider")},{"diagram",tr("流程圖","Flowchart")}},
+    {tr("內容","Content"),{"image",tr("圖片","Image")},{"table",tr("表格","Table")},{"block",tr("程式碼區塊","Code block")},{"rule",tr("分隔線","Divider")}},
+    {tr("圖表","Charts"),{"diagram",tr("流程圖","Flowchart")},{"gantt",tr("甘特圖","Gantt chart")},{"mindmap",tr("心智圖","Mind map")},{"sequence",tr("時序圖","Sequence diagram")}},
     {tr("提示框","Callouts"),{"note",tr("資訊","Note")},{"warning",tr("警告","Warning")},{"error",tr("錯誤","Error")},{"success",tr("成功","Success")},{"important",tr("重點","Important")}},
     {tr("編輯表格","Edit table"),{"row",tr("新增列","Add row")},{"col",tr("新增欄","Add column")},{"dropRow",tr("移除末列","Remove last row")},{"dropCol",tr("移除末欄","Remove last column")}}
   }))
@@ -651,12 +652,12 @@ local function mount()
       end)
       if not loaded and not ctrl.signal.aborted then warn(tr("區塊拖曳工具載入失敗。","Could not load block handles.")) end
       local ok=pcall(function()
-        local tools=js.importFromSpace(themePath.."image-tools.js?v="..(jonasKB.version or "2.6.29"))
+        local tools=js.importFromSpace(themePath.."image-tools.js?v=charts-"..(jonasKB.version or "2.6.29"))
         if not ctrl.signal.aborted then tools.mount(win.client,col,ctrl.signal,jonasKB.english,function()
           return jonasKB.flowEngine()
         end) end
       end)
-      if not ok and not ctrl.signal.aborted then warn("無法載入圖片與流程圖工具，請檢查主題檔案。") end
+      if not ok and not ctrl.signal.aborted then warn("無法載入圖片與圖表工具，請檢查主題檔案。") end
     end)
   end
   if jonasKB.progress then jonasKB.progress(col,host,ctrl.signal) end
