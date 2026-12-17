@@ -46,14 +46,19 @@ function safeTree(html) {
   return template
 }
 
-async function embed(img,client) {
+async function embed(img,client,attachments) {
   const src=img.dataset.source
   delete img.dataset.source
   if (!src.startsWith('.fs/')) return false
   const path=decodeURIComponent(src.slice(4))
   if (path.split('/').some(p=>!p || /^(?:\.|_plug$|library$|ps-recycle$|@eadir$)/i.test(p)) ||
       /[:\\?#\x00-\x1f]/.test(path) || !/\.(png|jpe?g|webp|gif|avif)$/i.test(path)) return false
-  const {data}=await client.space.readDocument(path)
+  const {data,meta}=await client.space.readDocument(path)
+  if(attachments){
+    const digest=await hash(data)
+    if(meta?.name!==path||meta.perm!=='rw'||(attachments.has(path)&&attachments.get(path)!==digest))throw Error('stale')
+    attachments.set(path,digest)
+  }
   const type=path.split('.').pop().toLowerCase().replace(/^jpg$/,'jpeg')
   const blob=new Blob([data],{type:'image/'+type})
   const reader=new FileReader()
@@ -326,7 +331,7 @@ function present(root,data,pack){
 // shared paper end
 
 // Share a frozen, inert document tree. Never post raw Markdown or page paths.
-async function snapshot(html,client,pele,images,heading) {
+async function snapshot(html,client,pele,images,heading,attachments) {
   const tree=safeTree(html).content
   for(const span of Array.from(tree.children).filter(el=>el.matches('span.p'))){
     const p=document.createElement('p')
@@ -343,7 +348,7 @@ async function snapshot(html,client,pele,images,heading) {
   for(const img of tree.querySelectorAll('img')) {
     // The template's ownerDocument is inert. Rasterize the already decoded
     // Image returned by embed, not the detached element in the template.
-    const decoded=images&&await embed(img,client)
+    const decoded=images&&await embed(img,client,attachments)
     if(!decoded){img.replaceWith('〔—〕');continue}
     img.src=raster(decoded)
     for(const k of img.getAttributeNames()) if(k!=='src'&&k!=='style')img.removeAttribute(k)
@@ -484,10 +489,15 @@ export function syncSaved(client,page,source,render,english){
 
 export async function openShare(client,page,source,html,pele,english=false,links,available,renderPage){
   const tr=(zh,en)=>english?en:zh
-  const theme={'jonas-notes':'PixelSpace','clay-notes':'CorgiSpace'}[spaceName()]
+  const space=client.space,originSpace=spaceName()
+  const theme={'jonas-notes':'PixelSpace','clay-notes':'CorgiSpace'}[originSpace]
   if(!theme||!crypto.subtle||client.isReadOnlyMode())throw Error('unsupported')
   const note=await hash(enc.encode(page))
-  const api=(action,fields={})=>post(action,{note,...fields})
+  const sameSpace=()=>client.space===space&&spaceName()===originSpace
+  const api=(action,fields={})=>{
+    if(!sameSpace())throw Error('stale')
+    return post(action,{note,...fields})
+  }
   const dialog=document.createElement('dialog')
   dialog.className='ps-export ps-share'
   dialog.setAttribute('aria-label',tr('分享筆記','Share note'))
@@ -589,7 +599,60 @@ export async function openShare(client,page,source,html,pele,english=false,links
     }
   }
   retry.onclick=connect
-  const valid=()=>client.currentName()===page && client.editorView.state.doc.toString()===source&&!client.isReadOnlyMode()
+  const valid=()=>dialog.open&&sameSpace()&&client.currentName()===page&&client.editorView.state.doc.toString()===source&&!client.isReadOnlyMode()
+  async function readSelected(name){
+    if(!valid())throw Error('stale')
+    const {text,meta}=await space.readPage(name)
+    if(meta?.name!==name||meta.perm!=='rw'||typeof text!=='string')throw Error('stale')
+    return text
+  }
+  async function checkSelection(names){
+    if(!valid())throw Error('stale')
+    const allowed=new Set((await available()).split('\n'))
+    if(!valid()||names.some(name=>!allowed.has(name)))throw Error('stale')
+  }
+  // SilverBullet 3.0.1 proxy_router.ts serves .fs reads from IndexedDB even
+  // with no-store. Its event-stream route goes to the network. q=0 excludes
+  // that media type from the response. Require the origin's binary metadata.
+  async function verifyOrigin(path,digest){
+    if(!valid())throw Error('stale')
+    const url='/'+originSpace+'/.fs/'+path.split('/').map(encodeURIComponent).join('/')
+    const response=await fetch(url,{
+      credentials:'same-origin',redirect:'error',cache:'no-store',signal:AbortSignal.timeout(15000),
+      headers:{Accept:'application/octet-stream, text/event-stream;q=0','X-Sync-Mode':'true'}
+    })
+    if(response.status!==200||response.headers.get('X-Permission')!=='rw'||
+       !response.headers.has('X-Content-Type')||response.headers.get('Content-Type')!=='application/octet-stream'||
+       await hash(await response.arrayBuffer())!==digest)throw Error('stale')
+  }
+  // Only the reviewed tree is encrypted. Source digests never leave this dialog.
+  async function verify(draft){
+    const {pages,attachments}=draft
+    if(!valid()||draft!==prepared||draft.images!==images.checked)throw Error('stale')
+    if(pages.size){
+      if(live.checked||pages.size!==selected.size)throw Error('stale')
+      await checkSelection([...pages.keys()])
+      for(const [name,digest] of pages){
+        if(!selected.has(name)||await hash(enc.encode(await readSelected(name)))!==digest)throw Error('stale')
+        await verifyOrigin(name+'.md',digest)
+      }
+      if(await readSelected(page)!==source)throw Error('stale')
+      await verifyOrigin(page+'.md',await hash(enc.encode(source)))
+    }
+    for(const [path,digest] of attachments){
+      if(!valid())throw Error('stale')
+      const {data,meta}=await space.readDocument(path)
+      if(meta?.name!==path||meta.perm!=='rw'||await hash(data)!==digest)throw Error('stale')
+      await verifyOrigin(path,digest)
+    }
+    if(!valid()||draft!==prepared)throw Error('stale')
+  }
+  function invalidate(){
+    prepared=null
+    create.disabled=result.hidden=true
+    $('article').replaceChildren()
+    status.textContent=tr('頁面、附件或權限已變更，或無法重新驗證。請重新開啟分享並確認預覽。','Pages, attachments or permissions changed or could not be verified. Reopen sharing and review the preview.')
+  }
   function error(e){
     const errors={route:tr('分享路由未就緒，請檢查 /public/share/。','Check the /public/share/ route.'),'403':tr('請登入並確認筆記寫入權限。','Sign in with write access.'),'429':tr('連結數量已達上限。','Link limit reached.'),size:tr('內容過大，請取消包含圖片或縮小內容。','Reduce the content or omit images.'),diagram:tr('圖表無法轉成圖片，請確認語法。','Check the diagram syntax.')}
     status.textContent=errors[e.message]||tr('分享服務無法使用，請檢查連線。','Sharing is unavailable. Check your connection.')
@@ -631,30 +694,34 @@ export async function openShare(client,page,source,html,pele,english=false,links
       return
     }
     try {
-      const data=await snapshot(html,client,pele,images.checked,page.split('/').pop())
+      const attachments=new Map(),digests=new Map()
+      const data=await snapshot(html,client,pele,images.checked,page.split('/').pop(),attachments)
       if(ticket!==serial)return
       const names=[...selected]
       if(grouped()&&!names.length){
         status.textContent=tr('請選取要一併公開的頁面，或取消多頁分享。','Select pages or turn off multi-page sharing.')
         return
       }
+      if(names.length)await checkSelection(names)
       for(const name of names){
-        if(ticket!==serial||!valid())return
-        const {text}=await client.space.readPage(name)
+        if(ticket!==serial)return
+        const text=await readSelected(name)
+        digests.set(name,await hash(enc.encode(text)))
         const rendered=await renderPage(name,text)
         if(!rendered?.html)throw Error('unsupported')
         const title=name.split('/').pop()
-        const child=await snapshot(rendered.html,client,rendered.pele,images.checked,title)
+        const child=await snapshot(rendered.html,client,rendered.pele,images.checked,title,attachments)
         if(ticket!==serial)return
         data.note[1].push(['hr',[]],['details',[['summary',[title]],child.note]])
       }
       if(ticket!==serial)return
       present($('article'),{note:data.note,...appearance()},theme)
       if(names.length)status.textContent=tr('將公開 '+(names.length+1)+' 頁，請檢查完整預覽。','Review all '+(names.length+1)+' pages.')
-      prepared=data.note
+      prepared={note:data.note,pages:digests,attachments,images:images.checked}
       create.disabled=!ready
     }catch(e){
       if(ticket!==serial)return
+      if(e.message==='stale')return invalidate()
       if(grouped())status.textContent=tr('無法預覽所選頁面，請檢查動態內容或取消勾選。','Cannot preview selection. Check dynamic content or deselect the page.')
       else error(e)
     }
@@ -670,7 +737,8 @@ export async function openShare(client,page,source,html,pele,english=false,links
   form.onsubmit=async e=>{
     e.preventDefault()
     if(!ready||!prepared||busy||loading||grouped()&&(live.checked||!selected.size))return
-    if(!valid()){status.textContent=tr('筆記已變更，請重新開啟分享。','Note changed. Reopen sharing.');return}
+    if(!valid())return invalidate()
+    const draft=prepared
     const disabled=live.disabled
     scope.disabled=live.disabled=busy=create.disabled=images.disabled=true
     status.textContent=tr('建立中…','Creating…')
@@ -682,15 +750,17 @@ export async function openShare(client,page,source,html,pele,english=false,links
         recipient=hex(await crypto.subtle.exportKey('raw',pair.publicKey))
         raw=new Uint8Array(await crypto.subtle.exportKey('pkcs8',pair.privateKey))
       }else raw=crypto.getRandomValues(new Uint8Array(32))
-      const body=await seal(prepared,recipient,raw)
-      const out=await api('create',{ttl,body,key:await hash(raw),recipient,images:images.checked})
+      const body=await seal(draft.note,recipient,raw)
+      const key=await hash(raw)
+      try{await verify(draft)}catch{return invalidate()}
+      const out=await api('create',{ttl,body,key,recipient,images:draft.images})
       created=out.id
       link.value=location.origin+prefix+'#'+hex(raw)
       result.hidden=false
       status.textContent=tr('請在關閉前複製連結。','Copy the link before closing.')
       await refresh()
     }catch(err){error(err)}
-    finally{live.disabled=disabled;scope.disabled=busy=create.disabled=images.disabled=false}
+    finally{live.disabled=disabled;scope.disabled=busy=images.disabled=false;create.disabled=!prepared}
   }
   document.body.append(dialog)
   dialog.showModal()

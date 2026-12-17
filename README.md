@@ -20,6 +20,15 @@
 
 多頁分享將內容放進同一份加密快照，讀者可展開各頁閱讀。共用一個到期時間及撤銷操作。只有單頁模式可啟用自動同步。
 
+各層名為 `Config` 的筆記均排除，英文大小寫不影響判斷。建立多頁連結前，主題會重新檢查同一 Space 的選取清單、主筆記、所選頁面和實際嵌入的本機圖片。若檔案移動、內容不同、缺少可寫權限或連線失敗，請等同步完成再重新開啟分享，檢查預覽。已建立的快照不會因來源變更或權限收回而自動失效。如需停止公開，請撤銷連結。
+
+驗證使用 SilverBullet 3.0.1 的 `/.fs/` 回應與 Service Worker 行為，從私人 Space 重新讀取檔案，僅在瀏覽器內比對摘要。這是逐檔驗證，最後讀取與建立分享之間仍可能有其他寫入。代理若移除權限或檔案類型標頭，驗證會中止。升級 SilverBullet 時請在專案根目錄執行以下隔離回歸測試。需安裝 Node.js、Playwright、Chromium、Python 3 和 SilverBullet 3.0.1，使用暫存目錄與本機連接埠 19832 至 19834。
+
+```sh
+SB_BIN=/path/to/silverbullet CHROMIUM=/path/to/chromium node tests/run_share_pages.mjs
+BLOCK_SW=1 SB_BIN=/path/to/silverbullet CHROMIUM=/path/to/chromium node tests/run_share_pages.mjs
+```
+
 ## 插入圖表
 
 在空白行開啟「插入」，從「圖表」分類選擇流程圖、甘特圖、心智圖或時序圖。也可以輸入 `/flowchart`、`/gantt`、`/mindmap`、`/sequence`。右側「⋯ → 插入圖表」和 `/mermaid` 都會開啟四種圖表的選擇視窗。

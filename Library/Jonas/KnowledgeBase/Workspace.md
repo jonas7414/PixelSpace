@@ -204,6 +204,10 @@ local function exportMarkdown(source,page,links)
   return markdown.renderParseTree(tree)
 end
 
+local function shareable(page)
+  return permitted(page) and ("/"..page:lower()):sub(-7)~="/config"
+end
+
 local function shareRender(page,source)
   local body=source:gsub("\r\n","\n")
   if body:match("^%-%-%-[ \t]*\n") then
@@ -228,7 +232,7 @@ local saving
 if event and event.listen then
   event.listen{name="editor:pageSaving",run=function(e)
     saving=nil
-    if not e or type(e.data)~="string" or not permitted(e.data) or e.data:lower()=="config" then return end
+    if not e or type(e.data)~="string" or not shareable(e.data) then return end
     if editor.getCurrentPage()==e.data and editor.getCurrentEditor()=="page" then
       saving={page=e.data,text=editor.getText()}
     end
@@ -239,7 +243,7 @@ if event and event.listen then
     if not saved or not e then return end
     local name=type(e.data)=="table" and e.data[2] and e.data[2].name or e.data
     if name~=saved.page then return end
-    local tools=js.importFromSpace("Library/Jonas/KnowledgeBase/export.js?v=vector1-"..app.version)
+    local tools=js.importFromSpace("Library/Jonas/KnowledgeBase/export.js?v=bundle2-"..app.version)
     tools.syncSaved(js.window.client,saved.page,saved.text,function()
       return shareRender(saved.page,saved.text)
     end,app.english)
@@ -248,12 +252,12 @@ end
 
 function app.shareNote()
   local page=editor.getCurrentPage()
-  if editor.getCurrentEditor()~="page" or not permitted(page) or page:lower()=="config" or system.getMode()~="rw" then
+  if editor.getCurrentEditor()~="page" or not shareable(page) or system.getMode()~="rw" then
     return flash(tr("請先開啟可編輯的一般筆記。","Open a writable note first."))
   end
   local source=editor.getText()
   local ok=pcall(function()
-    local tools=js.importFromSpace("Library/Jonas/KnowledgeBase/export.js?v=vector1-"..app.version)
+    local tools=js.importFromSpace("Library/Jonas/KnowledgeBase/export.js?v=bundle2-"..app.version)
     local canShare,data=pcall(shareRender,page,source)
     if not canShare then data={} end
     if page~=editor.getCurrentPage() or source~=editor.getText() then return flash(tr("筆記已變更，請重試。","Note changed. Try again.")) end
@@ -264,8 +268,8 @@ function app.shareNote()
       for _,file in ipairs(space.listFiles()) do
         local path=file.name
         if (targets[path] or path:sub(1,#childPrefix)==childPrefix)
-          and file.perm=="rw" and permitted(path) and path:sub(-3)==".md"
-          and not path:lower():match("/config%.md$") and app.canManageNote(path) then
+          and file.perm=="rw" and path:sub(-3)==".md"
+          and shareable(path:sub(1,-4)) and app.canManageNote(path) then
           table.insert(pages,path:sub(1,-4))
         end
       end

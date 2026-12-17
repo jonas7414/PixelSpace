@@ -49,6 +49,17 @@ system={listCommands=function() return {} end,getMode=function() return "rw" end
    return true
  end}
 space={listFiles=list,fileExists=function(path) return docs[path]~=nil end}
+do
+  local current=page
+  for _,name in ipairs({"Config","CONFIG","Sample/Config","Sample/Child/cOnFiG","Library/Config"}) do
+    page=name
+    lastMsg=nil
+    app.shareNote()
+    assert(lastMsg=="請先開啟可編輯的一般筆記。",lastMsg)
+  end
+  page=current
+  print("PASS: root and nested Config cannot be shared directly")
+end
 local originalNew=js.new
 installBinaryMock()
 space.readFile=function(path) return assert(docs[path]) end
