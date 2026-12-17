@@ -1,5 +1,11 @@
 # PixelSpace
 
+## v2.6.20 · 從頁籤新增筆記
+
+在 PixelSpace 或 CorgiSpace 編輯筆記時，點最後一個文件頁籤右邊的「＋」，輸入名稱後按 Enter，即可在目前筆記的資料夾建立空白筆記並切換到新頁籤。名稱不用加 .md。按 Esc 取消，同名筆記不會被覆寫。
+
+頁籤過多時可以左右捲動，「＋」留在頁籤區右側。首頁和頁籤列已移除快速筆記，既有 Inbox/ 筆記不受影響。更新時請一併更新 Editor.md 和 Workspace.md。
+
 ## v2.6.19 · 直接貼上圖片
 
 在 PixelSpace 或 CorgiSpace 的一般筆記中，將游標放到插入位置，截圖或複製圖片後按 **Ctrl + V**（Mac 使用 **⌘ + V**）。若已選取文字，圖片會取代選取範圍。無需輸入檔名。
@@ -119,7 +125,7 @@ PixelSpace 和 CorgiSpace 請一起更新各自的 Editor.md 和 Workspace.md。
 
 PixelSpace 和 CorgiSpace 請一起更新各自的 Editor.md 和 Workspace.md。編輯區寬度達 850 px 時，頁籤與格式工具合為一列。窄螢幕會把部分操作移至「⋯」。格式選單使用瀏覽器原生 Popover API。
 
-- 「＋」建立快速筆記。「筆記工具」整合本頁管理、目錄、閱讀、並排、知識工具、AI 工作區、筆記管理和專注。
+- 「＋」在同一資料夾新增筆記。「筆記工具」整合本頁管理、目錄、閱讀、並排、知識工具、AI 工作區、筆記管理和專注。
 - 「段落」包含標題、引用、清單和縮排。「插入」包含圖片、程式碼、表格和提示框。
 - 「⋯」可調整字型、字級、色彩、進階工具和收合狀態。收合後按 Aa 展開。
 - 工具圖示可懸停查看說明。點選選單外或按 Esc 關閉。反白工具列和頁籤仍可分別關閉。
@@ -177,7 +183,7 @@ NAS 驗證請在隔離環境分別將 Index page 設成 Home 及 Team/Start，�
 | PixelSpace | `github:jonas7414/PixelSpace@v2-workspace-preview/Library/Jonas/KnowledgeBase.md` | `Library/Jonas/KnowledgeBase/Home` |
 | CorgiSpace | `github:jonas7414/PixelSpace@v2-workspace-preview/Library/Jonas/CorgiSpace.md` | `Library/Jonas/CorgiSpace/Home` |
 
-兩套都使用 SilverBullet 3.0.1 原生 page-top View。更新後重新載入，確認「自訂首頁」旁顯示 v2.6.19。不要只複製 Dashboard.md，View 註冊與事件定義已移至 Workspace.md。
+兩套都使用 SilverBullet 3.0.1 原生 page-top View。更新後重新載入，確認「自訂首頁」旁顯示 v2.6.20。不要只複製 Dashboard.md，View 註冊與事件定義已移至 Workspace.md。
 
 - 個人首頁可保留原文。僅將原有的行內儀表板運算式換成 PixelSpace 的 `<!-- pixelspace-home -->` 或 CorgiSpace 的 `<!-- corgispace-home -->`。適用於 Jonas/Home、Corgi/Home、Clay/Home 或各自的 Index page。保留舊運算式時仍走舊 widget，原生 View 會讓出位置。
 - NAS 自有的 `Library/Jonas/SpaceHomepage.md` 不隨套件更新。若它也在同一頁掛載 View，先備份到 Space 之外，在隔離環境停用重疊的註冊再測。沿用自有 View 時，請讓 refreshOn 包含 `jonas.pixelSpace.foldersChanged` 或 `jonas.corgiSpace.foldersChanged`。使用共用 layout 的舊轉接頁另有儲存後局部更新。
@@ -240,7 +246,7 @@ Install [justyns/silverbullet-ai](https://github.com/justyns/silverbullet-ai) se
 | --- | --- |
 | 首頁「新增收藏」 | 選取筆記或資料夾，使用收藏旁的「⋯」置頂或取消收藏。置頂會移至首位。 |
 | 筆記頁籤 | 自動加入開啟的筆記，最多保留 12 個路徑。共用同一編輯器，不會建立第二份草稿。關閉最後一個頁籤會回到首頁。功能欄可關閉頁籤列。 |
-| 首頁或頁籤列「快速筆記」 | 在彈窗輸入多行 Markdown，存入目前 Space 的 Inbox/。省略標題時使用時間，遇到同名檔會嘗試加上隨機字尾。關閉前請先儲存。 |
+| 頁籤列「＋」 | 在目前資料夾建立筆記並開啟新頁籤。 |
 | 頁籤列「目錄」 | 搜尋目前文件的 ATX 標題 H1–H6，略過開頭 YAML 和圍欄程式碼，選取後跳至該行。 |
 | 頁籤列「閱讀」 | 以 SilverBullet 的 Markdown 渲染器顯示目前文字快照。關閉對話框返回原編輯器，不改檔案權限。 |
 | 右鍵或「⋯」 | 在最近筆記、頁籤、收藏與首頁檔案列管理路徑。一般筆記支援複製、重新命名或移動。移動請填完整新路徑，不含 .md。使用 SilverBullet index 的 renamePageCommand，可能同步修改連結。資料夾只提供收藏、置頂與複製路徑。 |
@@ -257,7 +263,7 @@ Install [justyns/silverbullet-ai](https://github.com/justyns/silverbullet-ai) se
 
 ### 隔離驗收
 
-兩個測試 Space 各使用對應 Library 和假資料，包含兩篇同檔名不同路徑的 Markdown、PNG 及 PDF。選取對應主題後重新載入。測試收藏與置頂、跨頁切換、關閉頁籤、快速筆記重名、程式碼內標題、閱讀返回與重新命名。確認切換裝置或 Space 沒有混用收藏。使用測試資料夾測回收及整批還原，以 SHA-256 核對附件，另在原位置新建同名檔確認停止還原。請勿在正式 Space 測永久刪除。
+兩個測試 Space 各使用對應 Library 和假資料，包含兩篇同檔名不同路徑的 Markdown、PNG 及 PDF。選取對應主題後重新載入。測試收藏與置頂、跨頁切換、關閉頁籤、新增筆記重名、程式碼內標題、閱讀返回與重新命名。確認切換裝置或 Space 沒有混用收藏。使用測試資料夾測回收及整批還原，以 SHA-256 核對附件，另在原位置新建同名檔確認停止還原。請勿在正式 Space 測永久刪除。
 
 本機執行 `python3 scripts/sync_workspace.py --check`、`python3 scripts/sync_editor.py --check`、`python3 scripts/sync_ai.py --check` 及 `python3 tests/validate.py`、`python3 tests/validate_corgispace.py`、`python3 tests/validate_editor.py`。這些測試使用 Lua 和模擬 API，二進位測試使用可逆的測試摘要替身，無法驗證 NAS 同步或瀏覽器 Web Crypto。Workspace.md 與 FolderActions.md 由 KnowledgeBase 產生 CorgiSpace 副本，修改後執行 `python3 scripts/sync_workspace.py`。
 

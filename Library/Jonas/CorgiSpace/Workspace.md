@@ -79,40 +79,6 @@ local function btn(label,fn,title)
   return dom.button{type="button",title=title or label,["aria-label"]=title or label,onclick=fn,dom.text(label)}
 end
 
-function app.quickNote()
-  if system.getMode()~="rw" then return flash(tr("目前為唯讀。","Read-only mode.")) end
-  local doc=js.window.document
-  local title=dom.input{placeholder=tr("標題（選填）","Title (optional)"),["aria-label"]=tr("標題","Title")}
-  local body=dom.textarea{rows="9",placeholder=tr("寫下一段文字或 Markdown","Write text or Markdown"),["aria-label"]=tr("快速筆記內容","Quick note content")}
-  local dialog,busy
-  local function save()
-    if busy then return end
-    local text=body.value
-    local label=title.value:match("^%s*(.-)%s*$")
-    if not text:match("%S") then return flash(tr("請先輸入內容。","Enter some text first.")) end
-    if label:find('[%c/\\:*?"<>|]') or label:sub(1,1)=="." or #label>100 then return flash("標題太長或含有不允許的字元。") end
-    local path="Inbox/"..(label~="" and label or os.date("%Y-%m-%d %H-%M-%S"))
-    busy=true
-    local ok=pcall(function()
-      assert(system.getMode()=="rw")
-      if space.fileExists(path..".md") then path=path.." "..js.window.crypto.randomUUID():sub(1,8) end
-      assert(space.fileExists(path..".md")==false)
-      assert(space.writePage(path,text)~=false)
-    end)
-    busy=false
-    if not ok then return flash("儲存未確認，請先檢查 Inbox。") end
-    dialog.close()
-    changed()
-    editor.flashNotification("已儲存 "..path)
-  end
-  dialog=dom.dialog{class="psw-dialog sb-nav-native",onclose=function() dialog.remove() end,
-    dom.h2{tr("快速筆記","Quick note")},title,body,dom.div{class="psw-row",
-      btn(tr("取消","Cancel"),function() if not busy then dialog.close() end end),btn(tr("儲存至 Inbox","Save to Inbox"),save)}}
-  doc.body.appendChild(dialog)
-  dialog.showModal()
-  body.focus()
-end
-
 function app.headings()
   local text=editor.getText()
   local page=editor.getCurrentPage()
@@ -857,7 +823,7 @@ function app.shelf(browse)
     return dom.div{class="psw-chip",b,btn("⋯",function() app.pageMenu(path) end,tr("管理 ","Manage ")..path)}
   end
   for _,path in ipairs(entries("stars")) do table.insert(cards,card(path)) end
-  return dom.div{class="psw-shelf",dom.div{class="psw-row",btn(tr("快速筆記","Quick note"),app.quickNote),btn(tr("回收桶","Trash"),app.recycleBin),btn(tr("知識工具","Knowledge tools"),app.knowledge),
+  return dom.div{class="psw-shelf",dom.div{class="psw-row",btn(tr("回收桶","Trash"),app.recycleBin),btn(tr("知識工具","Knowledge tools"),app.knowledge),
     btn(tr("新增收藏","Add favorite"),function()
       local options,seen={},{}
       for _,row in ipairs(space.listFiles()) do
@@ -877,7 +843,7 @@ function app.shelf(browse)
     end)},#cards>0 and dom.div{class="psw-row psw-stars",table.unpack(cards)} or ""}
 end
 
-function app.tabs()
+function app.tabs(signal)
   local active=editor.getCurrentPage()..".md"
   local list=entries("tabs")
   if not locate(list,active) then list=update("tabs",active,"add") or {} end
@@ -898,7 +864,27 @@ function app.tabs()
     chip=dom.div{class="psw-chip",["aria-current"]=active==path and "page" or nil,b,close}
     return chip
   end
-  for _,path in ipairs(list) do strip.appendChild(tab(path)) end
+  local tabs=dom.div{class="psw-tab-list"}
+  for _,path in ipairs(list) do tabs.appendChild(tab(path)) end
+  strip.appendChild(tabs)
+  strip.appendChild(dom.button{type="button",class="psw-add-note",
+    title=tr("新增筆記","New note"),["aria-label"]=tr("新增筆記","New note"),
+    onclick=function() app.addChild(active:match("^(.*/)") or "",false) end,"＋"})
+  if signal and tabs.querySelector then
+    -- Keep the selected tab visible without scrolling the note itself.
+    local observer=js.new(js.window.ResizeObserver,function()
+      if signal.aborted or not tabs.isConnected then return end
+      local selected=tabs.querySelector('[aria-current="page"]')
+      if selected then
+        local left=selected.offsetLeft
+        local right=left+selected.offsetWidth
+        if right>tabs.scrollLeft+tabs.clientWidth then tabs.scrollLeft=right-tabs.clientWidth
+        elseif left<tabs.scrollLeft then tabs.scrollLeft=left end
+      end
+    end)
+    signal.addEventListener("abort",function() observer.disconnect() end,{once=true})
+    observer.observe(tabs)
+  end
   local function tools()
     local options,actions={},{}
     local function item(name,fn)
@@ -917,11 +903,11 @@ function app.tabs()
     local pick=editor.filterBox(tr("筆記工具","Note tools"),options)
     if pick and actions[pick.value] then actions[pick.value]() end
   end
-  strip.appendChild(dom.div{class="psw-tab-actions",btn("＋",app.quickNote,tr("快速筆記","Quick note")),btn(tr("筆記工具","Note tools"),tools,tr("筆記工具","Note tools"))})
+  strip.appendChild(dom.div{class="psw-tab-actions",btn(tr("筆記工具","Note tools"),tools,tr("筆記工具","Note tools"))})
   return strip
 end
 -- One page-docked renderer per library. Keep inline widgets only for old notes.
-app.version="2.6.19"
+app.version="2.6.20"
 
 -- Keep a single progress row outside the page-top slot that SilverBullet
 -- replaces during sync. Only the currently connected anchor may render.
@@ -1193,8 +1179,10 @@ dialog.ps-export {box-sizing:border-box;width:min(410px,94vw);max-height:90dvh;p
 .psw-row button { flex:none; border:1px solid var(--ui-surface-border-color); border-radius:6px; padding:6px 10px; background:var(--panel-background-color); color:inherit; font:inherit; cursor:pointer; }
 .psw-row button:hover,.psw-row button:focus-visible { outline:2px solid var(--ui-accent-color); outline-offset:-2px; }
 .psw-answer { white-space:pre-wrap; overflow-wrap:anywhere; line-height:1.75; }
-.psw-tabs.psw-row { flex-wrap:nowrap; overflow-x:auto; scrollbar-width:thin; gap:2px; padding:0 8px; border-bottom:1px solid var(--ui-surface-border-color); }
-.psw-tabs .psw-chip { background:transparent; border-radius:0; border-bottom:2px solid transparent; padding-top:2px; max-width:min(220px,65%); color:var(--subtle-color); }
+.psw-tabs.psw-row { flex-wrap:nowrap; gap:2px; padding:0 8px; border-bottom:1px solid var(--ui-surface-border-color); }
+.psw-tab-list { position:relative; display:flex; flex:0 1 auto; min-width:0; gap:2px; overflow-x:auto; scrollbar-width:thin; }
+.psw-tabs.psw-row .psw-add-note { font:500 18px/1 system-ui,sans-serif; padding:4px; min-width:32px; color:var(--subtle-color); }
+.psw-tabs .psw-chip { background:transparent; border-radius:0; border-bottom:2px solid transparent; padding-top:2px; max-width:min(220px,65vw); color:var(--subtle-color); }
 .psw-tabs .psw-chip[aria-current="page"] { background:transparent; color:var(--root-color); border-color:var(--ui-accent-color); }
 .psw-tabs.psw-row button { border:0; background:transparent; border-radius:5px; padding:5px 8px; min-height:30px; }
 .psw-tabs.psw-row button:hover { background:color-mix(in srgb,currentColor 8%,transparent); outline:none; }

@@ -101,20 +101,20 @@ manual="Notes2/c"; app.pageMenu("Notes/a.md"); assert(docs["Notes2/c.md"]=="keep
 action="move"; manual="Moved"; app.pageMenu("New.md"); assert(docs["Moved.md"]=="abc" and not docs["New.md"])
 assert(not app.canManageNote("Library/a.md") and not app.canManageNote("PS-Recycle/abc.md"))
 page="Moved"; app.tabs()
-page="Notes/a"; local strip=app.tabs(); strip[1][1].onclick(); assert(lastPath.path=="Moved.md")
-strip[1][2].onclick(); assert(app.tabs()[1][1].title=="Notes/a.md")
+page="Notes/a"; local strip=app.tabs(); strip[1][1][1].onclick(); assert(lastPath.path=="Moved.md")
+strip[1][1][2].onclick(); assert(app.tabs()[1][1][1].title=="Notes/a.md")
 local oldAppend=document.body.appendChild
 document.body.appendChild=function(el)
   dialog=el
   el.showModal=function() el.visible=true end
   el.close=function() el.onclose() end
 end
-dom.textarea=function(t) t.focus=function() end; return t end
-app.quickNote()
-dialog[2].value="quick"; dialog[3].value="多行\n測試"
-dialog[4][2].onclick(); assert(docs["Inbox/quick.md"]=="多行\n測試" and not dialog.isConnected)
-app.quickNote(); dialog[2].value="../escape"; dialog[3].value="x"; dialog[4][2].onclick()
-assert(dialog.isConnected and not docs["Inbox/../escape.md"])
+assert(not app.quickNote and strip[2].title=="新增筆記")
+space.listFolders=function() return {} end
+manual="New tab"; strip[2].onclick()
+assert(docs["Notes/New tab.md"]=="" and lastPath.path=="Notes/New tab.md")
+manual="a"; strip[2].onclick(); assert(docs["Notes/a.md"]=="abc")
+manual="../escape"; strip[2].onclick(); assert(not docs["Notes/../escape.md"])
 markdown={renderToDom=function(text) return {rendered=text} end}
 app.readMode(); assert(dialog.visible and dialog[2][1].rendered==editor.getText())
 dialog[1][2].onclick(); assert(not dialog.isConnected)
@@ -222,7 +222,7 @@ do
   print("PASS: home order, visibility, cancel/reset, 56 days, countdown resume/cleanup, pet events")
 end
 document.body.appendChild=oldAppend
-print("PASS: outline, favorites, pinned folder, copy, rename, tabs, quick notes and reading dialog")
+print("PASS: outline, favorites, pinned folder, copy, rename, tabs, new sibling notes and reading dialog")
 
 js.new=originalNew
 document.documentElement["data-sb-theme"]=themeName.."/Light"

@@ -603,7 +603,7 @@ local function mount()
   end
   host.addEventListener("ps-retire",retire,{once=true})
   if p.tabs and jonasKB.tabs then
-    local ok,tabs=pcall(jonasKB.tabs)
+    local ok,tabs=pcall(jonasKB.tabs,ctrl.signal)
     if ok and tabs then host.appendChild(tabs) end
   end
   if p.top then
