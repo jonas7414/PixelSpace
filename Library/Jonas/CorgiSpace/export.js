@@ -288,16 +288,37 @@ export async function openShare(client,page,source,html,pele,english=false){
     '<small>'+tr('任何取得連結的人都能閱讀此快照。請檢查預覽，之後的修改不會同步。','Anyone with the link can read this snapshot. Check the preview. Later edits are not shared.')+'</small>',
     '<article class="ps-share-preview"></article><p role="status"></p>',
     '<div class="ps-share-result" hidden><input readonly aria-label="'+tr('分享連結','Share link')+'"><button type="button">'+tr('複製連結','Copy link')+'</button></div>',
-    '<footer><button type="submit">'+tr('建立分享連結','Create link')+'</button></footer>',
+    '<footer><button type="button" data-retry hidden>'+tr('重新檢查','Retry')+'</button><button type="submit" disabled>'+tr('建立分享連結','Create link')+'</button></footer>',
     '<strong>'+tr('我分享的有效連結','My active links')+'</strong><div class="ps-share-list"></div></form>'
   ].join('')
   const $=s=>dialog.querySelector(s)
   const form=$('form'),status=$('p'),list=$('.ps-share-list'),result=$('.ps-share-result')
   const link=result.querySelector('input'),create=$('[type=submit]'),images=form.elements.images
-  let prepared,serial=0,created='',busy=false
+  const retry=$('[data-retry]')
+  let prepared,serial=0,created='',busy=false,ready=false
+  async function connect(){
+    ready=false
+    retry.hidden=create.disabled=true
+    status.textContent=tr('正在檢查分享服務…','Checking sharing service…')
+    try {
+      const r=await fetch(prefix+'health',{credentials:'omit',redirect:'error',cache:'no-store',signal:AbortSignal.timeout(6000)})
+      if(!r.ok||!r.headers.get('Content-Type')?.includes('application/json'))throw Error('route')
+      const data=await r.json()
+      if(data.service!=='note-share'||data.version!==1)throw Error('route')
+      if(!dialog.open)return
+      await refresh()
+      ready=true
+      create.disabled=!prepared
+      status.textContent=''
+    } catch(e){
+      retry.hidden=false
+      error(e)
+    }
+  }
+  retry.onclick=connect
   const valid=()=>client.currentName()===page && client.editorView.state.doc.toString()===source&&!client.isReadOnlyMode()
   function error(e){
-    const errors={'403':tr('請登入並確認筆記寫入權限。','Sign in with write access.'),'429':tr('連結數量已達上限。','Link limit reached.'),size:tr('內容過大，請取消包含圖片或縮小內容。','Reduce the content or omit images.'),diagram:tr('圖表無法轉成圖片，請確認語法。','Check the diagram syntax.')}
+    const errors={route:tr('分享路由未就緒，請檢查 /public/share/。','Check the /public/share/ route.'),'403':tr('請登入並確認筆記寫入權限。','Sign in with write access.'),'429':tr('連結數量已達上限。','Link limit reached.'),size:tr('內容過大，請取消包含圖片或縮小內容。','Reduce the content or omit images.'),diagram:tr('圖表無法轉成圖片，請確認語法。','Check the diagram syntax.')}
     status.textContent=errors[e.message]||tr('分享服務無法使用，請檢查連線。','Sharing is unavailable. Check your connection.')
   }
   async function refresh(){
@@ -333,7 +354,7 @@ export async function openShare(client,page,source,html,pele,english=false){
       if(ticket!==serial)return
       $('article').append(data.tree)
       prepared=data.note
-      create.disabled=false
+      create.disabled=!ready
     }catch(e){error(e)}
   }
   $('header button').onclick=()=>{if(!busy)dialog.close()}
@@ -346,7 +367,7 @@ export async function openShare(client,page,source,html,pele,english=false){
   }
   form.onsubmit=async e=>{
     e.preventDefault()
-    if(!prepared||busy)return
+    if(!ready||!prepared||busy)return
     if(!valid()){status.textContent=tr('筆記已變更，請重新開啟分享。','Note changed. Reopen sharing.');return}
     busy=create.disabled=images.disabled=true
     status.textContent=tr('建立中…','Creating…')
@@ -373,5 +394,5 @@ export async function openShare(client,page,source,html,pele,english=false){
   }
   document.body.append(dialog)
   dialog.showModal()
-  await Promise.all([preview(),refresh().catch(error)])
+  await Promise.all([preview(),connect()])
 }

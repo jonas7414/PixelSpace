@@ -21,11 +21,26 @@ export async function checkShare(page,browser,pack,dark) {
   const note='---\nprivate: DO_NOT_SHARE\n---\n# Demo\n\nHello **World**\n\n<!-- HIDDEN -->\n\n[link](https://example.invalid/secret)\n\n'+String.fromCharCode(96).repeat(3)+'mermaid\nflowchart TD\n  A --> B\n'+String.fromCharCode(96).repeat(3)
   await page.evaluate(text=>{const v=client.editorView;v.dispatch({changes:{from:0,to:v.state.doc.length,insert:text}})},note)
   await page.waitForFunction(()=>!client.ui.viewState.unsavedChanges)
+  await page.evaluate(()=>{
+    const original=window.fetch
+    window.fetch=function(url,...args){
+      if(url==='/public/share/health'){
+        window.fetch=original
+        return Promise.resolve(new Response('<html>SilverBullet</html>',{status:404}))
+      }
+      return original.call(this,url,...args)
+    }
+  })
   await page.locator('.psw-tab-actions').getByText('分享',{exact:true}).click()
   const dialog=page.locator('dialog.ps-share')
   await dialog.waitFor()
   await dialog.locator('article h1').waitFor()
   assert.equal(await dialog.locator('article img').count(),1)
+  await dialog.getByText(/分享路由未就緒/).waitFor()
+  assert.equal(await dialog.locator('[type=submit]').isDisabled(),true)
+  await dialog.locator('[data-retry]').click()
+  await dialog.getByText('尚無分享',{exact:true}).waitFor()
+  console.log(pack,'route failure, disabled create and recovery PASS')
   await dialog.locator('select').selectOption('600')
   await dialog.locator('[type=submit]').click()
   const result=dialog.locator('.ps-share-result input')
