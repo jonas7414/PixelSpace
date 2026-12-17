@@ -164,10 +164,22 @@ end
 
 -- The static renderer treats Markdown image URLs as Space-root paths.
 -- Resolve them relative to the page and omit remote media before rendering.
-local function exportMarkdown(source,page)
+local function exportMarkdown(source,page,links)
   local tree=markdown.parseMarkdown(source)
   local function visit(node)
-    if node.type=="Image" then
+    if links and (node.type=="WikiLink" or node.type=="Link") then
+      local raw=markdown.renderParseTree(node)
+      local name=raw:match("^%[%[([^%]|#@]+)")
+      if not name then
+        name=raw:match("^%[.-%]%(([^%)#]+)")
+        if name then
+          name=name:gsub("^<",""):gsub(">$","")
+          if name:sub(1,1)=="/" then name=name:sub(2)
+          else name=(page:match("^(.*/)") or "")..name:gsub("^%./","") end
+        end
+      end
+      if name and permitted(name) then table.insert(links,(name:gsub("%.md$",""))) end
+    elseif node.type=="Image" then
       local raw=markdown.renderParseTree(node)
       local label,url=raw:match("^!%[(.-)%]%((.*)%)$")
       if url then
@@ -205,10 +217,11 @@ local function shareRender(page,source)
   body=body:gsub("<!%-%-.-%-%->","")
   if body:find("<!--",1,true) then error("unfinished comment") end
   local base="Library/Jonas/KnowledgeBase/"
-  local html=markdown.markdownToHtml(exportMarkdown(body,page))
+  local links={}
+  local html=markdown.markdownToHtml(exportMarkdown(body,page,links))
   local pele=nil
   if html:find('data-lang="mermaid"',1,true) then pele=app.flowEngine() end
-  return {html=html,pele=pele}
+  return {html=html,pele=pele,links=table.concat(links,"\n")}
 end
 
 local saving
@@ -226,7 +239,7 @@ if event and event.listen then
     if not saved or not e then return end
     local name=type(e.data)=="table" and e.data[2] and e.data[2].name or e.data
     if name~=saved.page then return end
-    local tools=js.importFromSpace("Library/Jonas/KnowledgeBase/export.js?v="..app.version)
+    local tools=js.importFromSpace("Library/Jonas/KnowledgeBase/export.js?v=bundle-"..app.version)
     tools.syncSaved(js.window.client,saved.page,saved.text,function()
       return shareRender(saved.page,saved.text)
     end,app.english)
@@ -240,11 +253,25 @@ function app.shareNote()
   end
   local source=editor.getText()
   local ok=pcall(function()
-    local tools=js.importFromSpace("Library/Jonas/KnowledgeBase/export.js?v="..app.version)
+    local tools=js.importFromSpace("Library/Jonas/KnowledgeBase/export.js?v=bundle-"..app.version)
     local canShare,data=pcall(shareRender,page,source)
     if not canShare then data={} end
     if page~=editor.getCurrentPage() or source~=editor.getText() then return flash(tr("筆記已變更，請重試。","Note changed. Try again.")) end
-    tools.openShare(js.window.client,page,source,data.html,data.pele,app.english)
+    local function available()
+      local pages,targets={},{}
+      for name in (data.links or ""):gmatch("[^\n]+") do targets[name..".md"]=true end
+      local childPrefix=page.."/"
+      for _,file in ipairs(space.listFiles()) do
+        local path=file.name
+        if (targets[path] or path:sub(1,#childPrefix)==childPrefix)
+          and file.perm=="rw" and permitted(path) and path:sub(-3)==".md"
+          and not path:lower():match("/config%.md$") and app.canManageNote(path) then
+          table.insert(pages,path:sub(1,-4))
+        end
+      end
+      return table.concat(pages,"\n")
+    end
+    tools.openShare(js.window.client,page,source,data.html,data.pele,app.english,data.links,available,shareRender)
   end)
   if not ok then flash(tr("無法開啟分享，請檢查主題版本和安全連線。","Check the theme version and secure connection.")) end
 end
@@ -905,6 +932,12 @@ function app.tabs(signal)
   local list=entries("tabs")
   if not locate(list,active) then list=update("tabs",active,"add") or {} end
   local strip=dom.div{class="psw-row psw-tabs",["aria-label"]=tr("筆記頁籤","Note tabs")}
+  local treeLabel=tr("資料夾樹","Folder tree")
+  strip.appendChild(dom.button{type="button",class="psw-tree-toggle",title=treeLabel,["aria-label"]=treeLabel,
+    onclick=function()
+      local close=js.window.document.querySelector('.sb-nav-root:has([aria-label="Space tree actions"]) .sb-nav-close')
+      if close then close.click() else editor.invokeCommand("Navigate: Tree") end
+    end})
   local function tab(path)
     local label=path:match("([^/]+)%.md$") or path
     local b=btn(label,function() if active~=path then jump(path) end end,path)
@@ -1240,6 +1273,9 @@ dialog.pt-dialog {width:min(400px,92vw);box-sizing:border-box}
 .pt-dialog .pt-actions {margin-top:12px}
 .pt-dialog strong {overflow-wrap:anywhere}
 dialog.ps-export.ps-share {width:min(570px,94vw)}
+.ps-share-pages {max-height:19dvh;overflow:auto;overflow-wrap:anywhere}
+.ps-share-pages label input {flex:none}
+.ps-share fieldset {border:0;padding:0;margin:0;min-width:0}
 .ps-share-preview {margin:14px 0;max-height:32dvh;overflow:auto;overflow-wrap:anywhere;padding:10px 16px;border:1px solid var(--ui-surface-border-color);border-radius:9px}
 .ps-share-preview img {max-width:100%}
 .ps-share-list>div,.ps-share-result:not([hidden]) {display:flex;gap:6px;justify-content:space-between;align-items:center;margin:8px 0;flex-wrap:wrap}
@@ -1282,6 +1318,8 @@ dialog.ps-export {box-sizing:border-box;width:min(410px,94vw);max-height:90dvh;p
 .psw-row button:hover,.psw-row button:focus-visible { outline:2px solid var(--ui-accent-color); outline-offset:-2px; }
 .psw-answer { white-space:pre-wrap; overflow-wrap:anywhere; line-height:1.75; }
 .psw-tabs.psw-row { flex-wrap:nowrap; gap:2px; padding:0 8px; border-bottom:1px solid var(--ui-surface-border-color); }
+.psw-tabs.psw-row .psw-tree-toggle {display:grid;place-items:center;width:32px;color:var(--subtle-color)}
+.psw-tree-toggle::before {content:"";width:18px;height:18px;background:currentColor;mask:center/contain no-repeat url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8' stroke-linejoin='round' stroke-linecap='round'%3E%3Cpath d='M3 4v14h5M3 7h5M9 4h4l2 2h6v5H9zM9 15h4l2 2h6v5H9z'/%3E%3C/svg%3E")}
 .psw-tab-list { position:relative; display:flex; flex:0 1 auto; min-width:0; gap:2px; overflow-x:auto; scrollbar-width:thin; }
 .psw-tabs.psw-row .psw-add-note { font:500 18px/1 system-ui,sans-serif; padding:4px; min-width:32px; color:var(--subtle-color); }
 .psw-tabs .psw-chip { background:transparent; border-radius:0; border-bottom:2px solid transparent; padding-top:2px; max-width:min(220px,65vw); color:var(--subtle-color); }

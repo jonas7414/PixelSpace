@@ -332,7 +332,7 @@ export function syncSaved(client,page,source,render,english){
   })
 }
 
-export async function openShare(client,page,source,html,pele,english=false){
+export async function openShare(client,page,source,html,pele,english=false,links,available,renderPage){
   const tr=(zh,en)=>english?en:zh
   const theme={'jonas-notes':'PixelSpace','clay-notes':'CorgiSpace'}[spaceName()]
   if(!theme||!crypto.subtle||client.isReadOnlyMode())throw Error('unsupported')
@@ -347,6 +347,9 @@ export async function openShare(client,page,source,html,pele,english=false){
     ...[[600,'10 分鐘','10 minutes'],[3600,'1 小時','1 hour'],[86400,'1 天','1 day'],[604800,'7 天','7 days'],[2592000,'30 天','30 days']].map(([n,z,e])=>'<option value="'+n+'"'+(n===3600?' selected':'')+'>'+tr(z,e)+'</option>'),
     '</select></label><label>'+tr('包含本機圖片','Include local images')+'<input type="checkbox" name="images"></label>',
     '<label>'+tr('自動同步','Live updates')+'<input name="live" type="checkbox" disabled></label>',
+    '<fieldset><label>'+tr('包含直接連結的頁面','Include directly linked pages')+'<input name="linked" type="checkbox"></label>',
+    '<label>'+tr('包含子頁面','Include subpages')+'<input name="subpages" type="checkbox"></label>',
+    '<div class="ps-share-pages"></div></fieldset>',
     '<small data-warning></small>',
     '<article class="ps-share-preview"></article><p role="status"></p>',
     '<div class="ps-share-result" hidden><input readonly aria-label="'+tr('分享連結','Share link')+'"><button type="button">'+tr('複製連結','Copy link')+'</button></div>',
@@ -364,6 +367,56 @@ export async function openShare(client,page,source,html,pele,english=false){
   explain()
   const retry=$('[data-retry]')
   let prepared,serial=0,created='',busy=false,ready=false
+  const linked=form.elements.linked,children=form.elements.subpages
+  const pages=$('.ps-share-pages'),scope=$('fieldset')
+  const selected=new Set(),direct=new Set((links||'').split('\n'))
+  let syncAvailable=false,revision=0,loading=false
+  const grouped=()=>linked.checked||children.checked
+  function updateScope(){
+    live.disabled=!syncAvailable||grouped()
+    if(live.disabled)live.checked=false
+    explain()
+  }
+  async function discover(){
+    const id=++revision
+    serial++
+    loading=true
+    prepared=null
+    create.disabled=true
+    result.hidden=true
+    pages.replaceChildren()
+    $('article').replaceChildren()
+    updateScope()
+    try{
+      const names=grouped()?(await available()).split('\n').filter(name=>name&&name!==page&&
+        ((linked.checked&&direct.has(name))||(children.checked&&name.startsWith(page+'/')))).sort():[]
+      if(id!==revision||!dialog.open)return
+      for(const name of selected)if(!names.includes(name))selected.delete(name)
+      if(grouped()){
+        const help=document.createElement('small')
+        help.textContent=names.length?tr('勾選要公開的頁面。多頁分享僅支援快照。','Select pages to include in this snapshot.'):
+          tr('沒有符合的可分享頁面。','No eligible pages.')
+        pages.append(help)
+      }
+      for(const name of names){
+        const row=document.createElement('label'),check=document.createElement('input')
+        check.type='checkbox'
+        check.checked=selected.has(name)
+        check.onchange=()=>{
+          if(check.checked)selected.add(name)
+          else selected.delete(name)
+          preview()
+        }
+        row.append(document.createTextNode(name),check)
+        pages.append(row)
+      }
+      loading=false
+      await preview()
+    }catch{
+      if(id===revision)status.textContent=tr('無法列出頁面，請重新選擇。','Could not list pages. Retry selection.')
+    }
+  }
+  linked.onchange=children.onchange=discover
   async function connect(){
     ready=false
     retry.hidden=create.disabled=true
@@ -374,8 +427,8 @@ export async function openShare(client,page,source,html,pele,english=false){
       const data=await r.json()
       if(data.service!=='note-share'||data.version!==1)throw Error('route')
       if(!dialog.open)return
-      live.disabled=data.sync!==true||html==null
-      if(live.disabled){live.checked=false;explain()}
+      syncAvailable=data.sync===true&&html!=null
+      updateScope()
       await refresh()
       ready=true
       create.disabled=!prepared
@@ -416,25 +469,54 @@ export async function openShare(client,page,source,html,pele,english=false){
   }
   async function preview(){
     const ticket=++serial
+    result.hidden=true
+    if(loading)return
+    if(ready)status.textContent=''
     create.disabled=true
     prepared=null
     $('article').replaceChildren()
     if(html==null){
-      images.disabled=true
+      scope.disabled=images.disabled=true
       $('article').textContent=tr('此頁含動態內容或未完成的標記，暫停同步。仍可撤銷下方連結。','Unsupported content or unfinished markup. Sync paused. You can still revoke links.')
       return
     }
     try {
       const data=await snapshot(html,client,pele,images.checked,page.split('/').pop())
       if(ticket!==serial)return
+      const names=[...selected]
+      if(grouped()&&!names.length){
+        status.textContent=tr('請選取要一併公開的頁面，或取消多頁分享。','Select pages or turn off multi-page sharing.')
+        return
+      }
+      for(const name of names){
+        if(ticket!==serial||!valid())return
+        const {text}=await client.space.readPage(name)
+        const rendered=await renderPage(name,text)
+        if(!rendered?.html)throw Error('unsupported')
+        const title=name.split('/').pop()
+        const child=await snapshot(rendered.html,client,rendered.pele,images.checked,title)
+        if(ticket!==serial)return
+        const section=document.createElement('details'),summary=document.createElement('summary')
+        section.open=true
+        summary.textContent=title
+        section.append(summary,child.tree)
+        data.tree.append(document.createElement('hr'),section)
+        data.note[1].push(['hr',[]],['details',[['summary',[title]],child.note]])
+      }
+      if(ticket!==serial)return
       $('article').append(data.tree)
+      if(names.length)status.textContent=tr('將公開 '+(names.length+1)+' 頁，請檢查完整預覽。','Review all '+(names.length+1)+' pages.')
       prepared=data.note
       create.disabled=!ready
-    }catch(e){error(e)}
+    }catch(e){
+      if(ticket!==serial)return
+      if(grouped())status.textContent=tr('無法預覽所選頁面，請檢查動態內容或取消勾選。','Cannot preview selection. Check dynamic content or deselect the page.')
+      else error(e)
+    }
   }
   $('header button').onclick=()=>{if(!busy)dialog.close()}
   dialog.oncancel=e=>{if(busy)e.preventDefault()}
-  dialog.onclose=()=>{serial++;dialog.remove()}
+  dialog.onclose=()=>{revision++;serial++;dialog.remove()}
   images.onchange=preview
   result.querySelector('button').onclick=async()=>{
     try {await navigator.clipboard.writeText(link.value);status.textContent=tr('已複製連結','Copied')}
@@ -442,10 +524,10 @@ export async function openShare(client,page,source,html,pele,english=false){
   }
   form.onsubmit=async e=>{
     e.preventDefault()
-    if(!ready||!prepared||busy)return
+    if(!ready||!prepared||busy||loading||grouped()&&(live.checked||!selected.size))return
     if(!valid()){status.textContent=tr('筆記已變更，請重新開啟分享。','Note changed. Reopen sharing.');return}
     const disabled=live.disabled
-    live.disabled=busy=create.disabled=images.disabled=true
+    scope.disabled=live.disabled=busy=create.disabled=images.disabled=true
     status.textContent=tr('建立中…','Creating…')
     try {
       const ttl=Number(form.elements.ttl.value)
@@ -463,7 +545,7 @@ export async function openShare(client,page,source,html,pele,english=false){
       status.textContent=tr('請在關閉前複製連結。','Copy the link before closing.')
       await refresh()
     }catch(err){error(err)}
-    finally{live.disabled=disabled;busy=create.disabled=images.disabled=false}
+    finally{live.disabled=disabled;scope.disabled=busy=create.disabled=images.disabled=false}
   }
   document.body.append(dialog)
   dialog.showModal()
