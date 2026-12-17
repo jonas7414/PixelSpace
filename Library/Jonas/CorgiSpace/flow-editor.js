@@ -102,6 +102,34 @@ function build(pele,g,body){
   return {svg,paint,fit}
 }
 
+// Validate generated drafts only. Never reinterpret a manually authored graph.
+export function hasRetryConflict(graph){
+  const outgoing=new Map()
+  for(const edge of graph.edges){
+    if(!outgoing.has(edge.start))outgoing.set(edge.start,[])
+    outgoing.get(edge.start).push(edge)
+  }
+  function returnsTo(start,target){
+    const todo=[start],seen=new Set()
+    while(todo.length){
+      const id=todo.pop()
+      if(id===target)return true
+      if(seen.has(id))continue
+      seen.add(id)
+      for(const next of outgoing.get(id)||[])todo.push(next.end)
+    }
+    return false
+  }
+  for(const [id,edges] of outgoing){
+    const plain=edges.filter(e=>!e.text?.trim())
+    if(plain.length<2)continue
+    const exits=plain.some(e=>!outgoing.has(e.end)&&
+      /^(?:結束|结束|終止|终止|流程結束|流程结束|end|stop|exit|finish)$/i.test(graph.nodes.get(e.end)?.text?.trim()))
+    if(exits&&plain.some(e=>returnsTo(e.end,id)))return true
+  }
+  return false
+}
+
 export function engine(pele){
   function positioned(source){
     if(!layout.test(source))return
@@ -112,6 +140,7 @@ export function engine(pele){
     }catch{return null} // Manual source edits may have invalidated the saved layout.
   }
   return {
+    hasRetryConflict:source=>hasRetryConflict(pele.parse(source)),
     mount(host,source,options){
       const scene=positioned(source)
       if(scene)host.replaceChildren(scene.svg)

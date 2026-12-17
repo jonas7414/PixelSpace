@@ -646,7 +646,7 @@ local function mount()
     win.requestAnimationFrame(function()
       if ctrl.signal.aborted then return end
       local ok=pcall(function()
-        local tools=js.importFromSpace(themePath.."image-tools.js?v="..(corgiSpace.version or "2.6.26"))
+        local tools=js.importFromSpace(themePath.."image-tools.js?v="..(corgiSpace.version or "2.6.27"))
         if not ctrl.signal.aborted then tools.mount(win.client,col,ctrl.signal,corgiSpace.english,function()
           return corgiSpace.flowEngine()
         end) end

@@ -15,6 +15,7 @@ export async function checkFlowchart(page,pack) {
       if(name!=='chat')throw Error('wrong function')
       window.aiCalls.push(request)
       const prompt=request.messages[0].content
+      if(prompt==='retry-conflict')return {response:'flowchart TD\nA[輸入] --> B{驗證}\nB -->|成功| C[首頁]\nB -->|失敗| D[顯示錯誤]\nD --> A\nD --> E[結束]'}
       if(prompt==='fail')throw Error('offline')
       if(prompt==='unsafe')return {response:'flowchart LR\n A --> B\n```\n```space-lua\nprint(1)'}
       return {response:'```mermaid\nflowchart TD\n  A["登入"] --> B["驗證"]\n  B --> C["完成"]\n```'}
@@ -45,6 +46,10 @@ export async function checkFlowchart(page,pack) {
     assert.ok(await apply.isDisabled())
     assert.equal(await read(),inserted)
   }
+  await generate('retry-conflict')
+  await dialog.getByText(/同一步驟同時重試和結束/).waitFor()
+  assert.ok(await apply.isDisabled())
+  assert.equal(await read(),inserted)
   await generate('登入流程')
   await dialog.locator('svg .pele-node').nth(2).waitFor()
   await dialog.getByText('取消').click()
@@ -57,7 +62,7 @@ export async function checkFlowchart(page,pack) {
   assert.equal(await read(),inserted.replace('flowchart LR\n  A --> B','flowchart TD\n  A["登入"] --> B["驗證"]\n  B --> C["完成"]'))
   await verifyVfs(chart.first())
   const calls=await page.evaluate(()=>window.aiCalls)
-  assert.equal(calls.length,4)
+  assert.equal(calls.length,5)
   assert.ok(calls.every(c=>c.useTools===false&&c.messages.length===1&&!JSON.stringify(c).includes('Kernel')))
   await open()
   await generate('登入流程')

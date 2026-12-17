@@ -19,7 +19,7 @@ function app.flowEngine()
   if not pele then
     local base="Library/Jonas/CorgiSpace/"
     local renderer=js.importFromSpace(base.."pele-1.13.0.js")
-    local ok,tools=pcall(js.importFromSpace,base.."flow-editor.js?v="..(app.version or "2.6.26"))
+    local ok,tools=pcall(js.importFromSpace,base.."flow-editor.js?v="..(app.version or "2.6.27"))
     pele=ok and tools.engine(renderer) or renderer
   end
   return pele
