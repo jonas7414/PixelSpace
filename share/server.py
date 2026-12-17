@@ -117,6 +117,10 @@ class Handler(BaseHTTPRequestHandler):
     def log_message(self, *args):
         pass
 
+    def end_headers(self):
+        self.send_header('X-Robots-Tag', 'noindex, nofollow, nosnippet, noimageindex')
+        super().end_headers()
+
     def reply(self, code, obj, mime='application/json'):
         raw = b"" if code==204 else obj if isinstance(obj, bytes) else json.dumps(obj).encode()
         self.send_response(code)
