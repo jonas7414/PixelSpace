@@ -15,12 +15,19 @@ local fence=string.rep(string.char(96),3)
 -- Use the same offline Mermaid-compatible engine as SilverBullet's Pele library.
 -- The versioned asset is loaded only for a diagram in this Space.
 local pele
+function app.flowEngine()
+  if not pele then
+    local base="Library/Jonas/KnowledgeBase/"
+    local renderer=js.importFromSpace(base.."pele-1.13.0.js")
+    local ok,tools=pcall(js.importFromSpace,base.."flow-editor.js?v="..(app.version or "2.6.26"))
+    pele=ok and tools.engine(renderer) or renderer
+  end
+  return pele
+end
 local function diagram(source)
   local host=dom.div{class="psx-mermaid"}
   local ok=pcall(function()
-    if not pele then
-      pele=js.importFromSpace("Library/Jonas/KnowledgeBase/pele-1.13.0.js")
-    end
+    app.flowEngine()
     pele.mount(host,source,{zoom="auto"})
   end)
   if not ok then

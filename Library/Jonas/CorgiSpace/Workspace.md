@@ -207,7 +207,7 @@ local function shareRender(page,source)
   local base="Library/Jonas/CorgiSpace/"
   local html=markdown.markdownToHtml(exportMarkdown(body,page))
   local pele=nil
-  if html:find('data-lang="mermaid"',1,true) then pele=js.importFromSpace(base.."pele-1.13.0.js") end
+  if html:find('data-lang="mermaid"',1,true) then pele=app.flowEngine() end
   return {html=html,pele=pele}
 end
 
@@ -260,7 +260,7 @@ function app.exportNote()
     local tools=js.importFromSpace(base.."export.js")
     local html=markdown.markdownToHtml(exportMarkdown(source,page))
     local pele=nil
-    if html:find('data-lang="mermaid"',1,true) then pele=js.importFromSpace(base.."pele-1.13.0.js") end
+    if html:find('data-lang="mermaid"',1,true) then pele=app.flowEngine() end
     if page~=editor.getCurrentPage() or source~=editor.getText() then return flash("筆記已變更，請重新匯出。") end
     tools.openExport(js.window.client,page,source,html,pele,app.english)
   end)
@@ -964,7 +964,7 @@ function app.tabs(signal)
   return strip
 end
 -- One page-docked renderer per library. Keep inline widgets only for old notes.
-app.version="2.6.25"
+app.version="2.6.26"
 
 -- Keep a single progress row outside the page-top slot that SilverBullet
 -- replaces during sync. Only the currently connected anchor may render.

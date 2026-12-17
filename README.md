@@ -1,5 +1,11 @@
 # PixelSpace
 
+## v2.6.26 · 拖曳編輯流程圖
+
+在可編輯筆記點流程圖右上角「⋯ → 拖曳編輯」。拖動節點改位置，點節點或箭頭可在下方改文字。選取起點，按「連線」再點終點即可新增箭頭。可新增或刪除節點、變更形狀，也能按「自動排列」。按「套用」才會將這張圖寫回筆記。取消會捨棄這次變更。
+
+支援常見 Mermaid flowchart 和 graph、單向實線箭頭，以及矩形、圓角、判斷、圓形、起訖節點。子圖、自訂樣式、自迴圈等進階語法請使用「編輯原始碼」。變更文字或結構會重新整理 Mermaid 語法。拖曳座標保存在圖內的 %% ps-layout 註解，其他 Mermaid 閱讀器可依自身規則自動排版。拖曳編輯全程在瀏覽器執行，不會呼叫 AI。
+
 ## v2.6.25 · AI 產生流程圖
 
 在一般筆記選「插入 → 流程圖」，或輸入 /mermaid 或 /flowchart。點圖右上角的「⋯ → AI 產生流程圖」，描述步驟和分支，按「產生預覽」。確認後按「套用」只會替換所選圖的內容。也能從「⋯ → 編輯原始碼」手動調整，Markdown 仍使用 mermaid 程式碼區塊。
@@ -219,7 +225,7 @@ NAS 驗證請在隔離環境分別將 Index page 設成 Home 及 Team/Start，�
 | PixelSpace | `github:jonas7414/PixelSpace@v2-workspace-preview/Library/Jonas/KnowledgeBase.md` | `Library/Jonas/KnowledgeBase/Home` |
 | CorgiSpace | `github:jonas7414/PixelSpace@v2-workspace-preview/Library/Jonas/CorgiSpace.md` | `Library/Jonas/CorgiSpace/Home` |
 
-兩套都使用 SilverBullet 3.0.1 原生 page-top View。更新後重新載入，確認「自訂首頁」旁顯示 v2.6.25。不要只複製 Dashboard.md，View 註冊與事件定義已移至 Workspace.md。
+兩套都使用 SilverBullet 3.0.1 原生 page-top View。更新後重新載入，確認「自訂首頁」旁顯示 v2.6.26。不要只複製 Dashboard.md，View 註冊與事件定義已移至 Workspace.md。
 
 - 個人首頁可保留原文。僅將原有的行內儀表板運算式換成 PixelSpace 的 `<!-- pixelspace-home -->` 或 CorgiSpace 的 `<!-- corgispace-home -->`。適用於 Jonas/Home、Corgi/Home、Clay/Home 或各自的 Index page。保留舊運算式時仍走舊 widget，原生 View 會讓出位置。
 - NAS 自有的 `Library/Jonas/SpaceHomepage.md` 不隨套件更新。若它也在同一頁掛載 View，先備份到 Space 之外，在隔離環境停用重疊的註冊再測。沿用自有 View 時，請讓 refreshOn 包含 `jonas.pixelSpace.foldersChanged` 或 `jonas.corgiSpace.foldersChanged`。使用共用 layout 的舊轉接頁另有儲存後局部更新。

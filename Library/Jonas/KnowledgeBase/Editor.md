@@ -646,9 +646,9 @@ local function mount()
     win.requestAnimationFrame(function()
       if ctrl.signal.aborted then return end
       local ok=pcall(function()
-        local tools=js.importFromSpace(themePath.."image-tools.js?v="..(jonasKB.version or "2.6.25"))
+        local tools=js.importFromSpace(themePath.."image-tools.js?v="..(jonasKB.version or "2.6.26"))
         if not ctrl.signal.aborted then tools.mount(win.client,col,ctrl.signal,jonasKB.english,function()
-          return js.importFromSpace(themePath.."pele-1.13.0.js")
+          return jonasKB.flowEngine()
         end) end
       end)
       if not ok and not ctrl.signal.aborted then warn("無法載入圖片與流程圖工具，請檢查主題檔案。") end
@@ -768,6 +768,22 @@ end
 .ps-flow [role=status] {color:inherit}
 .ps-flow .psx-mermaid:not(:empty) {max-height:36dvh;overflow:auto;margin-top:12px;border:1px solid #8884;border-radius:9px;padding:8px}
 .ps-flow button:disabled {opacity:.5;cursor:default}
+dialog.ps-drag-flow {width:min(920px,96vw);padding:16px;border-radius:16px;max-height:94dvh}
+.ps-drag-flow :is(header,footer,.ps-flow-fields) {display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.ps-drag-flow header strong {margin-right:auto;font-size:16px}
+.ps-drag-flow button,.ps-drag-flow select {border:1px solid #8885;border-radius:8px;padding:7px 11px;font:inherit;color:inherit;background:var(--root-background-color);cursor:pointer}
+.ps-drag-flow button:hover {background:#818ca925}
+.ps-drag-flow button:disabled {opacity:.5;cursor:default}
+.ps-drag-flow section {margin:12px 0;height:min(51dvh,560px);border:1px solid #8884;border-radius:10px;background:radial-gradient(#8884 1px,transparent 1px) 0 0/18px 18px;overflow:auto;overscroll-behavior:contain}
+.ps-drag-flow svg {display:block;margin:auto}
+.ps-drag-flow .pele-node {cursor:grab;touch-action:none;user-select:none}
+.ps-drag-flow .pele-node:active {cursor:grabbing}
+.ps-drag-flow .pele-edge,.ps-drag-flow .pele-edge-label {cursor:pointer}
+.ps-drag-flow .ps-picked> :is(rect,polygon,circle,path):not(.ps-edge-hit) {stroke:var(--ui-accent-color,#3970dd);stroke-width:3}
+.ps-drag-flow .ps-flow-fields input {flex:1;min-width:110px;width:auto;margin:0}
+.ps-drag-flow small {display:block;margin:8px 0;color:var(--subtle-color)}
+.ps-drag-flow footer {justify-content:flex-end}
+.ps-drag-flow footer button:last-child {background:#3262cb;color:white}
 .ps-image-dialog::backdrop {background:#10152694}
 .ps-image-dialog output {float:right;font-variant-numeric:tabular-nums}
 .ps-image-dialog input {width:100%}

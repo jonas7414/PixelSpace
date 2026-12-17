@@ -81,10 +81,19 @@ export function mount(client, host, signal, english=false, getPele) {
       page===client.currentName() && !client.isReadOnlyMode()
     menu=document.createElement('div')
     menu.className='ps-image-menu'
-    menu.append(button(tr('AI 產生流程圖','Generate with AI'),()=>{
+    async function openEditor(drag){
       dismiss()
       if(!active())return
-      dialog=flowDialog(client,view,ref,tr,active,getPele)
+      if(drag){
+        try{
+          const engine=await getPele()
+          if(!active())return
+          dialog=engine.edit(view,ref,tr,active)
+        }catch{
+          client.ui.flashNotification(tr('無法載入流程圖編輯器，請檢查主題版本。','Could not load the diagram editor.'),'warning')
+          return
+        }
+      }else dialog=flowDialog(client,view,ref,tr,active,getPele)
       document.body.append(dialog)
       dialog.onclose=()=>{
         dialog.remove()
@@ -92,8 +101,10 @@ export function mount(client, host, signal, english=false, getPele) {
         if(!signal.aborted)view.focus()
       }
       dialog.showModal()
-      dialog.querySelector('textarea').focus()
-    }),button(tr('編輯原始碼','Edit source'),()=>{
+      dialog.querySelector('textarea')?.focus()
+    }
+    menu.append(button(tr('拖曳編輯','Drag to edit'),()=>openEditor(true)),
+      button(tr('AI 產生流程圖','Generate with AI'),()=>openEditor(false)),button(tr('編輯原始碼','Edit source'),()=>{
       dismiss()
       if(active()){
         view.dispatch({selection:{anchor:ref.from},scrollIntoView:true})
