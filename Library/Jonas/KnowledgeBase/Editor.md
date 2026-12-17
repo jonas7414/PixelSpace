@@ -63,7 +63,7 @@ end
 -- plain text, rich selections, links and non-image uploads.
 local imageExt={["image/png"]="png",["image/jpeg"]="jpg",["image/gif"]="gif",
   ["image/webp"]="webp",["image/avif"]="avif"}
-local function mountImageTransfer(col,host,signal)
+local function mountTransfers(col,host,signal)
   local win=js.window
   local client=win.client
   if not client or not client.editorView then return end
@@ -92,15 +92,31 @@ local function mountImageTransfer(col,host,signal)
   col.addEventListener("dragleave",function(e)
     if not busy and (not e.relatedTarget or not col.contains(e.relatedTarget)) then clear() end
   end,opts)
+  -- Native HTML conversion escapes Markdown copied as formatted source.
+  -- Compile before paste: cancellation must happen within the browser event.
+  local sourceBlock=js.new(win.RegExp,[=[^ {0,3}(?:\x60{3,}|~{3,}|[|]?[ \t]*:?-{3,}:?[ \t]*[|][ \t]*:?-{3,}:?)]=],"m")
+  local heading=js.new(win.RegExp,[=[^ {0,3}#{1,6}[ \t]+\S]=],"m")
+  local multiline=js.new(win.RegExp,[=[\r?\n[ \t]*\S]=])
+  local executable=js.new(win.RegExp,[=[\$\{|space-(?:lua|script|style)]=],"i")
   local function transfer(e)
     local paste=e.type=="paste"
     local dt
     if paste then
       dt=e.clipboardData
       -- Do not capture paste in nested widgets, dialogs, or form fields.
-      if not dt or dt.files.length==0 or not view.contentDOM.contains(e.target) then return end
+      if not dt or e.defaultPrevented or not view.contentDOM.contains(e.target) then return end
       if e.target.closest("input,textarea,select") or not view.contentDOM.isSameNode(e.target.closest("[contenteditable]")) then return end
-      if dt.getData("text/plain")~="" then return end
+      local plain=dt.getData("text/plain")
+      if dt.files.length==0 then
+        if plain=="" or not dt.types.includes("text/html") or view.state.readOnly or client.isReadOnlyMode() then return end
+        if not (sourceBlock.test(plain) or (heading.test(plain) and multiline.test(plain))) then return end
+        if executable.test(plain) or e.eventPhase==0 then return end
+        e.preventDefault()
+        e.stopImmediatePropagation()
+        view.dispatch(view.state.replaceSelection(plain),{scrollIntoView=true,userEvent="input.paste"})
+        return
+      end
+      if plain~="" then return end
     else
       if not busy then clear() end
       if not external(e) then return end
@@ -619,7 +635,7 @@ local function mount()
   if p.size then col.style.setProperty("--ps-text-size",tostring(p.size).."px") end
   col.prepend(host)
   mountSave(host)
-  mountImageTransfer(col,host,ctrl.signal)
+  mountTransfers(col,host,ctrl.signal)
   if js.importFromSpace and win.client and win.client.editorView then
     win.requestAnimationFrame(function()
       if ctrl.signal.aborted then return end

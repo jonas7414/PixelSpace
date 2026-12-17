@@ -1,5 +1,13 @@
 # PixelSpace
 
+## v2.6.21 · 貼上 Markdown 原始碼
+
+兩套主題都可在一般筆記直接按 Ctrl + V（Mac 使用 ⌘ + V）貼上 README 原始碼。當剪貼簿同時提供 HTML 和純文字，且文字有多行標題結構、表格分隔列或程式碼圍欄時，主題優先插入原始文字，保留換行與縮排。
+
+- 一般網頁的粗體、連結由 SilverBullet 轉成 Markdown。圖片檔沿用圖片上傳流程。
+- 若只有 HTML、未辨識出 Markdown，或文字含 Space Lua、Space Script、Space Style 或動態運算式標記，仍交給原生貼上流程。若要強制使用純文字，先確認來源可信，再按 Ctrl + Shift + V。
+- 更新 Editor.md 和 Workspace.md 後重新整理。此功能只處理新貼上的內容，不會改寫舊筆記。測試見 tests/markdown_paste.mjs。
+
 ## v2.6.20 · 從頁籤新增筆記
 
 在 PixelSpace 或 CorgiSpace 編輯筆記時，點最後一個文件頁籤右邊的「＋」，輸入名稱後按 Enter，即可在目前筆記的資料夾建立空白筆記並切換到新頁籤。名稱不用加 .md。按 Esc 取消，同名筆記不會被覆寫。
@@ -12,7 +20,7 @@
 
 - 圖片會存入該筆記同層的「附件」資料夾，使用獨立檔名。將游標移出圖片連結後，可用圖片右上角的「⋯」調整大小或裁切。
 - 支援瀏覽器提供的 PNG、JPEG、GIF、WebP 和 AVIF 圖片檔，大小上限沿用 maximumDocumentSize。瀏覽器可能將剪貼簿圖片轉為 PNG。
-- 請選「複製圖片」。純網址、只有 HTML 的內容和帶有純文字的選取範圍仍由 SilverBullet 處理。主題只在筆記內接收貼上事件，不主動讀取剪貼簿。
+- 請選「複製圖片」。純網址、只有 HTML 的內容和圖片與純文字混合的選取範圍仍由 SilverBullet 處理。主題只在筆記內接收貼上事件，不主動讀取剪貼簿。
 - 測試見 tests/image_paste.mjs 與 tests/image_drop.mjs，請使用獨立的測試瀏覽器與全新測試 Space。
 
 ## v2.6.18 · 待辦工具載入重試
@@ -183,7 +191,7 @@ NAS 驗證請在隔離環境分別將 Index page 設成 Home 及 Team/Start，�
 | PixelSpace | `github:jonas7414/PixelSpace@v2-workspace-preview/Library/Jonas/KnowledgeBase.md` | `Library/Jonas/KnowledgeBase/Home` |
 | CorgiSpace | `github:jonas7414/PixelSpace@v2-workspace-preview/Library/Jonas/CorgiSpace.md` | `Library/Jonas/CorgiSpace/Home` |
 
-兩套都使用 SilverBullet 3.0.1 原生 page-top View。更新後重新載入，確認「自訂首頁」旁顯示 v2.6.20。不要只複製 Dashboard.md，View 註冊與事件定義已移至 Workspace.md。
+兩套都使用 SilverBullet 3.0.1 原生 page-top View。更新後重新載入，確認「自訂首頁」旁顯示 v2.6.21。不要只複製 Dashboard.md，View 註冊與事件定義已移至 Workspace.md。
 
 - 個人首頁可保留原文。僅將原有的行內儀表板運算式換成 PixelSpace 的 `<!-- pixelspace-home -->` 或 CorgiSpace 的 `<!-- corgispace-home -->`。適用於 Jonas/Home、Corgi/Home、Clay/Home 或各自的 Index page。保留舊運算式時仍走舊 widget，原生 View 會讓出位置。
 - NAS 自有的 `Library/Jonas/SpaceHomepage.md` 不隨套件更新。若它也在同一頁掛載 View，先備份到 Space 之外，在隔離環境停用重疊的註冊再測。沿用自有 View 時，請讓 refreshOn 包含 `jonas.pixelSpace.foldersChanged` 或 `jonas.corgiSpace.foldersChanged`。使用共用 layout 的舊轉接頁另有儲存後局部更新。
