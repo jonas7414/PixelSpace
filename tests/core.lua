@@ -17,6 +17,12 @@ end
 do
   writeMock("abc"); perform("blue"); assert(docText=='<span class="psx-blue">abc</span>')
   writeMock("abc"); slash[ownerName.."-fold"](); assert(docText:find("<details>",1,true))
+  for index,header in ipairs({"flowchart LR","gantt","mindmap","sequenceDiagram"}) do
+    writeMock("keep"); slash[ownerName.."-chart"]()
+    assert(docText=="keep" and #dialog[2]==4)
+    dialog[2][index].onclick()
+    assert(docText:find("keep",1,true) and docText:find("mermaid\n"..header.."\n",1,true))
+  end
   writeMock(""); slash[ownerName.."-diagram"](); assert(docText:find("flowchart LR",1,true))
   for id,header in pairs({gantt="gantt",mindmap="mindmap",sequence="sequenceDiagram"}) do
     writeMock(""); slash[ownerName.."-"..id](); assert(docText:find("mermaid\n"..header.."\n",1,true))

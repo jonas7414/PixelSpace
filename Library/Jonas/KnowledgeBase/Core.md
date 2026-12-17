@@ -179,6 +179,26 @@ function app.extraEdit(kind,s,commit)
   elseif kind=="arrange" then arrange(s)
   elseif kind=="resize" then resize(s)
   elseif kind=="fold" then replace(s,"\n<details>\n<summary>標題</summary>\n\n"..s.value.."\n\n</details>\n")
+  elseif kind=="chart" then
+    local options=dom.div{class="psw-row ps-chart-picker"}
+    local box
+    for _,entry in ipairs({{"diagram",tr("流程圖","Flowchart")},{"gantt",tr("甘特圖","Gantt chart")},
+      {"mindmap",tr("心智圖","Mind map")},{"sequence",tr("時序圖","Sequence diagram")}}) do
+      local id=entry[1]
+      options.appendChild(btn(entry[2],function()
+        box.close()
+        local block="\n"..fence.."mermaid\n"..charts[id].."\n"..fence.."\n"
+        commit(s,s.b,s.b,block,#block,#block)
+      end))
+    end
+    box=panel(tr("插入圖表","Insert chart"),options)
+    box.addEventListener("keydown",function(e)
+      if e.key=="Escape" then
+        e.preventDefault()
+        e.stopPropagation()
+        box.close()
+      end
+    end)
   elseif charts[kind] then
     if not s.value:find(fence,1,true) then
       local block="\n"..fence.."mermaid\n"..(s.value=="" and charts[kind] or s.value).."\n"..fence.."\n"
@@ -296,7 +316,8 @@ if slashCommand and slashCommand.define then
   end
   for _,pair in ipairs({
     {"fold",tr("摺疊區塊","Toggle block"),{"toggle","details"},tr("/toggle · 插入可展開的區塊","/toggle · Insert a collapsible block")},
-    {"diagram",tr("流程圖","Flowchart"),{"mermaid","flowchart"},tr("/mermaid · 插入流程圖","/mermaid · Insert a flowchart")},
+    {"chart",tr("插入圖表","Insert chart"),{"mermaid","chart"},tr("/mermaid · 選擇圖表類型","/mermaid · Choose chart type")},
+    {"diagram",tr("流程圖","Flowchart"),{"flowchart"},tr("/flowchart · 流程圖","/flowchart · Flowchart")},
     {"gantt",tr("甘特圖","Gantt chart"),{"gantt"},tr("/gantt · 插入甘特圖","/gantt · Insert a Gantt chart")},
     {"mindmap",tr("心智圖","Mind map"),{"mindmap"},tr("/mindmap · 插入心智圖","/mindmap · Insert a mind map")},
     {"sequence",tr("時序圖","Sequence diagram"),{"sequence","sequenceDiagram"},tr("/sequence · 插入時序圖","/sequence · Insert a sequence diagram")},
@@ -922,6 +943,8 @@ end
 .psx-mermaid pre,.psx-mermaid .pele-error { white-space:pre-wrap; text-align:left; overflow-wrap:anywhere; }
 .psx { width:min(700px,94vw); }
 .psx img { max-width:100%; }
+.psx .ps-chart-picker {display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:16px}
+.psx .ps-chart-picker button {padding:16px}
 .psx-grip { cursor:grab; border-bottom:1px solid var(--ui-surface-border-color); overflow-wrap:anywhere; }
 .psx-blue { color:#538adb; }
 .psx-red { color:#db606e; }

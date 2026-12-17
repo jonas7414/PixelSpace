@@ -110,6 +110,16 @@ export function mount(client, host, signal, english=false, getPele) {
       menu.append(button(tr('拖曳編輯','Drag to edit'),()=>openEditor(true)),
         button(type?tr('AI 產生'+chartSpecs[type].name[0],'Generate with AI'):tr('AI 產生流程圖','Generate with AI'),()=>openEditor(false)))
     }
+    if(chart.querySelector('svg')&&!chart.querySelector('.pele-error')){
+      for(const format of ['png','svg']){
+        menu.append(button(tr('下載 ','Download ')+format.toUpperCase(),async()=>{
+          dismiss()
+          if(!active())return
+          try{await downloadChart(await getPele(),source,format,active)}
+          catch{if(active())client.ui.flashNotification(tr('圖表下載失敗，請檢查語法或外部資源。','Chart download failed. Check the syntax or external resources.'),'warning')}
+        }))
+      }
+    }
     menu.append(button(tr('編輯原始碼','Edit source'),()=>{
       dismiss()
       if(active()){
@@ -123,7 +133,9 @@ export function mount(client, host, signal, english=false, getPele) {
     layer.append(menu)
     const r = anchor.getBoundingClientRect()
     menu.style.left = Math.max(4,r.right-menu.offsetWidth)+'px'
-    menu.style.top = (r.bottom+menu.offsetHeight+6<innerHeight?r.bottom+4:r.top-menu.offsetHeight-4)+'px'
+    menu.style.maxHeight=Math.max(40,innerHeight-16)+'px'
+    menu.style.overflowY='auto'
+    menu.style.top = Math.max(4,r.bottom+menu.offsetHeight+6<innerHeight?r.bottom+4:r.top-menu.offsetHeight-4)+'px'
     menu.firstChild.focus({preventScroll:true})
   }
   function refresh() {
@@ -561,4 +573,49 @@ function chartDialog(engine,view,ref,tr,active,type){
   list.onlostpointercapture=e=>{if(e.target===list)clear()}
   draw(source)
   return dialog
+}
+// Render from the clicked fence, independent of editor zoom and clipping.
+// Only export inert local SVG shapes, never active content or external assets.
+async function downloadChart(engine,source,format,active){
+  const rendered=engine.render(source)
+  const svg=new DOMParser().parseFromString(rendered.svg,'image/svg+xml').documentElement
+  const ns='http://www.w3.org/2000/svg'
+  if(svg.localName!=='svg'||!svg.classList.contains('pele')||svg.querySelector('.pele-error'))throw Error('render')
+  const allowed=new Set('svg g rect path ellipse circle polygon polyline line text tspan title desc defs clipPath marker'.split(' '))
+  for(const node of [svg,...svg.querySelectorAll('*')]){
+    if(node.namespaceURI!==ns||!allowed.has(node.localName))throw Error('unsupported')
+    for(const {name,value} of Array.from(node.attributes)){
+      if(/^on|href$|^xml:base/i.test(name)||/url\s*\(\s*(?!#)|@import|\\/i.test(value))throw Error('external')
+    }
+  }
+  const {x,y,width,height}=svg.viewBox.baseVal
+  if(!(width>0&&height>0))throw Error('empty')
+  const bg=svg.ownerDocument.createElementNS(ns,'rect')
+  for(const [key,value] of Object.entries({x,y,width,height,fill:'#fff'}))bg.setAttribute(key,value)
+  svg.prepend(bg)
+  svg.style.removeProperty('max-width')
+  svg.style.removeProperty('height')
+  const xml=new XMLSerializer().serializeToString(svg)
+  let file=new Blob([xml],{type:'image/svg+xml;charset=utf-8'})
+  if(format==='png'){
+    const scale=Math.min(2,8192/width,8192/height,Math.sqrt(16000000/(width*height)))
+    const canvas=document.createElement('canvas')
+    canvas.width=Math.ceil(width*scale)
+    canvas.height=Math.ceil(height*scale)
+    const img=new Image()
+    img.src=URL.createObjectURL(file)
+    try{
+      await img.decode()
+      canvas.getContext('2d').drawImage(img,0,0,canvas.width,canvas.height)
+      file=await new Promise(resolve=>canvas.toBlob(resolve,'image/png'))
+      if(!file)throw Error('encode')
+    }finally{URL.revokeObjectURL(img.src)}
+  }
+  if(!active())return
+  const link=document.createElement('a')
+  const name=['flowchart','gantt','mindmap','sequence'].find(k=>svg.classList.contains('pele-'+k))||'chart'
+  link.download=name+'.'+format
+  link.href=URL.createObjectURL(file)
+  link.click()
+  setTimeout(()=>URL.revokeObjectURL(link.href),60000)
 }
