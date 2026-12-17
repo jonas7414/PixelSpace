@@ -220,10 +220,33 @@ export function openExport(client,page,source,html,pele,english=false) {
 
 // shared paper start
 const paperTags=new Set('p div span br hr h1 h2 h3 h4 h5 h6 b i strong em u s del mark small sub sup blockquote pre code ol ul li table thead tbody tr th td details summary kbd'.split(' '))
+// Keep the SVG in an isolated image document, never in the page DOM.
+const chartShapes=new Set('svg g path rect circle ellipse line polyline polygon text tspan title desc defs clipPath marker'.split(' '))
+function chartURL(svg){
+  if(typeof svg!=='string'||svg.length>2000000||/<[!?]/.test(svg))return null
+  const root=new DOMParser().parseFromString(svg,'image/svg+xml').documentElement
+  if(root.tagName!=='svg'||!root.hasAttribute('viewBox'))return null
+  for(const el of [root,...root.querySelectorAll('*')]){
+    if(el.namespaceURI!=='http://www.w3.org/2000/svg'||!chartShapes.has(el.tagName))return null
+    for(const attr of el.attributes){
+      if(/^(?:on|href|src|base)/i.test(attr.localName)||/url\s*\(|@import|\\/i.test(attr.value))return null
+    }
+  }
+  return 'data:image/svg+xml;charset=utf-8,'+encodeURIComponent(new XMLSerializer().serializeToString(root))
+}
 function render(value,depth=0){
   if(depth>80) throw Error()
   if(typeof value==='string')return document.createTextNode(value)
   const [tag,children,format]=value
+  if(tag==='diagram'){
+    const url=chartURL(children)
+    if(!url)throw Error('diagram')
+    const image=new Image()
+    image.className='diagram'
+    image.alt='圖表'
+    image.src=url
+    return image
+  }
   if(tag==='img'&&typeof children==='string'&&/^data:image\/png;base64,[a-zA-Z0-9+/]+=*$/.test(children)){
     const image=new Image()
     if(format==='diagram')image.className='diagram'
@@ -325,6 +348,7 @@ async function snapshot(html,client,pele,images,heading) {
     img.src=raster(decoded)
     for(const k of img.getAttributeNames()) if(k!=='src'&&k!=='style')img.removeAttribute(k)
   }
+  const vectors=new WeakMap()
   for(const pre of tree.querySelectorAll('pre[data-diagram]')){
     pre.querySelectorAll('br').forEach(br=>br.replaceWith('\n'))
     try {
@@ -339,9 +363,12 @@ async function snapshot(html,client,pele,images,heading) {
       for(const [token,percent] of Object.entries({line:75,surface:6,'surface-alt':12,border:45})){
         diagram.style.setProperty('--pele-'+token,'color-mix(in srgb,var(--pele-fg) '+percent+'%,var(--pele-bg))')
       }
-      img.src='data:image/svg+xml;charset=utf-8,'+encodeURIComponent(new XMLSerializer().serializeToString(diagram))
+      const markup=new XMLSerializer().serializeToString(diagram)
+      const vector=chartURL(markup)
+      img.src=vector||'data:image/svg+xml;charset=utf-8,'+encodeURIComponent(markup)
       await img.decode()
-      img.src=raster(img)
+      if(vector)vectors.set(img,markup)
+      else img.src=raster(img) // Preserve support for other Pele drawing primitives.
       img.className='diagram'
       pre.replaceWith(img)
     } catch {throw Error('diagram')}
@@ -363,6 +390,7 @@ async function snapshot(html,client,pele,images,heading) {
   }
   function encode(el){
     if(el.nodeType!==1)return el.nodeType===3?el.textContent:''
+    if(vectors.has(el))return ['diagram',vectors.get(el)]
     if(el.localName==='img')return ['img',el.src,el.className==='diagram'?'diagram':el.style.width]
     const node=[el.localName,Array.from(el.childNodes,encode)]
     if(el.localName==='span'&&el.className)node.push(el.className)

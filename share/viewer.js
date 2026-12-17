@@ -5,10 +5,33 @@ const time=document.querySelector('time')
 const hex=bytes=>Array.from(new Uint8Array(bytes),n=>n.toString(16).padStart(2,'0')).join('')
 // shared paper start
 const paperTags=new Set('p div span br hr h1 h2 h3 h4 h5 h6 b i strong em u s del mark small sub sup blockquote pre code ol ul li table thead tbody tr th td details summary kbd'.split(' '))
+// Keep the SVG in an isolated image document, never in the page DOM.
+const chartShapes=new Set('svg g path rect circle ellipse line polyline polygon text tspan title desc defs clipPath marker'.split(' '))
+function chartURL(svg){
+  if(typeof svg!=='string'||svg.length>2000000||/<[!?]/.test(svg))return null
+  const root=new DOMParser().parseFromString(svg,'image/svg+xml').documentElement
+  if(root.tagName!=='svg'||!root.hasAttribute('viewBox'))return null
+  for(const el of [root,...root.querySelectorAll('*')]){
+    if(el.namespaceURI!=='http://www.w3.org/2000/svg'||!chartShapes.has(el.tagName))return null
+    for(const attr of el.attributes){
+      if(/^(?:on|href|src|base)/i.test(attr.localName)||/url\s*\(|@import|\\/i.test(attr.value))return null
+    }
+  }
+  return 'data:image/svg+xml;charset=utf-8,'+encodeURIComponent(new XMLSerializer().serializeToString(root))
+}
 function render(value,depth=0){
   if(depth>80) throw Error()
   if(typeof value==='string')return document.createTextNode(value)
   const [tag,children,format]=value
+  if(tag==='diagram'){
+    const url=chartURL(children)
+    if(!url)throw Error('diagram')
+    const image=new Image()
+    image.className='diagram'
+    image.alt='圖表'
+    image.src=url
+    return image
+  }
   if(tag==='img'&&typeof children==='string'&&/^data:image\/png;base64,[a-zA-Z0-9+/]+=*$/.test(children)){
     const image=new Image()
     if(format==='diagram')image.className='diagram'

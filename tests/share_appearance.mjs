@@ -29,7 +29,14 @@ export async function appearance(page,browser,pack,shots){
     await openShare(page)
     const dialog=page.locator('dialog.ps-share')
     await dialog.locator('[name=images]').check()
-    await dialog.locator('article img').nth(1).waitFor()
+    const preview=dialog.locator('article img.diagram')
+    await preview.waitFor()
+    const vector=await preview.getAttribute('src')
+    assert.ok(vector.startsWith('data:image/svg+xml;charset=utf-8,'))
+    const svg=decodeURIComponent(vector.split(',')[1])
+    assert.match(svg,/<path\b/)
+    assert.match(svg,/<text\b/)
+    assert.doesNotMatch(svg,/<image\b/)
     await dialog.locator('[type=submit]').click()
     const result=dialog.locator('.ps-share-result input')
     await result.waitFor()
@@ -59,7 +66,24 @@ export async function appearance(page,browser,pack,shots){
       const publicGap=await gap(visitor,'main h1','main h2')
       console.log(pack,custom,'typography PASS',originalGap,publicGap)
       assert.ok(Math.abs(originalGap-publicGap)<2)
-      assert.equal(await visitor.locator('main img.diagram').count(),1)
+      assert.ok(await visitor.evaluate(async()=>{
+        const old=render(['img',document.querySelector('main img:not(.diagram)').src,'diagram'])
+        await old.decode()
+        const invalid=['<script/>','<foreignObject/>','<path onclick="noop()"/>','<image href="external"/>','<path fill="url(external)"/>']
+        return old.className==='diagram'&&invalid.every(body=>
+          chartURL('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1 1">'+body+'</svg>')===null)
+      }))
+      const chart=visitor.locator('main img.diagram')
+      assert.equal(await chart.getAttribute('src'),vector)
+      const scale=await chart.evaluate(async img=>{
+        await img.decode()
+        const w=img.getBoundingClientRect().width
+        img.style.transform='scale(4)'
+        return img.getBoundingClientRect().width/w
+      })
+      assert.equal(scale,4)
+      if(shots&&!custom)await chart.screenshot({path:shots+pack+'-4x.png'})
+      await chart.evaluate(img=>img.style.removeProperty('transform'))
       assert.equal(await visitor.locator('main img:not(.diagram)').evaluate(el=>el.width),90)
       assert.equal(await visitor.locator('main [aria-checked=true]').count(),1)
       await visitor.setViewportSize({width:390,height:844})
