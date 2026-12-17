@@ -39,7 +39,8 @@ function safeTree(html) {
       el.alt=alt
       if (/^\d+(\.\d+)?(px|%)$/.test(width)) el.style.width=width
     }
-    if (el.localName==='pre' && lang==='mermaid') el.dataset.diagram='1'
+    if(el.localName==='pre'&&lang==='mermaid')el.dataset.diagram='1'
+    else if(el.localName==='pre'&&/^[a-z0-9+#.-]{1,18}$/i.test(lang))el.dataset.lang=lang.toLowerCase()
     if (el.localName==='details') el.open=true
   }
   return template
@@ -217,6 +218,90 @@ export function openExport(client,page,source,html,pele,english=false) {
   dialog.showModal()
 }
 
+// shared paper start
+const paperTags=new Set('p div span br hr h1 h2 h3 h4 h5 h6 b i strong em u s del mark small sub sup blockquote pre code ol ul li table thead tbody tr th td details summary kbd'.split(' '))
+function render(value,depth=0){
+  if(depth>80) throw Error()
+  if(typeof value==='string')return document.createTextNode(value)
+  const [tag,children,format]=value
+  if(tag==='img'&&typeof children==='string'&&/^data:image\/png;base64,[a-zA-Z0-9+/]+=*$/.test(children)){
+    const image=new Image()
+    if(format==='diagram')image.className='diagram'
+    else if(typeof format==='string'&&/^\d{1,4}(?:\.\d{1,3})?(px|%)$/.test(format))image.style.width=format
+    image.src=children
+    return image
+  }
+  if(!paperTags.has(tag)||!Array.isArray(children))throw Error()
+  const el=document.createElement(tag)
+  if(tag==='span'&&['task','task checked'].includes(format)){
+    el.className=format
+    el.setAttribute('role','checkbox')
+    el.setAttribute('aria-checked',String(format==='task checked'))
+    el.setAttribute('aria-readonly','true')
+    el.setAttribute('aria-label',format==='task checked'?'已完成':'未完成')
+    return el
+  }
+  if(tag==='span'&&['psx-blue','psx-red','psx-mint','psx-amber'].includes(format))el.className=format
+  if(tag==='pre'&&typeof format==='string'&&/^[a-z0-9+#.-]{1,18}$/.test(format))el.dataset.lang=format
+  if(tag==='details')el.open=true
+  for(const child of children)el.append(render(child,depth+1))
+  return el
+}
+// Shared inert renderer. Never use markup, URLs or callbacks from a note.
+function present(root,data,pack){
+  const font=['inter','mono','serif','noto'].includes(data.font)?data.font:'inter'
+  const size=Number.isInteger(data.size)&&data.size>=12&&data.size<=32?data.size:17
+  root.classList.add('ps-paper')
+  root.dataset.mode=data.dark===true?'dark':'light'
+  root.dataset.font=font
+  root.dataset.pack=pack
+  root.style.fontSize=size+'px'
+  root.style.setProperty('--paper-gap',size*1.4+'px')
+  const note=render(data.note)
+  for(const image of note.querySelectorAll('img.diagram')){
+    const frame=document.createElement('div')
+    frame.className='paper-chart'
+    image.replaceWith(frame)
+    frame.append(image)
+  }
+  for(const table of note.querySelectorAll('table')){
+    const frame=document.createElement('div')
+    frame.className='paper-table'
+    table.replaceWith(frame)
+    frame.append(table)
+  }
+  for(const quote of note.querySelectorAll('blockquote')){
+    const first=document.createTreeWalker(quote,NodeFilter.SHOW_TEXT)
+    let text
+    while((text=first.nextNode())&&!text.data.trim()){}
+    const m=text?.data.match(/^\s*\[!(NOTE|TIP|IMPORTANT|WARNING|CAUTION|ERROR|SUCCESS|INFO)\]\s*/i)
+    if(!m)continue
+    const kind=m[1].toLowerCase()
+    quote.dataset.callout=kind
+    const label=document.createElement('strong')
+    label.className='paper-label'
+    label.textContent=text.data.slice(m[0].length)||kind[0].toUpperCase()+kind.slice(1)
+    text.replaceWith(label)
+  }
+  for(const code of note.querySelectorAll('pre[data-lang]')){
+    const lang=code.dataset.lang
+    const raw=code.textContent
+    if(!/^(js|ts|javascript|typescript|json|lua|python|py|bash|sh|sql|rust|go|css)$/.test(lang)||raw.length>50000)continue
+    const tokens=raw.split(/("[^"\n]*"|'[^'\n]*'|\b(?:const|let|var|return|async|await|function|class|def|import|export|from|if|else|for|while|local|end|then|true|false|null|nil|None|\d+(?:\.\d+)?)\b)/g)
+    if(tokens.length>4000)continue
+    code.replaceChildren()
+    for(const [i,part] of tokens.entries()){
+      if(i%2===0){code.append(part);continue}
+      const token=document.createElement('span')
+      token.className=/^["']/.test(part)?'paper-string':/^\d/.test(part)?'paper-number':'paper-keyword'
+      token.textContent=part
+      code.append(token)
+    }
+  }
+  root.replaceChildren(note)
+}
+// shared paper end
+
 // Share a frozen, inert document tree. Never post raw Markdown or page paths.
 async function snapshot(html,client,pele,images,heading) {
   const tree=safeTree(html).content
@@ -281,10 +366,11 @@ async function snapshot(html,client,pele,images,heading) {
     if(el.localName==='img')return ['img',el.src,el.className==='diagram'?'diagram':el.style.width]
     const node=[el.localName,Array.from(el.childNodes,encode)]
     if(el.localName==='span'&&el.className)node.push(el.className)
+    if(el.localName==='pre'&&el.dataset.lang)node.push(el.dataset.lang)
     return node
   }
   const note=['div',Array.from(tree.childNodes,encode)]
-  return {tree,note}
+  return {note}
 }
 
 const prefix='/public/share/'
@@ -302,7 +388,7 @@ async function post(action,fields){
 }
 
 // A live link carries the private key. Editors only need its public counterpart.
-async function seal(note,recipient,raw){
+function appearance(){
   const dark=document.documentElement.dataset.sbTheme?.endsWith('/Dark')||false
   // Send only bounded preferences, never the editor DOM or custom CSS.
   const editor=document.querySelector('#sb-editor .cm-content')
@@ -311,7 +397,10 @@ async function seal(note,recipient,raw){
   const font=family.includes('Noto Sans TC')?'noto':family.includes('Noto Serif TC')?'serif':
     family.includes('JetBrains Mono')?'mono':'inter'
   const size=Math.round(parseFloat(style?.fontSize)||17)
-  const plain=enc.encode(JSON.stringify({note,dark,font,size}))
+  return {dark,font,size}
+}
+async function seal(note,recipient,raw){
+  const plain=enc.encode(JSON.stringify({note,...appearance()}))
   if(plain.length>6000000)throw Error('size')
   const iv=crypto.getRandomValues(new Uint8Array(12))
   let key,header=new Uint8Array()
@@ -529,15 +618,10 @@ export async function openShare(client,page,source,html,pele,english=false,links
         const title=name.split('/').pop()
         const child=await snapshot(rendered.html,client,rendered.pele,images.checked,title)
         if(ticket!==serial)return
-        const section=document.createElement('details'),summary=document.createElement('summary')
-        section.open=true
-        summary.textContent=title
-        section.append(summary,child.tree)
-        data.tree.append(document.createElement('hr'),section)
         data.note[1].push(['hr',[]],['details',[['summary',[title]],child.note]])
       }
       if(ticket!==serial)return
-      $('article').append(data.tree)
+      present($('article'),{note:data.note,...appearance()},theme)
       if(names.length)status.textContent=tr('將公開 '+(names.length+1)+' 頁，請檢查完整預覽。','Review all '+(names.length+1)+' pages.')
       prepared=data.note
       create.disabled=!ready

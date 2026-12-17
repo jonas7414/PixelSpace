@@ -2,8 +2,9 @@
 const root=document.querySelector('main')
 const title=document.querySelector('header strong')
 const time=document.querySelector('time')
-const tags=new Set('p div span br hr h1 h2 h3 h4 h5 h6 b i strong em u s del mark small sub sup blockquote pre code ol ul li table thead tbody tr th td details summary kbd'.split(' '))
 const hex=bytes=>Array.from(new Uint8Array(bytes),n=>n.toString(16).padStart(2,'0')).join('')
+// shared paper start
+const paperTags=new Set('p div span br hr h1 h2 h3 h4 h5 h6 b i strong em u s del mark small sub sup blockquote pre code ol ul li table thead tbody tr th td details summary kbd'.split(' '))
 function render(value,depth=0){
   if(depth>80) throw Error()
   if(typeof value==='string')return document.createTextNode(value)
@@ -15,21 +16,76 @@ function render(value,depth=0){
     image.src=children
     return image
   }
-  if(!tags.has(tag)||!Array.isArray(children))throw Error()
+  if(!paperTags.has(tag)||!Array.isArray(children))throw Error()
   const el=document.createElement(tag)
   if(tag==='span'&&['task','task checked'].includes(format)){
     el.className=format
     el.setAttribute('role','checkbox')
     el.setAttribute('aria-checked',String(format==='task checked'))
     el.setAttribute('aria-readonly','true')
-    el.textContent=format==='task checked'?'✓':''
+    el.setAttribute('aria-label',format==='task checked'?'已完成':'未完成')
     return el
   }
   if(tag==='span'&&['psx-blue','psx-red','psx-mint','psx-amber'].includes(format))el.className=format
+  if(tag==='pre'&&typeof format==='string'&&/^[a-z0-9+#.-]{1,18}$/.test(format))el.dataset.lang=format
   if(tag==='details')el.open=true
   for(const child of children)el.append(render(child,depth+1))
   return el
 }
+// Shared inert renderer. Never use markup, URLs or callbacks from a note.
+function present(root,data,pack){
+  const font=['inter','mono','serif','noto'].includes(data.font)?data.font:'inter'
+  const size=Number.isInteger(data.size)&&data.size>=12&&data.size<=32?data.size:17
+  root.classList.add('ps-paper')
+  root.dataset.mode=data.dark===true?'dark':'light'
+  root.dataset.font=font
+  root.dataset.pack=pack
+  root.style.fontSize=size+'px'
+  root.style.setProperty('--paper-gap',size*1.4+'px')
+  const note=render(data.note)
+  for(const image of note.querySelectorAll('img.diagram')){
+    const frame=document.createElement('div')
+    frame.className='paper-chart'
+    image.replaceWith(frame)
+    frame.append(image)
+  }
+  for(const table of note.querySelectorAll('table')){
+    const frame=document.createElement('div')
+    frame.className='paper-table'
+    table.replaceWith(frame)
+    frame.append(table)
+  }
+  for(const quote of note.querySelectorAll('blockquote')){
+    const first=document.createTreeWalker(quote,NodeFilter.SHOW_TEXT)
+    let text
+    while((text=first.nextNode())&&!text.data.trim()){}
+    const m=text?.data.match(/^\s*\[!(NOTE|TIP|IMPORTANT|WARNING|CAUTION|ERROR|SUCCESS|INFO)\]\s*/i)
+    if(!m)continue
+    const kind=m[1].toLowerCase()
+    quote.dataset.callout=kind
+    const label=document.createElement('strong')
+    label.className='paper-label'
+    label.textContent=text.data.slice(m[0].length)||kind[0].toUpperCase()+kind.slice(1)
+    text.replaceWith(label)
+  }
+  for(const code of note.querySelectorAll('pre[data-lang]')){
+    const lang=code.dataset.lang
+    const raw=code.textContent
+    if(!/^(js|ts|javascript|typescript|json|lua|python|py|bash|sh|sql|rust|go|css)$/.test(lang)||raw.length>50000)continue
+    const tokens=raw.split(/("[^"\n]*"|'[^'\n]*'|\b(?:const|let|var|return|async|await|function|class|def|import|export|from|if|else|for|while|local|end|then|true|false|null|nil|None|\d+(?:\.\d+)?)\b)/g)
+    if(tokens.length>4000)continue
+    code.replaceChildren()
+    for(const [i,part] of tokens.entries()){
+      if(i%2===0){code.append(part);continue}
+      const token=document.createElement('span')
+      token.className=/^["']/.test(part)?'paper-string':/^\d/.test(part)?'paper-number':'paper-keyword'
+      token.textContent=part
+      code.append(token)
+    }
+  }
+  root.replaceChildren(note)
+}
+// shared paper end
 let timer,poll,session=0
 function reset(message){
   session++
@@ -77,14 +133,11 @@ async function load(){
     const plain=await crypto.subtle.decrypt({name:'AES-GCM',iv:bytes.slice(0,12)},aes,bytes.slice(12))
     if(current!==session)return
     const data=JSON.parse(new TextDecoder().decode(plain))
-    const note=render(data.note)
+    present(root,data,out.theme)
     document.documentElement.dataset.pack=out.theme
     document.documentElement.classList.toggle('dark',data.dark===true)
-    title.textContent=out.theme+(live?' · 自動同步':' · 分享筆記')
+    title.textContent=live?'同步分享':'唯讀分享'
     time.textContent='有效至 '+new Date(out.expires*1000).toLocaleString()
-    root.dataset.font=['inter','mono','serif','noto'].includes(data.font)?data.font:'inter'
-    root.style.fontSize=(Number.isInteger(data.size)&&data.size>=12&&data.size<=32?data.size:17)+'px'
-    root.replaceChildren(note)
     revision=out.revision
     clearTimeout(timer)
     deadline=performance.now()+(out.expires-out.now)*1000

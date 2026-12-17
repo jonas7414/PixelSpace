@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict'
 import {openShare} from './share.mjs'
 
-export async function appearance(page,browser,pack){
+export async function appearance(page,browser,pack,shots){
   assert.equal(new URL(page.url()).hostname,'127.0.0.1')
-  const source='# 標題\n\n測試 **Bold**\n\n## 第二層\n\n### 第三層\n\n> 引用\n\n- [x] 完成\n\n![[附件/image-abcdef.png|90]]\n\n```mermaid\nflowchart LR\n A --> B\n```\n\nEnd'
+  const source='# Project Notes\n\nWelcome **Bold** to the editor\n\n## Release Plan\n\n### Roadmap\n\n> A short quote\n\n- [x] Done\n\n![[附件/image-abcdef.png|90]]\n\n```mermaid\nflowchart LR\n A --> B\n```\n\n| Phase | Status |\n| --- | --- |\n| Preview | Ready |\n\n> [!NOTE] Tip\n> Save your work.\n\n```js\nconst option = "ready"\n```\n\nEnd'
   const styles=(tab,selectors)=>tab.evaluate(selectors=>selectors.map(selector=>{
     const node=document.querySelector(selector),s=getComputedStyle(node)
     return [s.fontFamily,s.fontSize,s.lineHeight,s.fontWeight,s.color,Math.round(node.getBoundingClientRect().width)]
@@ -20,6 +20,12 @@ export async function appearance(page,browser,pack){
       col.style.setProperty('--ps-text-size','21px')
     })
     const expected=await styles(page,['.sb-line-h1','.sb-line-h2','.sb-line-h3','.sb-line-blockquote'])
+    const shot=async(tab,sel,side)=>{
+      await tab.evaluate(async()=>{await document.fonts.ready;await Promise.all([...document.images].map(i=>i.decode().catch(()=>{})))})
+      const r=await tab.locator(sel).first().boundingBox()
+      await tab.screenshot({path:shots+pack+side+'.png',clip:{x:r.x-10,y:r.y,width:r.width+20,height:Math.min(770,900-r.y)}})
+    }
+    if(shots&&!custom)await shot(page,'.sb-line-h1','editor')
     await openShare(page)
     const dialog=page.locator('dialog.ps-share')
     await dialog.locator('[name=images]').check()
@@ -33,6 +39,19 @@ export async function appearance(page,browser,pack){
       assert.equal(new URL(url).origin,new URL(page.url()).origin)
       await visitor.goto(url)
       await visitor.locator('main h1').waitFor({timeout:10000})
+      if(shots&&!custom)await shot(visitor,'main h1','public')
+      assert.equal(await visitor.locator('main [data-callout=note] .paper-label').innerText(),'Tip')
+      assert.equal(await visitor.locator('main pre .paper-string').textContent(),'"ready"')
+      assert.equal(await visitor.locator('main .paper-table').count(),1)
+      const layout=(tab,h,t)=>tab.evaluate(([h,t])=>{
+        const title=document.querySelector(h).getBoundingClientRect()
+        const table=document.querySelector(t).getBoundingClientRect()
+        return [table.top-title.top,table.width]
+      },[h,t])
+      const [y,w]=await layout(page,'.sb-line-h1','.sb-table-widget')
+      const [vy,vw]=await layout(visitor,'main h1','main .paper-table')
+      console.log(pack,'table offsets and widths',y,vy,w,vw)
+      assert.ok(Math.abs(w-vw)<3&&Math.abs(y-vy)<12)
       const got=await styles(visitor,['main h1','main h2','main h3','main blockquote'])
       assert.deepEqual(got,expected)
       const gap=(tab,a,b)=>tab.evaluate(([a,b])=>document.querySelector(b).getBoundingClientRect().top-document.querySelector(a).getBoundingClientRect().top,[a,b])

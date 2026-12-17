@@ -21,3 +21,7 @@ for asset in ("block-drag.js","flow-editor.js","image-tools.js","export.js","pro
             raise SystemExit("Run python3 scripts/sync_editor.py")
     else:
         copy.write_bytes(source)
+
+# Keep the standalone public reader in step with the theme assets.
+import runpy
+runpy.run_path(str(Path(__file__).with_name("sync_reader.py")))

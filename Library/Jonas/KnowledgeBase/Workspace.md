@@ -239,7 +239,7 @@ if event and event.listen then
     if not saved or not e then return end
     local name=type(e.data)=="table" and e.data[2] and e.data[2].name or e.data
     if name~=saved.page then return end
-    local tools=js.importFromSpace("Library/Jonas/KnowledgeBase/export.js?v=appearance-"..app.version)
+    local tools=js.importFromSpace("Library/Jonas/KnowledgeBase/export.js?v=paper1-"..app.version)
     tools.syncSaved(js.window.client,saved.page,saved.text,function()
       return shareRender(saved.page,saved.text)
     end,app.english)
@@ -253,7 +253,7 @@ function app.shareNote()
   end
   local source=editor.getText()
   local ok=pcall(function()
-    local tools=js.importFromSpace("Library/Jonas/KnowledgeBase/export.js?v=appearance-"..app.version)
+    local tools=js.importFromSpace("Library/Jonas/KnowledgeBase/export.js?v=paper1-"..app.version)
     local canShare,data=pcall(shareRender,page,source)
     if not canShare then data={} end
     if page~=editor.getCurrentPage() or source~=editor.getText() then return flash(tr("筆記已變更，請重試。","Note changed. Try again.")) end
@@ -1277,7 +1277,68 @@ dialog.ps-export.ps-share {width:min(570px,94vw)}
 .ps-share-pages label input {flex:none}
 .ps-share fieldset {border:0;padding:0;margin:0;min-width:0}
 .ps-share-preview {margin:14px 0;max-height:32dvh;overflow:auto;overflow-wrap:anywhere;padding:10px 16px;border:1px solid var(--ui-surface-border-color);border-radius:9px}
-.ps-share-preview img {max-width:100%}
+/* shared paper start */
+.ps-paper {
+  color:var(--root-color);background:var(--root-background-color);
+  font:17px/1.4 Inter,system-ui,sans-serif;overflow-wrap:anywhere;
+}
+.ps-paper[data-font=noto] {font-family:"Noto Sans TC","Microsoft JhengHei",sans-serif}
+.ps-paper[data-font=mono] {font-family:"JetBrains Mono",ui-monospace,monospace}
+.ps-paper[data-font=serif] {font-family:"Noto Serif TC",Georgia,serif}
+.ps-paper :is(h1,h2,h3,h4,h5,h6,p,ul,ol,pre,table,blockquote,details) {margin:0;color:inherit}
+.ps-paper p {font:inherit;opacity:1}
+.ps-paper :is(h1,h2,h3,h4,h5,h6) {font-size:1em;line-height:1.4;font-weight:700;padding:2px 0}
+.ps-paper h1 {font-size:1.4em;letter-spacing:-.02em}
+.ps-paper h2 {font-size:1.15em;letter-spacing:-.01em}
+.ps-paper[data-pack=CorgiSpace] h1 {font-weight:650;letter-spacing:-.025em}
+.ps-paper[data-pack=CorgiSpace] h2 {font-weight:620;letter-spacing:-.014em}
+/* SilverBullet emits explicit breaks around paragraphs but not between other blocks. */
+.ps-paper :is(h1,h2,h3,h4,h5,h6,p,ul,ol,pre,blockquote,.paper-table,.diagram) + :is(h1,h2,h3,h4,h5,h6,p,ul,ol,pre,blockquote,.paper-table,.diagram) {margin-top:var(--paper-gap)}
+.ps-paper strong {font-weight:900}
+.ps-paper :is(ul,ol) {padding-left:1.65em}
+.ps-paper li::marker {color:var(--subtle-color)}
+.ps-paper blockquote {border-left:2px solid var(--subtle-color);padding-left:13px;color:var(--subtle-color)}
+.ps-paper blockquote[data-callout] {
+  --tone:#3474ca;border-left:4px solid var(--tone);border-radius:3px 10px 10px 3px;
+  background:color-mix(in srgb,var(--tone) 9%,transparent);padding:8px 10px 8px 6px;
+}
+.ps-paper[data-mode=dark] blockquote[data-callout] {--tone:#8ac3ff}
+.ps-paper blockquote:is([data-callout=tip],[data-callout=success]) {--tone:#38966e}
+.ps-paper blockquote[data-callout=warning] {--tone:#cd9439}
+.ps-paper blockquote:is([data-callout=caution],[data-callout=error]) {--tone:#dc6474}
+.ps-paper blockquote[data-callout=important] {--tone:#9381cc}
+.ps-paper .paper-label {font-weight:650}
+.ps-paper .paper-label::before {content:"i";display:inline-grid;place-items:center;width:1em;height:1em;font:600 .8em/1 system-ui;color:var(--tone);border:1.5px solid;border-radius:50%;margin-right:.7em}
+.ps-paper img {max-width:100%;height:auto;vertical-align:middle;border-radius:9px;outline:1px solid var(--ui-surface-border-color)}
+.ps-paper .paper-chart {margin:var(--paper-gap) 0;padding:4px 0;border:1px solid color-mix(in srgb,var(--ui-surface-border-color) 55%,transparent);border-radius:10px}
+.ps-paper img.diagram {display:block;margin:0 auto;border-radius:0;outline:none}
+.ps-paper :is(pre,code) {background:var(--editor-code-background-color);font:1em/1.4 iA-Mono,Menlo,monospace;border-radius:4px}
+.ps-paper code {padding:0 5px}
+.ps-paper pre {padding:1.4em 16px;overflow:auto;border-radius:11px;position:relative;color:var(--editor-code-color)}
+.ps-paper pre[data-lang]::before {content:attr(data-lang);position:absolute;right:14px;top:3px;font-size:.8em;color:var(--subtle-color)}
+.ps-paper pre code {padding:0}
+.ps-paper .paper-string {color:var(--editor-code-string-color)}
+.ps-paper .paper-number {color:var(--editor-code-number-color)}
+.ps-paper .paper-keyword {font-weight:700}
+.ps-paper .paper-table {border:1px solid var(--ui-surface-border-color);border-radius:11px;overflow-x:auto;box-shadow:0 3px 9px #0000000c}
+.ps-paper table {border-collapse:collapse;width:100%;font-size:.88em}
+.ps-paper :is(td,th),#sb-editor .sb-table-widget :is(td,th) {padding:9px 16px;text-align:left;border:0;border-bottom:1px solid var(--ui-surface-border-color)}
+.ps-paper thead :is(td,th),#sb-editor .sb-table-widget thead :is(td,th) {background:color-mix(in srgb,var(--root-color) 5%,transparent);font-size:.85em;font-weight:650}
+.ps-paper tbody tr:last-child td {border-bottom:0}
+.ps-paper tbody td:first-child,#sb-editor .sb-table-widget tbody td:first-child {font-weight:600}
+.ps-paper tbody tr:nth-child(even) {background:color-mix(in srgb,var(--root-color) 3%,transparent)}
+.ps-paper hr {border:0;border-top:1px solid var(--ui-surface-border-color);margin:1.4em 0}
+.ps-paper summary {cursor:pointer;font-weight:600;color:var(--ui-accent-color);margin-bottom:.6em}
+.ps-paper .psx-blue {color:#538adb}
+.ps-paper .psx-red {color:#db606e}
+.ps-paper .psx-mint {background:#44ba913d}
+.ps-paper .psx-amber {background:#e9ab435c}
+.ps-paper .task {display:inline-grid;place-items:center;box-sizing:border-box;width:1em;height:1em;vertical-align:middle;border:1px solid var(--subtle-color);border-radius:50%;margin-right:.4em;font:700 .8em/1 system-ui}
+.ps-paper .checked::before {content:"";width:.46em;height:.22em;border:solid currentColor;border-width:0 0 2px 2px;transform:translateY(-.04em) rotate(-45deg)}
+.ps-paper .checked {background:var(--ui-accent-color);border-color:var(--ui-accent-color);color:var(--root-background-color)}
+.ps-paper li:has(>span>.checked),.ps-paper li:has(>.checked) {text-decoration:line-through}
+.ps-paper li:has(.task) {list-style-type:circle}
+/* shared paper end */
 .ps-share-list>div,.ps-share-result:not([hidden]) {display:flex;gap:6px;justify-content:space-between;align-items:center;margin:8px 0;flex-wrap:wrap}
 .ps-share-list {max-height:18dvh;overflow:auto;font-size:13px}
 .ps-share footer {margin-bottom:12px}

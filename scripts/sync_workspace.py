@@ -19,3 +19,7 @@ for page in ("Language.md","Core.md","Workspace.md","FolderActions.md"):
             raise SystemExit("Run python scripts/sync_workspace.py")
     else:
         target.write_text(text)
+
+# Keep the standalone public reader in step with the theme assets.
+import runpy
+runpy.run_path(str(Path(__file__).with_name("sync_reader.py")))
