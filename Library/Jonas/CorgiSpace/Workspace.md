@@ -192,6 +192,34 @@ local function exportMarkdown(source,page)
   return markdown.renderParseTree(tree)
 end
 
+function app.shareNote()
+  local page=editor.getCurrentPage()
+  if editor.getCurrentEditor()~="page" or not permitted(page) or page:lower()=="config" or system.getMode()~="rw" then
+    return flash(tr("請先開啟可編輯的一般筆記。","Open a writable note first."))
+  end
+  local source=editor.getText()
+  local body=source:gsub("\r\n","\n")
+  if body:match("^%-%-%-[ \t]*\n") then
+    local n
+    body,n=body:gsub("^%-%-%-[ \t]*\n.-\n%-%-%-[ \t]*\n","",1)
+    if n==0 then return flash(tr("無法辨識筆記屬性，請檢查分隔線。","Check the frontmatter delimiters.")) end
+  end
+  if body:find("%$%{") or body:lower():find("space%-lua") or body:lower():find("space%-script") then
+    return flash(tr("請先移除動態內容再分享。","Remove dynamic content before sharing."))
+  end
+  body=body:gsub("<!%-%-.-%-%->","")
+  local ok=pcall(function()
+    local base="Library/Jonas/CorgiSpace/"
+    local tools=js.importFromSpace(base.."export.js?v="..app.version)
+    local html=markdown.markdownToHtml(exportMarkdown(body,page))
+    local pele=nil
+    if html:find('data-lang="mermaid"',1,true) then pele=js.importFromSpace(base.."pele-1.13.0.js") end
+    if page~=editor.getCurrentPage() or source~=editor.getText() then return flash(tr("筆記已變更，請重試。","Note changed. Try again.")) end
+    tools.openShare(js.window.client,page,source,html,pele,app.english)
+  end)
+  if not ok then flash(tr("無法開啟分享，請檢查主題版本和安全連線。","Check the theme version and secure connection.")) end
+end
+
 function app.exportNote()
   local page=editor.getCurrentPage()
   if editor.getCurrentEditor()~="page" or not permitted(page) or page:lower()=="config" then
@@ -903,11 +931,11 @@ function app.tabs(signal)
     local pick=editor.filterBox(tr("筆記工具","Note tools"),options)
     if pick and actions[pick.value] then actions[pick.value]() end
   end
-  strip.appendChild(dom.div{class="psw-tab-actions",btn(tr("筆記工具","Note tools"),tools,tr("筆記工具","Note tools"))})
+  strip.appendChild(dom.div{class="psw-tab-actions",btn(tr("分享","Share"),app.shareNote),btn(tr("筆記工具","Note tools"),tools,tr("筆記工具","Note tools"))})
   return strip
 end
 -- One page-docked renderer per library. Keep inline widgets only for old notes.
-app.version="2.6.21"
+app.version="2.6.22"
 
 -- Keep a single progress row outside the page-top slot that SilverBullet
 -- replaces during sync. Only the currently connected anchor may render.
@@ -1144,6 +1172,13 @@ end
 dialog.pt-dialog {width:min(400px,92vw);box-sizing:border-box}
 .pt-dialog .pt-actions {margin-top:12px}
 .pt-dialog strong {overflow-wrap:anywhere}
+dialog.ps-export.ps-share {width:min(570px,94vw)}
+.ps-share-preview {margin:14px 0;max-height:32dvh;overflow:auto;overflow-wrap:anywhere;padding:10px 16px;border:1px solid var(--ui-surface-border-color);border-radius:9px}
+.ps-share-preview img {max-width:100%}
+.ps-share-list>div,.ps-share-result:not([hidden]) {display:flex;gap:6px;justify-content:space-between;align-items:center;margin:8px 0;flex-wrap:wrap}
+.ps-share-list {max-height:18dvh;overflow:auto;font-size:13px}
+.ps-share footer {margin-bottom:12px}
+.ps-share button[type=submit] {background:var(--ui-accent-color);color:var(--ui-accent-contrast-color)}
 dialog.ps-export {box-sizing:border-box;width:min(410px,94vw);max-height:90dvh;padding:20px 22px;border:1px solid var(--ui-surface-border-color);border-radius:15px;box-shadow:0 14px 54px #0003;background:var(--root-background-color);color:var(--root-color);font:14px/1.5 system-ui,sans-serif;margin:auto}
 .ps-export::backdrop {background:#14192366}
 .ps-export header,.ps-export label:not([hidden]),.ps-export footer {display:flex;align-items:center;justify-content:space-between;gap:10px}

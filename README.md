@@ -1,5 +1,13 @@
 # PixelSpace
 
+## v2.6.22 · 限時分享
+
+在 PixelSpace 或 CorgiSpace 編輯筆記時開啟「分享」，檢查預覽後選擇 10 分鐘、1 小時、1 天、7 天或 30 天。圖片預設不分享。建立後請立即複製連結，關閉視窗後無法取回完整連結。可從同一筆記撤銷，移動或改名前請先撤銷。
+
+讀者看到的是當下的唯讀快照，沿用分享者的主題配色。原筆記的後續修改不會同步。任何持有完整連結的人都能閱讀，期限與撤銷只限制後續下載，無法收回已讀取的副本。
+
+需要另行啟動 [分享服務](share/README.md)。分享不會將筆記寫入 Public Space，無須解除唯讀限制。
+
 ## v2.6.21 · 貼上 Markdown 原始碼
 
 兩套主題都可在一般筆記直接按 Ctrl + V（Mac 使用 ⌘ + V）貼上 README 原始碼。當剪貼簿同時提供 HTML 和純文字，且文字有多行標題結構、表格分隔列或程式碼圍欄時，主題優先插入原始文字，保留換行與縮排。
@@ -191,7 +199,7 @@ NAS 驗證請在隔離環境分別將 Index page 設成 Home 及 Team/Start，�
 | PixelSpace | `github:jonas7414/PixelSpace@v2-workspace-preview/Library/Jonas/KnowledgeBase.md` | `Library/Jonas/KnowledgeBase/Home` |
 | CorgiSpace | `github:jonas7414/PixelSpace@v2-workspace-preview/Library/Jonas/CorgiSpace.md` | `Library/Jonas/CorgiSpace/Home` |
 
-兩套都使用 SilverBullet 3.0.1 原生 page-top View。更新後重新載入，確認「自訂首頁」旁顯示 v2.6.21。不要只複製 Dashboard.md，View 註冊與事件定義已移至 Workspace.md。
+兩套都使用 SilverBullet 3.0.1 原生 page-top View。更新後重新載入，確認「自訂首頁」旁顯示 v2.6.22。不要只複製 Dashboard.md，View 註冊與事件定義已移至 Workspace.md。
 
 - 個人首頁可保留原文。僅將原有的行內儀表板運算式換成 PixelSpace 的 `<!-- pixelspace-home -->` 或 CorgiSpace 的 `<!-- corgispace-home -->`。適用於 Jonas/Home、Corgi/Home、Clay/Home 或各自的 Index page。保留舊運算式時仍走舊 widget，原生 View 會讓出位置。
 - NAS 自有的 `Library/Jonas/SpaceHomepage.md` 不隨套件更新。若它也在同一頁掛載 View，先備份到 Space 之外，在隔離環境停用重疊的註冊再測。沿用自有 View 時，請讓 refreshOn 包含 `jonas.pixelSpace.foldersChanged` 或 `jonas.corgiSpace.foldersChanged`。使用共用 layout 的舊轉接頁另有儲存後局部更新。

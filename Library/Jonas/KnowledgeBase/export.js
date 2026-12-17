@@ -214,3 +214,164 @@ export function openExport(client,page,source,html,pele,english=false) {
   document.body.append(dialog)
   dialog.showModal()
 }
+
+// Share a frozen, inert document tree. Never post raw Markdown or page paths.
+async function snapshot(html,client,pele,images,heading) {
+  const tree=safeTree(html).content
+  for(const a of tree.querySelectorAll('a')) a.replaceWith(document.createTextNode(a.textContent))
+  for(const input of tree.querySelectorAll('input')) input.replaceWith(input.checked?'[x] ':'[ ] ')
+  for(const img of tree.querySelectorAll('img')) {
+    if (!images || !(await embed(img,client))) {img.replaceWith('〔—〕');continue}
+    await img.decode()
+    img.src=raster(img)
+    for(const k of img.getAttributeNames()) if(k!=='src')img.removeAttribute(k)
+  }
+  for(const pre of tree.querySelectorAll('pre[data-diagram]')){
+    pre.querySelectorAll('br').forEach(br=>br.replaceWith('\n'))
+    try {
+      const {svg}=pele.render(pre.textContent.replaceAll('\u00a0',' '))
+      const img=new Image()
+      img.src='data:image/svg+xml;charset=utf-8,'+encodeURIComponent(svg)
+      await img.decode()
+      img.src=raster(img)
+      pre.replaceWith(img)
+    } catch {throw Error('diagram')}
+  }
+  if(tree.firstElementChild?.tagName!=='H1'){
+    const h=document.createElement('h1')
+    h.textContent=heading
+    tree.prepend(h)
+  }
+  function raster(img){
+    const w=img.naturalWidth,h=img.naturalHeight
+    if(!w||!h||w*h>32000000)throw Error('size')
+    const c=document.createElement('canvas')
+    const ratio=Math.min(1,2400/Math.max(w,h))
+    c.width=Math.max(1,Math.round(w*ratio))
+    c.height=Math.max(1,Math.round(h*ratio))
+    c.getContext('2d').drawImage(img,0,0,c.width,c.height)
+    return c.toDataURL('image/png')
+  }
+  function encode(el){
+    if(el.nodeType!==1)return el.nodeType===3?el.textContent:''
+    if(el.localName==='img')return ['img',el.src]
+    return [el.localName,Array.from(el.childNodes,encode)]
+  }
+  const note=['div',Array.from(tree.childNodes,encode)]
+  return {tree,note}
+}
+
+export async function openShare(client,page,source,html,pele,english=false){
+  const tr=(zh,en)=>english?en:zh
+  const prefix='/public/share/'
+  const space=location.pathname.split('/')[1]
+  const theme={'jonas-notes':'PixelSpace','clay-notes':'CorgiSpace'}[space]
+  if(!theme||!crypto.subtle||client.isReadOnlyMode())throw Error('unsupported')
+  const enc=new TextEncoder()
+  const hex=b=>Array.from(new Uint8Array(b),v=>v.toString(16).padStart(2,'0')).join('')
+  const hash=async b=>hex(await crypto.subtle.digest('SHA-256',b))
+  const note=await hash(enc.encode(page))
+  const api=async(action,fields={})=>{
+    const r=await fetch(prefix+action,{method:'POST',credentials:'same-origin',redirect:'error',cache:'no-store',
+      signal:AbortSignal.timeout(20000),headers:{'Content-Type':'application/json'},body:JSON.stringify({space,note,...fields})})
+    if(!r.ok || !r.headers.get('Content-Type')?.includes('application/json'))throw Error(String(r.status))
+    return r.json()
+  }
+  const dialog=document.createElement('dialog')
+  dialog.className='ps-export ps-share'
+  dialog.setAttribute('aria-label',tr('分享筆記','Share note'))
+  dialog.innerHTML=[
+    '<form><header>'+tr('分享筆記','Share note')+' · '+theme+'<button type="button" aria-label="'+tr('關閉','Close')+'">×</button></header>',
+    '<label>'+tr('連結有效期限','Link lifetime')+'<select name="ttl">',
+    ...[[600,'10 分鐘','10 minutes'],[3600,'1 小時','1 hour'],[86400,'1 天','1 day'],[604800,'7 天','7 days'],[2592000,'30 天','30 days']].map(([n,z,e])=>'<option value="'+n+'"'+(n===3600?' selected':'')+'>'+tr(z,e)+'</option>'),
+    '</select></label><label>'+tr('包含本機圖片','Include local images')+'<input type="checkbox" name="images"></label>',
+    '<small>'+tr('任何取得連結的人都能閱讀此快照。請檢查預覽，之後的修改不會同步。','Anyone with the link can read this snapshot. Check the preview. Later edits are not shared.')+'</small>',
+    '<article class="ps-share-preview"></article><p role="status"></p>',
+    '<div class="ps-share-result" hidden><input readonly aria-label="'+tr('分享連結','Share link')+'"><button type="button">'+tr('複製連結','Copy link')+'</button></div>',
+    '<footer><button type="submit">'+tr('建立分享連結','Create link')+'</button></footer>',
+    '<strong>'+tr('我分享的有效連結','My active links')+'</strong><div class="ps-share-list"></div></form>'
+  ].join('')
+  const $=s=>dialog.querySelector(s)
+  const form=$('form'),status=$('p'),list=$('.ps-share-list'),result=$('.ps-share-result')
+  const link=result.querySelector('input'),create=$('[type=submit]'),images=form.elements.images
+  let prepared,serial=0,created='',busy=false
+  const valid=()=>client.currentName()===page && client.editorView.state.doc.toString()===source&&!client.isReadOnlyMode()
+  function error(e){
+    const errors={'403':tr('請登入並確認筆記寫入權限。','Sign in with write access.'),'429':tr('連結數量已達上限。','Link limit reached.'),size:tr('內容過大，請取消包含圖片或縮小內容。','Reduce the content or omit images.'),diagram:tr('圖表無法轉成圖片，請確認語法。','Check the diagram syntax.')}
+    status.textContent=errors[e.message]||tr('分享服務無法使用，請檢查連線。','Sharing is unavailable. Check your connection.')
+  }
+  async function refresh(){
+    const {links}=await api('list')
+    list.replaceChildren()
+    if(!links.length)list.textContent=tr('尚無分享','No active links')
+    for(const item of links){
+      const row=document.createElement('div'),revoke=document.createElement('button')
+      row.textContent=tr('到期 ','Expires ')+new Date(item.expires*1000).toLocaleString()
+      revoke.type='button'
+      revoke.textContent=tr('撤銷','Revoke')
+      revoke.onclick=async()=>{
+        if(!window.confirm(tr('立即停用此分享連結？','Revoke this link now?')))return
+        revoke.disabled=true
+        try {
+          await api('revoke',{id:item.id})
+          if(created===item.id){link.value='';result.hidden=true}
+          status.textContent=tr('已撤銷','Revoked')
+          await refresh()
+        }catch(e){revoke.disabled=false;error(e)}
+      }
+      row.append(revoke)
+      list.append(row)
+    }
+  }
+  async function preview(){
+    const ticket=++serial
+    create.disabled=true
+    prepared=null
+    $('article').replaceChildren()
+    try {
+      const data=await snapshot(html,client,pele,images.checked,page.split('/').pop())
+      if(ticket!==serial)return
+      $('article').append(data.tree)
+      prepared=data.note
+      create.disabled=false
+    }catch(e){error(e)}
+  }
+  $('header button').onclick=()=>{if(!busy)dialog.close()}
+  dialog.oncancel=e=>{if(busy)e.preventDefault()}
+  dialog.onclose=()=>{serial++;dialog.remove()}
+  images.onchange=preview
+  result.querySelector('button').onclick=async()=>{
+    try {await navigator.clipboard.writeText(link.value);status.textContent=tr('已複製連結','Copied')}
+    catch {link.select();status.textContent=tr('請手動複製連結','Copy the selected link manually')}
+  }
+  form.onsubmit=async e=>{
+    e.preventDefault()
+    if(!prepared||busy)return
+    if(!valid()){status.textContent=tr('筆記已變更，請重新開啟分享。','Note changed. Reopen sharing.');return}
+    busy=create.disabled=images.disabled=true
+    status.textContent=tr('建立中…','Creating…')
+    try {
+      const ttl=Number(form.elements.ttl.value)
+      const raw=crypto.getRandomValues(new Uint8Array(32)),iv=crypto.getRandomValues(new Uint8Array(12))
+      const key=await crypto.subtle.importKey('raw',raw,'AES-GCM',false,['encrypt'])
+      const dark=document.documentElement.dataset.sbTheme?.endsWith('/Dark')||false
+      const plain=enc.encode(JSON.stringify({note:prepared,dark}))
+      if(plain.length>6000000)throw Error('size')
+      const encrypted=new Uint8Array(await crypto.subtle.encrypt({name:'AES-GCM',iv},key,plain))
+      const bytes=new Uint8Array(12+encrypted.length)
+      bytes.set(iv);bytes.set(encrypted,12)
+      let text=''
+      for(let i=0;i<bytes.length;i+=8192)text+=String.fromCharCode(...bytes.subarray(i,i+8192))
+      const out=await api('create',{ttl,body:btoa(text),key:await hash(raw)})
+      created=out.id
+      link.value=location.origin+prefix+'#'+hex(raw)
+      result.hidden=false
+      status.textContent=tr('請在關閉前複製連結。','Copy the link before closing.')
+      await refresh()
+    }catch(err){error(err)}
+    finally{busy=create.disabled=images.disabled=false}
+  }
+  document.body.append(dialog)
+  dialog.showModal()
+  await Promise.all([preview(),refresh().catch(error)])
+}

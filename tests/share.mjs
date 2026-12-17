@@ -1,0 +1,57 @@
+import assert from 'node:assert/strict'
+import http from 'node:http'
+
+// Emulate only the Tunnel path split. All requests stay in the local lab.
+export function proxy(port,sb,share){
+  return http.createServer((req,res)=>{
+    const target=req.url.startsWith('/public/share/')?share:sb
+    const up=http.request({host:'127.0.0.1',port:target,path:req.url,method:req.method,headers:req.headers},r=>{
+      if(target===share)console.log('share',req.url.split('?')[0],r.statusCode)
+      res.writeHead(r.statusCode,r.headers)
+      r.pipe(res)
+    })
+    up.on('error',()=>{res.writeHead(502);res.end()})
+    res.on('close',()=>up.destroy())
+    req.pipe(up)
+  }).listen(port,'127.0.0.1')
+}
+
+export async function checkShare(page,browser,pack,dark) {
+  assert.equal(new URL(page.url()).hostname,'127.0.0.1')
+  const note='---\nprivate: DO_NOT_SHARE\n---\n# Demo\n\nHello **World**\n\n<!-- HIDDEN -->\n\n[link](https://example.invalid/secret)\n\n'+String.fromCharCode(96).repeat(3)+'mermaid\nflowchart TD\n  A --> B\n'+String.fromCharCode(96).repeat(3)
+  await page.evaluate(text=>{const v=client.editorView;v.dispatch({changes:{from:0,to:v.state.doc.length,insert:text}})},note)
+  await page.waitForFunction(()=>!client.ui.viewState.unsavedChanges)
+  await page.locator('.psw-tab-actions').getByText('分享',{exact:true}).click()
+  const dialog=page.locator('dialog.ps-share')
+  await dialog.waitFor()
+  await dialog.locator('article h1').waitFor()
+  assert.equal(await dialog.locator('article img').count(),1)
+  await dialog.locator('select').selectOption('600')
+  await dialog.locator('[type=submit]').click()
+  const result=dialog.locator('.ps-share-result input')
+  await result.waitFor()
+  const link=await result.inputValue()
+  assert.ok(/\/public\/share\/#[0-9a-f]{64}$/.test(link))
+  const visitor=await browser.newPage()
+  try {
+    visitor.setDefaultTimeout(10000)
+    await visitor.goto(link)
+    await visitor.locator('main h1').waitFor()
+    const html=await visitor.locator('main').innerHTML()
+    assert.ok(!/DO_NOT_SHARE|HIDDEN|example.invalid|<script/.test(html))
+    assert.equal(await visitor.locator('main strong').first().innerText(),'World')
+    assert.equal(await visitor.locator('main img').count(),1)
+    assert.equal(await visitor.locator('html').getAttribute('data-pack'),pack==='KnowledgeBase'?'PixelSpace':'CorgiSpace')
+    assert.equal(await visitor.evaluate(()=>document.documentElement.classList.contains('dark')),dark)
+    const code=await visitor.evaluate(async()=> (await fetch('/public/share/list',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({space:'jonas-notes',note:'a'.repeat(64)})})).status)
+    assert.equal(code,403)
+    page.once('dialog',d=>d.accept())
+    await dialog.getByText('撤銷',{exact:true}).click()
+    await dialog.getByText('已撤銷',{exact:true}).waitFor()
+    await visitor.reload()
+    await visitor.getByText(/連結無效/).waitFor()
+    assert.equal(await visitor.locator('main h1').count(),0)
+    assert.equal(await page.evaluate(()=>client.editorView.state.sliceDoc()),note)
+    console.log(pack,'create, preview, anonymous read, theme, denial, revoke PASS')
+  } finally {await visitor.close()}
+}

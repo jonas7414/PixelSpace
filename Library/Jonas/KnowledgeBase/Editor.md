@@ -478,6 +478,12 @@ local function controls(p,compact,set)
       panel.hidePopover()
       if jonasKB.exportNote then jonasKB.exportNote() else warn("請更新 Workspace 模組。") end
     end))
+    if jonasKB.shareNote then
+      panel.appendChild(button(tr("分享…","Share…"),tr("限時分享","Share with expiry"),function()
+        panel.hidePopover()
+        jonasKB.shareNote()
+      end))
+    end
     if jonasKB.languageSelect then panel.appendChild(jonasKB.languageSelect()) end
     local sizes={{"auto",tr("預設字級","Default size")}}
     for i=12,32 do table.insert(sizes,{tostring(i),tostring(i).." px"}) end

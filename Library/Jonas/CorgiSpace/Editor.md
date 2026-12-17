@@ -478,6 +478,12 @@ local function controls(p,compact,set)
       panel.hidePopover()
       if corgiSpace.exportNote then corgiSpace.exportNote() else warn("請更新 Workspace 模組。") end
     end))
+    if corgiSpace.shareNote then
+      panel.appendChild(button(tr("分享…","Share…"),tr("限時分享","Share with expiry"),function()
+        panel.hidePopover()
+        corgiSpace.shareNote()
+      end))
+    end
     if corgiSpace.languageSelect then panel.appendChild(corgiSpace.languageSelect()) end
     local sizes={{"auto",tr("預設字級","Default size")}}
     for i=12,32 do table.insert(sizes,{tostring(i),tostring(i).." px"}) end
