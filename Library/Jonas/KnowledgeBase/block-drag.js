@@ -61,6 +61,38 @@ export function mount(client,signal,english=false){
   document.body.append(layer)
   const handles=new Map()
   let doc,items=[],pending,frame,drag,scrollFrame
+  // Keep keyboard and touch targets available while showing only one grip.
+  let active,pointer
+  function reveal(button){
+    if(active===button)return
+    active?.classList.remove('ps-active')
+    active=button
+    active?.classList.add('ps-active')
+  }
+  function nearest(){
+    if(drag)return reveal(handles.get(drag.index))
+    if(!pointer)return reveal(focusedGrip())
+    let best,distance=26
+    for(const b of handles.values()){
+      const dx=pointer.x-parseFloat(b.style.left)
+      if(dx < -12||dx > 90)continue
+      const dy=Math.abs(pointer.y-parseFloat(b.style.top)-11)
+      if(dy<distance){best=b;distance=dy}
+    }
+    reveal(best)
+  }
+  function focusedGrip(){
+    const focused=document.activeElement
+    if(layer.contains(focused)&&focused.matches(':focus-visible'))return focused
+  }
+  document.addEventListener('pointermove',e=>{
+    if(drag||e.pointerType==='touch')return
+    pointer={x:e.clientX,y:e.clientY}
+    nearest()
+  },{signal,capture:true})
+  document.addEventListener('pointerleave',()=>{pointer=null;if(!drag)reveal()},{signal})
+  layer.onfocusin=e=>{pointer=null;if(!drag)reveal(e.target)}
+  layer.onfocusout=()=>{if(!drag)reveal()}
   const valid=()=>!signal.aborted&&client.currentName()===page&&client.editorView===view&&
     doc===view.state.doc&&!client.isReadOnlyMode()
   function schedule(){
@@ -83,6 +115,7 @@ export function mount(client,signal,english=false){
       cancel()
       for(const b of handles.values())b.remove()
       handles.clear()
+      reveal()
       if(page!==client.currentName()||view!==client.editorView||client.isReadOnlyMode())return
       const current=view.state.doc
       if(pending===current)return
@@ -137,6 +170,7 @@ export function mount(client,signal,english=false){
       b.style.top=y+Math.max(0,(Math.min(36,line.height)-22)/2)+'px'
     }
     for(const [i,b] of handles)if(!seen.has(i)){b.remove();handles.delete(i)}
+    nearest()
   }
   function move(index,gap){
     if(!valid())return
@@ -149,6 +183,8 @@ export function mount(client,signal,english=false){
     if(drag||!valid()||!e.isPrimary||e.button!==0)return
     e.preventDefault()
     drag={id:e.pointerId,index,y:e.clientY,x:e.clientX,start:e.clientY}
+    pointer=null
+    reveal(handles.get(index))
     layer.setPointerCapture(e.pointerId)
   }
   function position(){
@@ -205,7 +241,7 @@ export function mount(client,signal,english=false){
   }
   layer.onpointercancel=cancel
   layer.onlostpointercapture=e=>{if(e.target===layer)cancel()}
-  window.addEventListener('blur',cancel,{signal})
+  window.addEventListener('blur',()=>{pointer=null;cancel();reveal()},{signal})
   document.addEventListener('keydown',e=>{if(e.key==='Escape')cancel()},{signal,capture:true})
   // Avoid a second full Markdown parse on every keystroke during typing.
   let typing
