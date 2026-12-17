@@ -935,7 +935,7 @@ function app.tabs(signal)
   return strip
 end
 -- One page-docked renderer per library. Keep inline widgets only for old notes.
-app.version="2.6.22"
+app.version="2.6.23"
 
 -- Keep a single progress row outside the page-top slot that SilverBullet
 -- replaces during sync. Only the currently connected anchor may render.
@@ -1019,9 +1019,54 @@ local function startLoading(page)
   return state
 end
 
+local packageHome="Library/Jonas/CorgiSpace/Home"
+local function matchHome(page)
+  if type(page)~="string" or page=="" then return false end
+  if page==packageHome then return true end
+  if page=="Corgi/Home" or page=="Clay/Home" or page=="corgispace:home" then return true end
+  return page==app.indexName()
+end
+-- A page-top dashboard precedes Markdown offset zero. On history navigation
+-- core can also reapply the old offset as widgets mount. Correct only entry,
+-- never a dashboard repaint after the reader has started interacting.
+local homeEntry
+local function enterDashboard(win,client)
+  local view=client.editorView
+  if not view or not view.scrollDOM or not win.AbortController or not win.addEventListener then return end
+  local page=client.currentName()
+  if not matchHome(page) or (homeEntry and homeEntry.page==page) then return end
+  if win.location.hash~="" then return end
+  if homeEntry then homeEntry.stop() end
+  local ctl=js.new(win.AbortController)
+  local scroll=view.scrollDOM
+  local function stop() ctl.abort() end
+  local entry={page=page,stop=stop}
+  homeEntry=entry
+  win.addEventListener("popstate",function()
+    stop()
+    if homeEntry==entry then homeEntry=nil end
+  end,{once=true})
+  for _,name in ipairs({"wheel","touchstart","pointerdown","keydown"}) do
+    win.addEventListener(name,stop,{capture=true,passive=true,signal=ctl.signal})
+  end
+  local function top()
+    if ctl.signal.aborted then return end
+    if client.currentName()~=page or not scroll.isConnected then stop(); return end
+    if scroll.scrollTop~=0 then scroll.scrollTop=0 end
+  end
+  local manager=client.contentManager
+  if manager and manager.scrollRestoreCleanup then manager.scrollRestoreCleanup() end
+  scroll.addEventListener("scroll",top,{signal=ctl.signal})
+  top()
+  -- A later CodeMirror measure may reveal the cursor below the dashboard.
+  -- Listen only until the first reader input, without polling the DOM.
+  win.requestAnimationFrame(top)
+end
+
 function app.pendingHome(nativeHome)
   local win=js and js.window
   local client=win and win.client
+  if client then enterDashboard(win,client) end
   if not client or client.pageListSource~="listing" or not win.setTimeout then return nil end
   local page=editor.getCurrentPage()
   local state=startLoading(page)
@@ -1051,7 +1096,6 @@ function app.pendingHome(nativeHome)
   end
   return pending
 end
-local packageHome="Library/Jonas/CorgiSpace/Home"
 local homeMarker="<!-- corgispace-home -->"
 local homeEvents={"jonas.corgiSpace.foldersChanged","jonas.corgiSpace.preferences"}
 -- Only refresh date-dependent UI when the displayed day or light period changes.
@@ -1068,12 +1112,6 @@ if event and event.listen then
       event.dispatch(homeEvents[2],{})
     end
   end}
-end
-local function matchHome(page)
-  if type(page)~="string" or page=="" then return false end
-  if page==packageHome then return true end
-  if page=="Corgi/Home" or page=="Clay/Home" or page=="corgispace:home" then return true end
-  return page==app.indexName()
 end
 -- Prime a marked home before the first widget rebuild. Ordinary pages,
 -- inline dashboards and warm clients do not need a progress row.
