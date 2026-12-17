@@ -31,7 +31,7 @@ export async function checkCharts(page,pack){
     await page.getByRole('button',{name:'圖表選項'}).last().click()
     const tools=page.locator('.ps-image-menu')
     await tools.getByText('編輯原始碼').waitFor()
-    assert.equal(await tools.getByText('拖曳編輯').count(),label==='流程圖'?1:0)
+    assert.equal(await tools.getByText('拖曳編輯').count(),1)
     await page.mouse.click(1,1)
     console.log(pack,label,'PASS')
   }

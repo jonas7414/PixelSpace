@@ -652,7 +652,7 @@ local function mount()
       end)
       if not loaded and not ctrl.signal.aborted then warn(tr("區塊拖曳工具載入失敗。","Could not load block handles.")) end
       local ok=pcall(function()
-        local tools=js.importFromSpace(themePath.."image-tools.js?v=charts-"..(jonasKB.version or "2.6.29"))
+        local tools=js.importFromSpace(themePath.."image-tools.js?v=chartedit-"..(jonasKB.version or "2.6.29"))
         if not ctrl.signal.aborted then tools.mount(win.client,col,ctrl.signal,jonasKB.english,function()
           return jonasKB.flowEngine()
         end) end
@@ -795,6 +795,14 @@ dialog.ps-drag-flow {width:min(920px,96vw);padding:16px;border-radius:16px;max-h
 .ps-flow-zoom button:nth-child(2) {min-width:62px;font-variant-numeric:tabular-nums}
 .ps-flow-zoom button[aria-pressed=true] {background:#5179cc22}
 @media(max-width:520px){.ps-flow-zoom {width:100%;justify-content:center}.ps-flow-zoom button {min-height:36px}}
+dialog.ps-chart-sort section {height:auto;max-height:38dvh}
+.ps-chart-rows {display:grid;gap:4px;max-height:30dvh;overflow:auto;margin:10px 0;overscroll-behavior:contain}
+.ps-chart-rows button {text-align:left;overflow-wrap:anywhere;min-width:0}
+.ps-chart-rows button:enabled {cursor:grab;touch-action:none;user-select:none}
+.ps-chart-rows button:enabled::before {content:"⠿";margin-right:10px;opacity:.65}
+.ps-chart-rows .ps-grabbed {background:#5179cc26}
+.ps-chart-rows .ps-before {box-shadow:inset 0 3px #5179cc}
+.ps-chart-rows .ps-after {box-shadow:inset 0 -3px #5179cc}
 .ps-drag-flow .pele-node {cursor:grab;touch-action:none;user-select:none}
 .ps-drag-flow .pele-node:active {cursor:grabbing}
 .ps-drag-flow .pele-edge,.ps-drag-flow .pele-edge-label {cursor:pointer}
