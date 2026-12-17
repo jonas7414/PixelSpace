@@ -619,3 +619,46 @@ async function downloadChart(engine,source,format,active){
   link.click()
   setTimeout(()=>URL.revokeObjectURL(link.href),60000)
 }
+
+// A template keeps pasted markup inert. Never insert it or load a pasted
+// URL for a mixed text selection. Prefer clipboard bytes to a network copy.
+export function clipboardImage(dt){
+  const text=dt.getData('text/plain').trim()
+  const markup=dt.getData('text/html')
+  if(!markup)return ''
+  const fragment=document.createElement('template')
+  fragment.innerHTML=markup
+  const images=fragment.content.querySelectorAll('img')
+  if(images.length!==1||fragment.content.textContent.trim())return ''
+  const img=images[0],src=(img.getAttribute('src')||'').trim()
+  if(text&&text!==src&&text!==img.alt.trim()&&text!==img.closest('a')?.getAttribute('href'))return ''
+  return src
+}
+
+export async function webImage(src,limit,signal,english){
+  const local=/^data:image\/(?:png|jpeg|gif|webp|avif);base64,/i.test(src)
+  if(!local){
+    const url=new URL(src)
+    if(url.protocol!=='https:'||url.username||url.password||url.origin===location.origin)throw Error('source')
+    const prompt=english?'Download this image without credentials from ':'是否從以下網站下載圖片到附件？不會傳送登入資訊。\n'
+    if(!window.confirm(prompt+url.origin))return null
+  }else if(src.length>limit*4/3+100)throw Error('size')
+  const response=await fetch(src,{mode:'cors',credentials:'omit',referrerPolicy:'no-referrer',
+    redirect:'error',signal:AbortSignal.any([signal,AbortSignal.timeout(15000)])})
+  const type=response.headers.get('content-type')?.split(';')[0].trim().toLowerCase()
+  if(!response.ok||!/^image\/(?:png|jpeg|gif|webp|avif)$/.test(type)||Number(response.headers.get('content-length'))>limit){
+    await response.body?.cancel()
+    throw Error('image')
+  }
+  const reader=response.body.getReader(),parts=[]
+  let total=0
+  while(true){
+    const {done,value}=await reader.read()
+    if(done)break
+    total+=value.byteLength
+    if(total>limit){await reader.cancel();throw Error('size')}
+    parts.push(value)
+  }
+  if(!total)throw Error('empty')
+  return new Blob(parts,{type})
+}

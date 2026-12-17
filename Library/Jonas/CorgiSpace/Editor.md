@@ -63,7 +63,7 @@ end
 -- plain text, rich selections, links and non-image uploads.
 local imageExt={["image/png"]="png",["image/jpeg"]="jpg",["image/gif"]="gif",
   ["image/webp"]="webp",["image/avif"]="avif"}
-local function mountTransfers(col,host,signal)
+local function mountTransfers(col,host,signal,clipboard)
   local win=js.window
   local client=win.client
   if not client or not client.editorView then return end
@@ -100,14 +100,17 @@ local function mountTransfers(col,host,signal)
   local executable=js.new(win.RegExp,[=[\$\{|space-(?:lua|script|style)]=],"i")
   local function transfer(e)
     local paste=e.type=="paste"
-    local dt
+    local dt,src
     if paste then
       dt=e.clipboardData
       -- Do not capture paste in nested widgets, dialogs, or form fields.
       if not dt or e.defaultPrevented or not view.contentDOM.contains(e.target) then return end
       if e.target.closest("input,textarea,select") or not view.contentDOM.isSameNode(e.target.closest("[contenteditable]")) then return end
       local plain=dt.getData("text/plain")
-      if dt.files.length==0 then
+      if clipboard.tools and (dt.files.length==0 or plain~="") and dt.types.includes("text/html") then
+        src=clipboard.tools.clipboardImage(dt)
+      end
+      if dt.files.length==0 and (not src or src=="") then
         if plain=="" or not dt.types.includes("text/html") or view.state.readOnly or client.isReadOnlyMode() then return end
         if not (sourceBlock.test(plain) or (heading.test(plain) and multiline.test(plain))) then return end
         if executable.test(plain) or e.eventPhase==0 then return end
@@ -116,7 +119,10 @@ local function mountTransfers(col,host,signal)
         view.dispatch(view.state.replaceSelection(plain),{scrollIntoView=true,userEvent="input.paste"})
         return
       end
-      if plain~="" then return end
+      if dt.files.length>0 then
+        if plain~="" and (not src or src=="") and plain~=dt.getData("text/uri-list") and not plain:match("^https?://%S+$") then return end
+        src=nil
+      end
     else
       if not busy then clear() end
       if not external(e) then return end
@@ -134,7 +140,7 @@ local function mountTransfers(col,host,signal)
       if imageExt[file.type] then hasImage=true end
     end
     if e.eventPhase==0 then return end
-    if not hasImage then
+    if not hasImage and (not src or src=="") then
       if host.contains(e.target) then e.preventDefault() end
       return
     end
@@ -148,7 +154,7 @@ local function mountTransfers(col,host,signal)
       or view.posAtCoords({x=e.clientX,y=e.clientY},false)
     local finish=paste and sel.to or at
     if type(at)~="number" then return warn("請將圖片拖到筆記文字區。") end
-    if not allowed() or client.isReadOnlyMode() then return warn("目前無法編輯此頁。") end
+    if not allowed() or client.isReadOnlyMode() or view.state.readOnly then return warn("目前無法編輯此頁。") end
     local limit=tonumber(config.get("maximumDocumentSize",10))
     if not limit or limit<=0 then return warn("請確認附件大小限制。") end
     for _,file in ipairs(files) do
@@ -167,6 +173,12 @@ local function mountTransfers(col,host,signal)
     col.setAttribute("data-ps-drop","uploading")
     local reason="圖片上傳失敗"
     local ok=pcall(function()
+      if src and src~="" then
+        reason=tr("無法取得網頁圖片，請改用瀏覽器「複製圖片」或先另存圖片","Cannot fetch this image. Use Copy Image or save it first")
+        local image=clipboard.tools.webImage(src,limit*1024*1024,signal,corgiSpace.english)
+        if not image then return end
+        files[1]=image
+      end
       for _,file in ipairs(files) do
         local ext=imageExt[file.type]
         local path=folder.."image-"..win.crypto.randomUUID().."."..ext
@@ -651,7 +663,8 @@ local function mount()
   if p.size then col.style.setProperty("--ps-text-size",tostring(p.size).."px") end
   col.prepend(host)
   mountSave(host)
-  mountTransfers(col,host,ctrl.signal)
+  local clipboard={}
+  mountTransfers(col,host,ctrl.signal,clipboard)
   if js.importFromSpace and win.client and win.client.editorView then
     win.requestAnimationFrame(function()
       if ctrl.signal.aborted then return end
@@ -661,7 +674,8 @@ local function mount()
       end)
       if not loaded and not ctrl.signal.aborted then warn(tr("區塊拖曳工具載入失敗。","Could not load block handles.")) end
       local ok=pcall(function()
-        local tools=js.importFromSpace(themePath.."image-tools.js?v=download-"..(corgiSpace.version or "2.6.29"))
+        local tools=js.importFromSpace(themePath.."image-tools.js?v=paste-"..(corgiSpace.version or "2.6.29"))
+        clipboard.tools=tools
         if not ctrl.signal.aborted then tools.mount(win.client,col,ctrl.signal,corgiSpace.english,function()
           return corgiSpace.flowEngine()
         end) end

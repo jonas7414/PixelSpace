@@ -52,4 +52,62 @@ export async function checkImagePaste(page,root) {
   assert.equal(saved.split('![[').length,3)
   assert.ok(saved.endsWith(text.slice(0,-1)+'測試o'))
   assert.equal(fs.readdirSync(folder).length,2)
+
+  // Browser "Copy image" can carry a URL, HTML, pixels, or only HTML.
+  const remote='https://fixture.invalid/image.png'
+  const bytes=fs.readFileSync(path.join(folder,fs.readdirSync(folder)[0]))
+  // Intercept the synthetic host before the SilverBullet service worker.
+  await page.evaluate(({remote,data})=>{
+    const original=window.fetch
+    window.imageRequests=[]
+    window.fetch=async (url,opts)=>{
+      if(url!==remote)return original.call(window,url,opts)
+      const req=new Request(url,opts)
+      window.imageRequests.push([req.method,req.mode,req.credentials,req.referrerPolicy,req.redirect])
+      return new Response(Uint8Array.from(atob(data),c=>c.charCodeAt(0)),{headers:{'Content-Type':'image/png'}})
+    }
+  },{remote,data:bytes.toString('base64')})
+  const requests=()=>page.evaluate(()=>window.imageRequests)
+  async function paste(src,pixels=false,html=true){
+    await page.evaluate(async({src,pixels,html})=>{
+      const view=client.editorView
+      view.focus()
+      view.dispatch({selection:{anchor:view.state.doc.length}})
+      const parts={}
+      if(html)parts['text/html']=new Blob(['<img src="'+src+'">'],{type:'text/html'})
+      if(!src.startsWith('data:'))parts['text/plain']=new Blob([src],{type:'text/plain'})
+      if(pixels)parts['image/png']=await new Promise(resolve=>document.createElement('canvas').toBlob(resolve))
+      await navigator.clipboard.write([new ClipboardItem(parts)])
+    },{src,pixels,html})
+    await page.keyboard.press('Control+v')
+  }
+  async function count(n){
+    await page.waitForFunction(n=>client.editorView.state.sliceDoc().split('![[').length===n+1&&!client.ui.viewState.unsavedChanges,n)
+    assert.equal(fs.readdirSync(folder).length,n)
+    assert.ok(!fs.readFileSync(note,'utf8').includes(remote))
+  }
+  await paste(remote,true)
+  await count(3)
+  assert.equal((await requests()).length,0)
+  console.log('pixels with HTML and URL PASS')
+  await paste('data:image/png;base64,'+bytes.toString('base64'))
+  await count(4)
+  console.log('inline PNG PASS')
+  page.once('dialog',d=>d.accept())
+  await paste(remote)
+  await count(5)
+  assert.equal((await requests()).length,1)
+  assert.deepEqual(await requests(),[['GET','cors','omit','no-referrer','error']])
+  console.log('remote PNG PASS')
+  const prior=await page.evaluate(()=>client.editorView.state.sliceDoc())
+  const dismiss=page.waitForEvent('dialog').then(d=>d.dismiss())
+  await paste(remote)
+  await dismiss
+  await page.waitForFunction(()=>!document.querySelector('[data-ps-drop]'))
+  assert.equal(await page.evaluate(()=>client.editorView.state.sliceDoc()),prior)
+  await paste(remote,false,false)
+  await page.waitForFunction(url=>client.editorView.state.sliceDoc().endsWith(url),remote)
+  assert.equal((await requests()).length,1)
+  assert.equal(fs.readdirSync(folder).length,5)
+  console.log('cancel, URL-only paste PASS')
 }
