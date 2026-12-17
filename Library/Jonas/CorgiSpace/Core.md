@@ -164,7 +164,10 @@ function app.extraEdit(kind,s,commit)
   elseif kind=="resize" then resize(s)
   elseif kind=="fold" then replace(s,"\n<details>\n<summary>標題</summary>\n\n"..s.value.."\n\n</details>\n")
   elseif kind=="diagram" then
-    if not s.value:find(fence,1,true) then replace(s,"\n"..fence.."mermaid\n"..(s.value=="" and "flowchart LR\n  A --> B" or s.value).."\n"..fence.."\n") end
+    if not s.value:find(fence,1,true) then
+      local block="\n"..fence.."mermaid\n"..(s.value=="" and "flowchart LR\n  A --> B" or s.value).."\n"..fence.."\n"
+      commit(s,s.a,s.b,block,#block,#block)
+    end
   elseif kind=="snippet" then
     local lang=pick(tr("程式語言","Programming language"),{"c","cpp","bash","python","sql","lua","javascript","json","yaml","text"})
     if not lang then return true end
@@ -277,7 +280,7 @@ if slashCommand and slashCommand.define then
   end
   for _,pair in ipairs({
     {"fold",tr("摺疊區塊","Toggle block"),{"toggle","details"},tr("/toggle · 插入可展開的區塊","/toggle · Insert a collapsible block")},
-    {"diagram","Mermaid",{"mermaid"},tr("/mermaid · 插入流程圖","/mermaid · Insert a flowchart")},
+    {"diagram",tr("流程圖","Flowchart"),{"mermaid","flowchart"},tr("/mermaid · 插入流程圖","/mermaid · Insert a flowchart")},
     {"snippet",tr("程式碼設定","Code settings"),{"snippet"}},{"table",tr("表格","Table"),{"grid"}},{"note",tr("資訊框","Note callout"),{"info"}}
   }) do
     local id=pair[1]

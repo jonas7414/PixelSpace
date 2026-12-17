@@ -18,7 +18,7 @@ function button(text, action) {
   return node
 }
 
-export function mount(client, host, signal, english=false) {
+export function mount(client, host, signal, english=false, getPele) {
   const tr=(zh,en)=>english?en:zh
   const view = client.editorView
   const layer = document.createElement('div')
@@ -70,6 +70,39 @@ export function mount(client, host, signal, english=false) {
       dismiss()
       if (active()) apply(ref.path,'')
     }))
+    showMenu(anchor)
+  }
+  function flowMenu(chart,anchor) {
+    dismiss()
+    const ref=flowTarget(view,chart)
+    if(!ref||client.isReadOnlyMode())return
+    const page=client.currentName()
+    const active=()=>!signal.aborted && client.editorView===view && view.state.doc===ref.doc &&
+      page===client.currentName() && !client.isReadOnlyMode()
+    menu=document.createElement('div')
+    menu.className='ps-image-menu'
+    menu.append(button(tr('AI 產生流程圖','Generate with AI'),()=>{
+      dismiss()
+      if(!active())return
+      dialog=flowDialog(client,view,ref,tr,active,getPele)
+      document.body.append(dialog)
+      dialog.onclose=()=>{
+        dialog.remove()
+        dialog=null
+        if(!signal.aborted)view.focus()
+      }
+      dialog.showModal()
+      dialog.querySelector('textarea').focus()
+    }),button(tr('編輯原始碼','Edit source'),()=>{
+      dismiss()
+      if(active()){
+        view.dispatch({selection:{anchor:ref.from},scrollIntoView:true})
+        view.focus()
+      }
+    }))
+    showMenu(anchor)
+  }
+  function showMenu(anchor) {
     layer.append(menu)
     const r = anchor.getBoundingClientRect()
     menu.style.left = Math.max(4,r.right-menu.offsetWidth)+'px'
@@ -81,14 +114,15 @@ export function mount(client, host, signal, english=false) {
     const bounds = host.getBoundingClientRect()
     const top = Math.max(0,bounds.top,host.querySelector('.ps-writing')?.getBoundingClientRect().bottom || 0)
     const seen = new Set()
-    for (const image of view.contentDOM.querySelectorAll('.sb-inline-content img')) {
+    for (const image of view.contentDOM.querySelectorAll('.sb-inline-content img,.psx-mermaid')) {
+      const chart=image.classList.contains('psx-mermaid')
       const r = image.getBoundingClientRect()
-      if (r.bottom < top+30 || r.top > innerHeight-30 || !target(view,image)) continue
+      if (r.bottom < top+30 || r.top > innerHeight-30 || !(chart?flowTarget(view,image):target(view,image))) continue
       seen.add(image)
       let anchor = markers.get(image)
       if (!anchor) {
-        anchor = button('⋯',()=>open(image,anchor))
-        anchor.setAttribute('aria-label',tr('圖片選項','Image options'))
+        anchor = button('⋯',()=>chart?flowMenu(image,anchor):open(image,anchor))
+        anchor.setAttribute('aria-label',chart?tr('流程圖選項','Flowchart options'):tr('圖片選項','Image options'))
         anchor.onmousedown = e=>e.preventDefault()
         markers.set(image,anchor)
         layer.append(anchor)
@@ -229,5 +263,91 @@ function editor(image,ref,crop,tr,save) {
   })
   footer.append(button(tr('重設','Reset'),reset),button(tr('取消','Cancel'),()=>dialog.close()),apply)
   document.body.append(dialog)
+  return dialog
+}
+
+// Resolve the fence at the clicked widget, not by searching for its text.
+function flowTarget(view,chart) {
+  const doc=view.state.doc
+  if(!chart.isConnected)return
+  const line=doc.lineAt(view.posAtDOM(chart,0))
+  const fence=/^\s*(`{3,}|~{3,})mermaid\s*$/i.exec(line.text)?.[1]
+  if(!fence)return
+  for(let i=line.number+1;i<=doc.lines;i++){
+    const end=doc.line(i)
+    if(end.text.trim()===fence){
+      const from=line.to+1,to=Math.max(from,end.from-1)
+      return {doc,from,to,empty:end.from===from}
+    }
+  }
+}
+
+function flowSource(value){
+  if(typeof value!=='string'||value.length>12000)throw Error('invalid')
+  const text=value.trim().replaceAll('\r\n','\n')
+  const code=text.match(/^```mermaid[ \t]*\n([\s\S]*?)\n```$/i)?.[1]?.trim()??text
+  if(!/^(flowchart|graph)\s+(TD|TB|LR|RL|BT)\s*\n/i.test(code)||
+     /[`<~]|\$\{|%%|https?:|javascript:|\b(click|href|callback|classDef|linkStyle|style)\b/i.test(code)||
+     code.split('\n').length>100)throw Error('invalid')
+  return code
+}
+
+function flowDialog(client,view,ref,tr,active,getPele){
+  const dialog=document.createElement('dialog')
+  dialog.className='ps-image-dialog ps-flow'
+  dialog.innerHTML='<strong></strong><textarea rows="3" maxlength="2000"></textarea><small></small><div class="psx-mermaid"></div><small role="status"></small><footer></footer>'
+  const title=tr('AI 產生流程圖','Generate with AI')
+  dialog.setAttribute('aria-label',title)
+  dialog.querySelector('strong').textContent=title
+  const input=dialog.querySelector('textarea'),preview=dialog.querySelector('.psx-mermaid')
+  input.setAttribute('aria-label',tr('描述流程','Describe the flow'))
+  input.placeholder=tr('例如：使用者登入，驗證成功進入首頁，失敗則重試','Example: Sign in, open the home page on success or retry on failure')
+  dialog.querySelector('small').textContent=tr('僅將描述送至已設定的 AI 模型。確認套用後才會替換這張圖。','Only your description goes to the configured AI. Apply to replace this diagram.')
+  const status=dialog.querySelector('[role=status]')
+  const stale=tr('筆記已變更，請關閉後重新開啟。','Note changed. Close and reopen.')
+  let source
+  const apply=button(tr('套用','Apply'),()=>{
+    if(!active()){status.textContent=stale;apply.disabled=true;return}
+    if(!source||!dialog.open)return
+    view.dispatch({changes:{from:ref.from,to:ref.to,insert:source+(ref.empty?'\n':'')},userEvent:'input.flowchart'})
+    dialog.close()
+  })
+  apply.disabled=true
+  input.oninput=()=>{apply.disabled=true;source=null;preview.replaceChildren();status.textContent=''}
+  const generate=button(tr('產生預覽','Generate'),async()=>{
+    if(!active()){status.textContent=stale;return}
+    const prompt=input.value.trim()
+    if(!prompt){input.focus();return}
+    if(/authorization:|api[_ -]?key|sk-[\w-]{16,}/i.test(prompt)){
+      status.textContent=tr('請移除金鑰或驗證資訊。','Remove credentials first.')
+      return
+    }
+    input.oninput()
+    generate.disabled=input.disabled=true
+    status.textContent=tr('正在產生流程圖…','Generating…')
+    let response
+    try{
+      response=await client.clientSystem.localSyscall('system.invokeFunction',['silverbullet-ai.chat',{
+        useTools:false,
+        systemPrompt:'Return only Mermaid flowchart TD or LR source, one statement per line. Use simple ASCII node IDs, quoted labels in the user language, decisions and --> edges. Maximum 40 nodes. No HTML, links, scripts, directives, styles or Markdown.',
+        messages:[{role:'user',content:prompt}]
+      }])
+      if(!dialog.open)return
+      const code=flowSource(response?.response)
+      const pele=await getPele()
+      if(!dialog.open)return
+      if(!active()){status.textContent=stale;return}
+      pele.mount(preview,code,{zoom:'auto'})
+      if(!preview.querySelector('svg.pele-flowchart .pele-node')||preview.querySelector('.pele-error'))throw Error('invalid')
+      source=code
+      apply.disabled=false
+      status.textContent=''
+    }catch{
+      preview.replaceChildren()
+      status.textContent=response?tr('無法渲染回覆，請修改描述再試一次。','Invalid flowchart. Try a different description.'):
+        tr('無法取得 AI 回覆，請檢查模型設定或連線。','Check your AI model and connection.')
+    }finally{generate.disabled=input.disabled=false}
+  })
+  dialog.querySelector('footer').append(button(tr('取消','Cancel'),()=>dialog.close()),generate,apply)
   return dialog
 }

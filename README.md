@@ -1,5 +1,11 @@
 # PixelSpace
 
+## v2.6.25 · AI 產生流程圖
+
+在一般筆記選「插入 → 流程圖」，或輸入 /mermaid 或 /flowchart。點圖右上角的「⋯ → AI 產生流程圖」，描述步驟和分支，按「產生預覽」。確認後按「套用」只會替換所選圖的內容。也能從「⋯ → 編輯原始碼」手動調整，Markdown 仍使用 mermaid 程式碼區塊。
+
+產生預覽會呼叫目前設定的 SilverBullet AI 模型，可能產生費用。主題只送出你的描述和格式指示，不附上整篇筆記或其他圖表。請勿輸入密碼或金鑰。若筆記在預覽期間變動，請重新開啟流程圖工具。渲染既有圖表不需要 AI。
+
 ## v2.6.24 · 同步分享
 
 在 PixelSpace 或 CorgiSpace 的筆記上按「分享」。預設仍是靜態快照，舊連結不變。若要讓讀者看到後續修改，勾選「自動同步」，確認預覽、是否包含圖片和期限，再建立新連結。只有支援同步的 [分享服務](share/README.md) 才會啟用此選項。
@@ -213,7 +219,7 @@ NAS 驗證請在隔離環境分別將 Index page 設成 Home 及 Team/Start，�
 | PixelSpace | `github:jonas7414/PixelSpace@v2-workspace-preview/Library/Jonas/KnowledgeBase.md` | `Library/Jonas/KnowledgeBase/Home` |
 | CorgiSpace | `github:jonas7414/PixelSpace@v2-workspace-preview/Library/Jonas/CorgiSpace.md` | `Library/Jonas/CorgiSpace/Home` |
 
-兩套都使用 SilverBullet 3.0.1 原生 page-top View。更新後重新載入，確認「自訂首頁」旁顯示 v2.6.24。不要只複製 Dashboard.md，View 註冊與事件定義已移至 Workspace.md。
+兩套都使用 SilverBullet 3.0.1 原生 page-top View。更新後重新載入，確認「自訂首頁」旁顯示 v2.6.25。不要只複製 Dashboard.md，View 註冊與事件定義已移至 Workspace.md。
 
 - 個人首頁可保留原文。僅將原有的行內儀表板運算式換成 PixelSpace 的 `<!-- pixelspace-home -->` 或 CorgiSpace 的 `<!-- corgispace-home -->`。適用於 Jonas/Home、Corgi/Home、Clay/Home 或各自的 Index page。保留舊運算式時仍走舊 widget，原生 View 會讓出位置。
 - NAS 自有的 `Library/Jonas/SpaceHomepage.md` 不隨套件更新。若它也在同一頁掛載 View，先備份到 Space 之外，在隔離環境停用重疊的註冊再測。沿用自有 View 時，請讓 refreshOn 包含 `jonas.pixelSpace.foldersChanged` 或 `jonas.corgiSpace.foldersChanged`。使用共用 layout 的舊轉接頁另有儲存後局部更新。

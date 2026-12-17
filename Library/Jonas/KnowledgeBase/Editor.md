@@ -464,7 +464,7 @@ local function controls(p,compact,set)
   end
   divider()
   add(dropdown("insert",tr("插入","Insert"),tr("插入","Insert"),{
-    {tr("內容","Content"),{"image",tr("圖片","Image")},{"table",tr("表格","Table")},{"block",tr("程式碼區塊","Code block")},{"rule",tr("分隔線","Divider")},{"diagram","Mermaid"}},
+    {tr("內容","Content"),{"image",tr("圖片","Image")},{"table",tr("表格","Table")},{"block",tr("程式碼區塊","Code block")},{"rule",tr("分隔線","Divider")},{"diagram",tr("流程圖","Flowchart")}},
     {tr("提示框","Callouts"),{"note",tr("資訊","Note")},{"warning",tr("警告","Warning")},{"error",tr("錯誤","Error")},{"success",tr("成功","Success")},{"important",tr("重點","Important")}},
     {tr("編輯表格","Edit table"),{"row",tr("新增列","Add row")},{"col",tr("新增欄","Add column")},{"dropRow",tr("移除末列","Remove last row")},{"dropCol",tr("移除末欄","Remove last column")}}
   }))
@@ -646,10 +646,12 @@ local function mount()
     win.requestAnimationFrame(function()
       if ctrl.signal.aborted then return end
       local ok=pcall(function()
-        local tools=js.importFromSpace(themePath.."image-tools.js")
-        if not ctrl.signal.aborted then tools.mount(win.client,col,ctrl.signal,jonasKB.english) end
+        local tools=js.importFromSpace(themePath.."image-tools.js?v="..(jonasKB.version or "2.6.25"))
+        if not ctrl.signal.aborted then tools.mount(win.client,col,ctrl.signal,jonasKB.english,function()
+          return js.importFromSpace(themePath.."pele-1.13.0.js")
+        end) end
       end)
-      if not ok and not ctrl.signal.aborted then warn("無法載入圖片工具，請檢查主題檔案。") end
+      if not ok and not ctrl.signal.aborted then warn("無法載入圖片與流程圖工具，請檢查主題檔案。") end
     end)
   end
   if jonasKB.progress then jonasKB.progress(col,host,ctrl.signal) end
@@ -760,6 +762,12 @@ end
 .ps-image-menu button,.ps-image-dialog button {border:none;background:transparent;color:inherit;font:inherit;cursor:pointer;padding:7px 14px;border-radius:8px}
 .ps-image-menu button:hover,.ps-image-dialog button:hover,.ps-images > button:hover {background:#818ca94d}
 .ps-image-dialog {padding:20px;width:min(660px,90vw);box-sizing:border-box;margin:auto;max-height:94dvh;overflow:auto}
+.ps-image-dialog.ps-flow {width:min(440px,94vw);padding:16px;border-radius:15px}
+.ps-flow textarea {display:block;width:100%;resize:vertical;box-sizing:border-box;margin:12px 0 6px;padding:10px;border-radius:9px;border:1px solid #8886;background:transparent;color:inherit;font:inherit}
+.ps-flow small {display:block;color:var(--subtle-color);line-height:1.6}
+.ps-flow [role=status] {color:inherit}
+.ps-flow .psx-mermaid:not(:empty) {max-height:36dvh;overflow:auto;margin-top:12px;border:1px solid #8884;border-radius:9px;padding:8px}
+.ps-flow button:disabled {opacity:.5;cursor:default}
 .ps-image-dialog::backdrop {background:#10152694}
 .ps-image-dialog output {float:right;font-variant-numeric:tabular-nums}
 .ps-image-dialog input {width:100%}
