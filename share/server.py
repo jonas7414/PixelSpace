@@ -36,6 +36,10 @@ class Store:
         with closing(self.open()) as db:
             db.execute('CREATE TABLE IF NOT EXISTS shares (id TEXT PRIMARY KEY, keyhash TEXT UNIQUE, owner TEXT, note TEXT, theme TEXT, expires INTEGER, body TEXT)')
             db.execute('CREATE INDEX IF NOT EXISTS expiry ON shares(expires)')
+            columns = {r[1] for r in db.execute("PRAGMA table_info(shares)")}
+            for field, definition in [('recipient','TEXT'), ('images','INTEGER DEFAULT 0'), ('revision','INTEGER DEFAULT 0')]:
+                if field not in columns:
+                    db.execute(f'ALTER TABLE shares ADD COLUMN {field} {definition}')
         self.cleanup()
 
     def open(self):
@@ -52,28 +56,49 @@ class Store:
             if action == 'read':
                 if not valid(data.get('key')):
                     return 404, {}
-                row = db.execute('SELECT theme,expires,body FROM shares WHERE keyhash=? AND expires>?',
+                row = db.execute('SELECT theme,expires,revision,recipient IS NOT NULL FROM shares WHERE keyhash=? AND expires>?',
                                  (digest(data['key']), int(time.time()))).fetchone()
                 if not row:
                     return 404, {}
-                return 200, dict(theme=row[0], expires=row[1], body=row[2], now=int(time.time()))
+                if data.get('revision') == row[2]:
+                    return 204, {}
+                record = db.execute('SELECT body FROM shares WHERE keyhash=? AND revision=? AND expires>?',
+                                    (digest(data['key']), row[2], int(time.time()))).fetchone()
+                if not record:
+                    return 409, {}
+                return 200, dict(theme=row[0], expires=row[1], revision=row[2], live=bool(row[3]),
+                                 body=record[0], now=int(time.time()))
             if not user:
                 return 403, {}
+            owner = digest(data['space'] + ':' + user)
+            if action == 'active':
+                rows = db.execute('SELECT id,note,recipient,images,revision FROM shares WHERE owner=? AND recipient IS NOT NULL AND expires>?',
+                                  (owner,int(time.time())))
+                return 200, dict(links=[dict(id=i,note=n,recipient=r,images=bool(m),revision=v) for i,n,r,m,v in rows])
             if not valid(data.get('note')):
                 return 400, {}
-            owner = digest(data['space'] + ':' + user)
             scope = (owner, data['note'])
             if action == 'list':
-                rows = db.execute('SELECT id,expires FROM shares WHERE owner=? AND note=? AND expires>? ORDER BY expires',
+                rows = db.execute('SELECT id,expires,recipient IS NOT NULL FROM shares WHERE owner=? AND note=? AND expires>? ORDER BY expires',
                                   scope + (int(time.time()),))
-                return 200, dict(links=[dict(id=r[0], expires=r[1]) for r in rows])
+                return 200, dict(links=[dict(id=r[0], expires=r[1],live=bool(r[2])) for r in rows])
             if action == 'revoke' and valid(data.get('id')):
                 n = db.execute('DELETE FROM shares WHERE owner=? AND note=? AND id=?', scope + (data['id'],)).rowcount
                 return (200 if n else 404), {}
-            if action != 'create' or not valid(data.get('key')) or data.get('ttl') not in DURATIONS:
-                return 400, {}
             body = data.get('body')
             if not isinstance(body, str) or len(body) > LIMIT or len(base64.b64decode(body, validate=True)) < 29:
+                return 400, {}
+            if action == 'update':
+                rev = data.get('revision')
+                if not valid(data.get('id')) or type(rev) is not int or not 0 <= rev < 2**53:
+                    return 400, {}
+                changed = db.execute('UPDATE shares SET body=?,revision=revision+1 WHERE owner=? AND note=? AND id=? AND revision=? AND recipient IS NOT NULL AND expires>?',
+                                     (body,) + scope + (data['id'],rev,int(time.time()))).rowcount
+                return (200 if changed else 409), {}
+            recipient = data.get('recipient')
+            if recipient is not None and (not isinstance(recipient,str) or not re.fullmatch('04[0-9a-f]{128}',recipient)):
+                return 400, {}
+            if action != 'create' or not valid(data.get('key')) or data.get('ttl') not in DURATIONS:
                 return 400, {}
             db.execute('BEGIN IMMEDIATE')
             total, own = db.execute('SELECT count(*),sum(owner=?) FROM shares', (owner,)).fetchone()
@@ -82,8 +107,8 @@ class Store:
             ident = secrets.token_hex(32)
             expires = int(time.time()) + int(data['ttl'])
             theme = THEMES[data['space']]
-            db.execute('INSERT INTO shares VALUES (?,?,?,?,?,?,?)',
-                       (ident, digest(data['key']), owner, data['note'], theme, expires, body))
+            db.execute('INSERT INTO shares (id,keyhash,owner,note,theme,expires,body,recipient,images) VALUES (?,?,?,?,?,?,?,?,?)',
+                       (ident, digest(data['key']), owner, data['note'], theme, expires, body, recipient, int(data.get('images') is True)))
             db.commit()
             return 201, dict(id=ident, expires=expires, theme=theme)
 
@@ -93,10 +118,11 @@ class Handler(BaseHTTPRequestHandler):
         pass
 
     def reply(self, code, obj, mime='application/json'):
-        raw = obj if isinstance(obj, bytes) else json.dumps(obj).encode()
+        raw = b"" if code==204 else obj if isinstance(obj, bytes) else json.dumps(obj).encode()
         self.send_response(code)
         self.send_header('Content-Type', mime+'; charset=utf-8')
-        self.send_header('Content-Length', str(len(raw)))
+        if code != 204:
+            self.send_header('Content-Length', str(len(raw)))
         self.send_header('Cache-Control', 'private, no-store')
         self.send_header('Referrer-Policy', 'no-referrer')
         self.send_header('X-Content-Type-Options', 'nosniff')
@@ -110,7 +136,7 @@ class Handler(BaseHTTPRequestHandler):
         files = {BASE: ('viewer.html','text/html'), BASE+'viewer.js': ('viewer.js','text/javascript'),
                  BASE+'viewer.css': ('viewer.css','text/css')}
         if self.path == BASE+'health':
-            return self.reply(200, {'service':'note-share','version':1})
+            return self.reply(200, {'service':'note-share','version':1,'sync':True})
         if self.path not in files:
             return self.reply(404, {})
         name, mime = files[self.path]
@@ -140,12 +166,12 @@ class Handler(BaseHTTPRequestHandler):
             return self.reply(403, {})
         if self.headers.get_content_type() != 'application/json' or self.headers.get('Transfer-Encoding'):
             return self.reply(415, {})
-        if self.path not in [BASE+x for x in ('create','read','list','revoke')]:
+        if self.path not in [BASE+x for x in ('create','read','list','revoke','update','active')]:
             return self.reply(404, {})
         action = self.path[len(BASE):]
         try:
             size = int(self.headers.get('Content-Length', '0'))
-            if not 0 < size <= (LIMIT+4096 if action == 'create' else 4096):
+            if not 0 < size <= (LIMIT+4096 if action in ('create','update') else 4096):
                 return self.reply(413, {})
             data = json.loads(self.rfile.read(size))
             if not isinstance(data,dict):

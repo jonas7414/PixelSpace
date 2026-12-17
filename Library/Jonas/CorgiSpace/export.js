@@ -261,22 +261,83 @@ async function snapshot(html,client,pele,images,heading) {
   return {tree,note}
 }
 
+const prefix='/public/share/'
+const enc=new TextEncoder()
+const hex=b=>Array.from(new Uint8Array(b),v=>v.toString(16).padStart(2,'0')).join('')
+const decodeHex=s=>Uint8Array.from(s.match(/../g),x=>parseInt(x,16))
+const hash=async b=>hex(await crypto.subtle.digest('SHA-256',b))
+const curve={name:'ECDH',namedCurve:'P-256'}
+const spaceName=()=>location.pathname.split('/')[1]
+async function post(action,fields){
+  const r=await fetch(prefix+action,{method:'POST',credentials:'same-origin',redirect:'error',cache:'no-store',
+    signal:AbortSignal.timeout(20000),headers:{'Content-Type':'application/json'},body:JSON.stringify({space:spaceName(),...fields})})
+  if(!r.ok||!r.headers.get('Content-Type')?.includes('application/json'))throw Error(String(r.status))
+  return r.json()
+}
+
+// A live link carries the private key. Editors only need its public counterpart.
+async function seal(note,recipient,raw){
+  const dark=document.documentElement.dataset.sbTheme?.endsWith('/Dark')||false
+  const plain=enc.encode(JSON.stringify({note,dark}))
+  if(plain.length>6000000)throw Error('size')
+  const iv=crypto.getRandomValues(new Uint8Array(12))
+  let key,header=new Uint8Array()
+  if(recipient){
+    const peer=await crypto.subtle.importKey('raw',decodeHex(recipient),curve,false,[])
+    const pair=await crypto.subtle.generateKey(curve,false,['deriveKey'])
+    header=new Uint8Array(await crypto.subtle.exportKey('raw',pair.publicKey))
+    key=await crypto.subtle.deriveKey({name:'ECDH',public:peer},pair.privateKey,{name:'AES-GCM',length:256},false,['encrypt'])
+  }else key=await crypto.subtle.importKey('raw',raw,'AES-GCM',false,['encrypt'])
+  const encrypted=new Uint8Array(await crypto.subtle.encrypt({name:'AES-GCM',iv},key,plain))
+  const bytes=new Uint8Array(header.length+12+encrypted.length)
+  bytes.set(header);bytes.set(iv,header.length);bytes.set(encrypted,header.length+12)
+  let text=''
+  for(let i=0;i<bytes.length;i+=8192)text+=String.fromCharCode(...bytes.subarray(i,i+8192))
+  return btoa(text)
+}
+
+let pending=Promise.resolve()
+export function syncSaved(client,page,source,render,english){
+  if(!['jonas-notes','clay-notes'].includes(spaceName())||client.isReadOnlyMode())return
+  // Serialize saves without blocking SilverBullet's save event.
+  pending=pending.then(async()=>{
+    const note=await hash(enc.encode(page))
+    const active=await post('active',{}).catch(e=>{
+      // A snapshot-only server has no subscriptions endpoint.
+      if(e.message==='404'||e.message==='405')return {links:[]}
+      throw e
+    })
+    const {links}=active
+    const targets=links.filter(item=>item.note===note)
+    if(!targets.length)return
+    if((await client.space.readPage(page)).text!==source)return
+    const rendered=await render()
+    if(!rendered?.html)throw Error('unsupported')
+    const variants=new Map()
+    let failed=false
+    for(const item of targets){
+      try{
+        if(!variants.has(item.images)){
+          const data=await snapshot(rendered.html,client,rendered.pele,item.images,page.split('/').pop())
+          variants.set(item.images,data.note)
+        }
+        const body=await seal(variants.get(item.images),item.recipient)
+        if((await client.space.readPage(page)).text!==source)return
+        await post('update',{note,id:item.id,revision:item.revision,body})
+      }catch{failed=true}
+    }
+    if(failed)throw Error('sync')
+  }).catch(()=>{
+    client.ui.flashNotification(english?'Could not sync shared notes. Check the share and save again.':'分享同步未完成，請檢查連結與內容後重新儲存。','warning')
+  })
+}
+
 export async function openShare(client,page,source,html,pele,english=false){
   const tr=(zh,en)=>english?en:zh
-  const prefix='/public/share/'
-  const space=location.pathname.split('/')[1]
-  const theme={'jonas-notes':'PixelSpace','clay-notes':'CorgiSpace'}[space]
+  const theme={'jonas-notes':'PixelSpace','clay-notes':'CorgiSpace'}[spaceName()]
   if(!theme||!crypto.subtle||client.isReadOnlyMode())throw Error('unsupported')
-  const enc=new TextEncoder()
-  const hex=b=>Array.from(new Uint8Array(b),v=>v.toString(16).padStart(2,'0')).join('')
-  const hash=async b=>hex(await crypto.subtle.digest('SHA-256',b))
   const note=await hash(enc.encode(page))
-  const api=async(action,fields={})=>{
-    const r=await fetch(prefix+action,{method:'POST',credentials:'same-origin',redirect:'error',cache:'no-store',
-      signal:AbortSignal.timeout(20000),headers:{'Content-Type':'application/json'},body:JSON.stringify({space,note,...fields})})
-    if(!r.ok || !r.headers.get('Content-Type')?.includes('application/json'))throw Error(String(r.status))
-    return r.json()
-  }
+  const api=(action,fields={})=>post(action,{note,...fields})
   const dialog=document.createElement('dialog')
   dialog.className='ps-export ps-share'
   dialog.setAttribute('aria-label',tr('分享筆記','Share note'))
@@ -285,7 +346,8 @@ export async function openShare(client,page,source,html,pele,english=false){
     '<label>'+tr('連結有效期限','Link lifetime')+'<select name="ttl">',
     ...[[600,'10 分鐘','10 minutes'],[3600,'1 小時','1 hour'],[86400,'1 天','1 day'],[604800,'7 天','7 days'],[2592000,'30 天','30 days']].map(([n,z,e])=>'<option value="'+n+'"'+(n===3600?' selected':'')+'>'+tr(z,e)+'</option>'),
     '</select></label><label>'+tr('包含本機圖片','Include local images')+'<input type="checkbox" name="images"></label>',
-    '<small>'+tr('任何取得連結的人都能閱讀此快照。請檢查預覽，之後的修改不會同步。','Anyone with the link can read this snapshot. Check the preview. Later edits are not shared.')+'</small>',
+    '<label>'+tr('自動同步','Live updates')+'<input name="live" type="checkbox" disabled></label>',
+    '<small data-warning></small>',
     '<article class="ps-share-preview"></article><p role="status"></p>',
     '<div class="ps-share-result" hidden><input readonly aria-label="'+tr('分享連結','Share link')+'"><button type="button">'+tr('複製連結','Copy link')+'</button></div>',
     '<footer><button type="button" data-retry hidden>'+tr('重新檢查','Retry')+'</button><button type="submit" disabled>'+tr('建立分享連結','Create link')+'</button></footer>',
@@ -294,6 +356,12 @@ export async function openShare(client,page,source,html,pele,english=false){
   const $=s=>dialog.querySelector(s)
   const form=$('form'),status=$('p'),list=$('.ps-share-list'),result=$('.ps-share-result')
   const link=result.querySelector('input'),create=$('[type=submit]'),images=form.elements.images
+  const live=form.elements.live
+  const explain=()=>{$('[data-warning]').textContent=live.checked
+    ?tr('持有連結的人會看到此路徑往後儲存的內容。改名、移動或刪除前請撤銷。','Anyone with the link can see future saves at this path. Revoke before moving or deleting.')
+    :tr('靜態快照。持有連結的人可閱讀此版本，之後的修改不會同步。','Snapshot. Anyone with the link can read this version only.')}
+  live.onchange=explain
+  explain()
   const retry=$('[data-retry]')
   let prepared,serial=0,created='',busy=false,ready=false
   async function connect(){
@@ -306,6 +374,8 @@ export async function openShare(client,page,source,html,pele,english=false){
       const data=await r.json()
       if(data.service!=='note-share'||data.version!==1)throw Error('route')
       if(!dialog.open)return
+      live.disabled=data.sync!==true||html==null
+      if(live.disabled){live.checked=false;explain()}
       await refresh()
       ready=true
       create.disabled=!prepared
@@ -327,7 +397,7 @@ export async function openShare(client,page,source,html,pele,english=false){
     if(!links.length)list.textContent=tr('尚無分享','No active links')
     for(const item of links){
       const row=document.createElement('div'),revoke=document.createElement('button')
-      row.textContent=tr('到期 ','Expires ')+new Date(item.expires*1000).toLocaleString()
+      row.textContent=(item.live?tr('同步 · ','Live · '):tr('快照 · ','Snapshot · '))+tr('到期 ','Expires ')+new Date(item.expires*1000).toLocaleString()
       revoke.type='button'
       revoke.textContent=tr('撤銷','Revoke')
       revoke.onclick=async()=>{
@@ -349,6 +419,11 @@ export async function openShare(client,page,source,html,pele,english=false){
     create.disabled=true
     prepared=null
     $('article').replaceChildren()
+    if(html==null){
+      images.disabled=true
+      $('article').textContent=tr('此頁含動態內容或未完成的標記，暫停同步。仍可撤銷下方連結。','Unsupported content or unfinished markup. Sync paused. You can still revoke links.')
+      return
+    }
     try {
       const data=await snapshot(html,client,pele,images.checked,page.split('/').pop())
       if(ticket!==serial)return
@@ -369,28 +444,26 @@ export async function openShare(client,page,source,html,pele,english=false){
     e.preventDefault()
     if(!ready||!prepared||busy)return
     if(!valid()){status.textContent=tr('筆記已變更，請重新開啟分享。','Note changed. Reopen sharing.');return}
-    busy=create.disabled=images.disabled=true
+    const disabled=live.disabled
+    live.disabled=busy=create.disabled=images.disabled=true
     status.textContent=tr('建立中…','Creating…')
     try {
       const ttl=Number(form.elements.ttl.value)
-      const raw=crypto.getRandomValues(new Uint8Array(32)),iv=crypto.getRandomValues(new Uint8Array(12))
-      const key=await crypto.subtle.importKey('raw',raw,'AES-GCM',false,['encrypt'])
-      const dark=document.documentElement.dataset.sbTheme?.endsWith('/Dark')||false
-      const plain=enc.encode(JSON.stringify({note:prepared,dark}))
-      if(plain.length>6000000)throw Error('size')
-      const encrypted=new Uint8Array(await crypto.subtle.encrypt({name:'AES-GCM',iv},key,plain))
-      const bytes=new Uint8Array(12+encrypted.length)
-      bytes.set(iv);bytes.set(encrypted,12)
-      let text=''
-      for(let i=0;i<bytes.length;i+=8192)text+=String.fromCharCode(...bytes.subarray(i,i+8192))
-      const out=await api('create',{ttl,body:btoa(text),key:await hash(raw)})
+      let recipient,raw
+      if(live.checked){
+        const pair=await crypto.subtle.generateKey(curve,true,['deriveKey'])
+        recipient=hex(await crypto.subtle.exportKey('raw',pair.publicKey))
+        raw=new Uint8Array(await crypto.subtle.exportKey('pkcs8',pair.privateKey))
+      }else raw=crypto.getRandomValues(new Uint8Array(32))
+      const body=await seal(prepared,recipient,raw)
+      const out=await api('create',{ttl,body,key:await hash(raw),recipient,images:images.checked})
       created=out.id
       link.value=location.origin+prefix+'#'+hex(raw)
       result.hidden=false
       status.textContent=tr('請在關閉前複製連結。','Copy the link before closing.')
       await refresh()
     }catch(err){error(err)}
-    finally{busy=create.disabled=images.disabled=false}
+    finally{live.disabled=disabled;busy=create.disabled=images.disabled=false}
   }
   document.body.append(dialog)
   dialog.showModal()

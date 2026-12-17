@@ -192,30 +192,59 @@ local function exportMarkdown(source,page)
   return markdown.renderParseTree(tree)
 end
 
+local function shareRender(page,source)
+  local body=source:gsub("\r\n","\n")
+  if body:match("^%-%-%-[ \t]*\n") then
+    local n
+    body,n=body:gsub("^%-%-%-[ \t]*\n.-\n%-%-%-[ \t]*\n","",1)
+    if n==0 then error(tr("無法辨識筆記屬性，請檢查分隔線。","Check the frontmatter delimiters.")) end
+  end
+  if body:find("%$%{") or body:lower():find("space%-lua") or body:lower():find("space%-script") then
+    error(tr("請先移除動態內容再分享。","Remove dynamic content before sharing."))
+  end
+  body=body:gsub("<!%-%-.-%-%->","")
+  if body:find("<!--",1,true) then error("unfinished comment") end
+  local base="Library/Jonas/KnowledgeBase/"
+  local html=markdown.markdownToHtml(exportMarkdown(body,page))
+  local pele=nil
+  if html:find('data-lang="mermaid"',1,true) then pele=js.importFromSpace(base.."pele-1.13.0.js") end
+  return {html=html,pele=pele}
+end
+
+local saving
+if event and event.listen then
+  event.listen{name="editor:pageSaving",run=function(e)
+    saving=nil
+    if not e or type(e.data)~="string" or not permitted(e.data) or e.data:lower()=="config" then return end
+    if editor.getCurrentPage()==e.data and editor.getCurrentEditor()=="page" then
+      saving={page=e.data,text=editor.getText()}
+    end
+  end}
+  event.listen{name="editor:pageSaved",run=function(e)
+    local saved=saving
+    saving=nil
+    if not saved or not e then return end
+    local name=type(e.data)=="table" and e.data[2] and e.data[2].name or e.data
+    if name~=saved.page then return end
+    local tools=js.importFromSpace("Library/Jonas/KnowledgeBase/export.js?v="..app.version)
+    tools.syncSaved(js.window.client,saved.page,saved.text,function()
+      return shareRender(saved.page,saved.text)
+    end,app.english)
+  end}
+end
+
 function app.shareNote()
   local page=editor.getCurrentPage()
   if editor.getCurrentEditor()~="page" or not permitted(page) or page:lower()=="config" or system.getMode()~="rw" then
     return flash(tr("請先開啟可編輯的一般筆記。","Open a writable note first."))
   end
   local source=editor.getText()
-  local body=source:gsub("\r\n","\n")
-  if body:match("^%-%-%-[ \t]*\n") then
-    local n
-    body,n=body:gsub("^%-%-%-[ \t]*\n.-\n%-%-%-[ \t]*\n","",1)
-    if n==0 then return flash(tr("無法辨識筆記屬性，請檢查分隔線。","Check the frontmatter delimiters.")) end
-  end
-  if body:find("%$%{") or body:lower():find("space%-lua") or body:lower():find("space%-script") then
-    return flash(tr("請先移除動態內容再分享。","Remove dynamic content before sharing."))
-  end
-  body=body:gsub("<!%-%-.-%-%->","")
   local ok=pcall(function()
-    local base="Library/Jonas/KnowledgeBase/"
-    local tools=js.importFromSpace(base.."export.js?v="..app.version)
-    local html=markdown.markdownToHtml(exportMarkdown(body,page))
-    local pele=nil
-    if html:find('data-lang="mermaid"',1,true) then pele=js.importFromSpace(base.."pele-1.13.0.js") end
+    local tools=js.importFromSpace("Library/Jonas/KnowledgeBase/export.js?v="..app.version)
+    local canShare,data=pcall(shareRender,page,source)
+    if not canShare then data={} end
     if page~=editor.getCurrentPage() or source~=editor.getText() then return flash(tr("筆記已變更，請重試。","Note changed. Try again.")) end
-    tools.openShare(js.window.client,page,source,html,pele,app.english)
+    tools.openShare(js.window.client,page,source,data.html,data.pele,app.english)
   end)
   if not ok then flash(tr("無法開啟分享，請檢查主題版本和安全連線。","Check the theme version and secure connection.")) end
 end
@@ -935,7 +964,7 @@ function app.tabs(signal)
   return strip
 end
 -- One page-docked renderer per library. Keep inline widgets only for old notes.
-app.version="2.6.23"
+app.version="2.6.24"
 
 -- Keep a single progress row outside the page-top slot that SilverBullet
 -- replaces during sync. Only the currently connected anchor may render.
