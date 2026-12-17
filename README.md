@@ -1,5 +1,9 @@
 # PixelSpace
 
+## v2.6.28 · 流程圖檢視縮放
+
+在「⋯ → 拖曳編輯」下方按「−」或「＋」調整倍率，點百分比回到 100%，按「符合視窗」查看全圖。在畫布上按住 Ctrl 或 ⌘ 滾動可依滑鼠位置縮放。縮放只影響這次檢視，不改變儲存的節點座標。
+
 ## v2.6.27 · AI 流程圖分支檢查
 
 產生流程圖時，AI 會依描述保留重試目的地和判斷條件。若同一步驟有兩條未標示條件的箭頭，一條形成迴圈，另一條指向「結束」等終點，預覽會提示你補充分支條件或重新產生。手動編輯的流程圖不受影響。套用前仍請核對每條路徑。
@@ -229,7 +233,7 @@ NAS 驗證請在隔離環境分別將 Index page 設成 Home 及 Team/Start，�
 | PixelSpace | `github:jonas7414/PixelSpace@v2-workspace-preview/Library/Jonas/KnowledgeBase.md` | `Library/Jonas/KnowledgeBase/Home` |
 | CorgiSpace | `github:jonas7414/PixelSpace@v2-workspace-preview/Library/Jonas/CorgiSpace.md` | `Library/Jonas/CorgiSpace/Home` |
 
-兩套都使用 SilverBullet 3.0.1 原生 page-top View。更新後重新載入，確認「自訂首頁」旁顯示 v2.6.27。不要只複製 Dashboard.md，View 註冊與事件定義已移至 Workspace.md。
+兩套都使用 SilverBullet 3.0.1 原生 page-top View。更新後重新載入，確認「自訂首頁」旁顯示 v2.6.28。不要只複製 Dashboard.md，View 註冊與事件定義已移至 Workspace.md。
 
 - 個人首頁可保留原文。僅將原有的行內儀表板運算式換成 PixelSpace 的 `<!-- pixelspace-home -->` 或 CorgiSpace 的 `<!-- corgispace-home -->`。適用於 Jonas/Home、Corgi/Home、Clay/Home 或各自的 Index page。保留舊運算式時仍走舊 widget，原生 View 會讓出位置。
 - NAS 自有的 `Library/Jonas/SpaceHomepage.md` 不隨套件更新。若它也在同一頁掛載 View，先備份到 Space 之外，在隔離環境停用重疊的註冊再測。沿用自有 View 時，請讓 refreshOn 包含 `jonas.pixelSpace.foldersChanged` 或 `jonas.corgiSpace.foldersChanged`。使用共用 layout 的舊轉接頁另有儲存後局部更新。

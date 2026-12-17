@@ -646,7 +646,7 @@ local function mount()
     win.requestAnimationFrame(function()
       if ctrl.signal.aborted then return end
       local ok=pcall(function()
-        local tools=js.importFromSpace(themePath.."image-tools.js?v="..(corgiSpace.version or "2.6.27"))
+        local tools=js.importFromSpace(themePath.."image-tools.js?v="..(corgiSpace.version or "2.6.28"))
         if not ctrl.signal.aborted then tools.mount(win.client,col,ctrl.signal,corgiSpace.english,function()
           return corgiSpace.flowEngine()
         end) end
@@ -775,7 +775,13 @@ dialog.ps-drag-flow {width:min(920px,96vw);padding:16px;border-radius:16px;max-h
 .ps-drag-flow button:hover {background:#818ca925}
 .ps-drag-flow button:disabled {opacity:.5;cursor:default}
 .ps-drag-flow section {margin:12px 0;height:min(51dvh,560px);border:1px solid #8884;border-radius:10px;background:radial-gradient(#8884 1px,transparent 1px) 0 0/18px 18px;overflow:auto;overscroll-behavior:contain}
-.ps-drag-flow svg {display:block;margin:auto}
+.ps-drag-flow section {display:flex}
+.ps-drag-flow svg {display:block;flex:none;margin:auto}
+.ps-flow-zoom {display:flex;gap:2px;align-items:center;margin-right:auto;border:1px solid #8885;border-radius:10px;padding:2px}
+.ps-flow-zoom button {border:0;padding:6px 9px;min-width:32px;background:transparent}
+.ps-flow-zoom button:nth-child(2) {min-width:62px;font-variant-numeric:tabular-nums}
+.ps-flow-zoom button[aria-pressed=true] {background:#5179cc22}
+@media(max-width:520px){.ps-flow-zoom {width:100%;justify-content:center}.ps-flow-zoom button {min-height:36px}}
 .ps-drag-flow .pele-node {cursor:grab;touch-action:none;user-select:none}
 .ps-drag-flow .pele-node:active {cursor:grabbing}
 .ps-drag-flow .pele-edge,.ps-drag-flow .pele-edge-label {cursor:pointer}
@@ -783,7 +789,7 @@ dialog.ps-drag-flow {width:min(920px,96vw);padding:16px;border-radius:16px;max-h
 .ps-drag-flow .ps-flow-fields input {flex:1;min-width:110px;width:auto;margin:0}
 .ps-drag-flow small {display:block;margin:8px 0;color:var(--subtle-color)}
 .ps-drag-flow footer {justify-content:flex-end}
-.ps-drag-flow footer button:last-child {background:#3262cb;color:white}
+.ps-drag-flow footer > button:last-child {background:#3262cb;color:white}
 .ps-image-dialog::backdrop {background:#10152694}
 .ps-image-dialog output {float:right;font-variant-numeric:tabular-nums}
 .ps-image-dialog input {width:100%}

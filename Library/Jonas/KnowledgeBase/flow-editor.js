@@ -189,6 +189,52 @@ function edit(pele,view,ref,tr,active){
   for(const [i,id] of Object.keys(shapes).entries()){
     shape.add(new Option(tr(['矩形','圓角','判斷','圓形','起訖'][i],['Rectangle','Rounded','Decision','Circle','Terminator'][i]),id))
   }
+  // Keep view scale independent of the Mermaid coordinates and the saved layout.
+  let scale=1,fitting=false,layoutEdited=false
+  const controls=document.createElement('div')
+  controls.className='ps-flow-zoom'
+  controls.setAttribute('role','group')
+  controls.setAttribute('aria-label',tr('檢視縮放','View zoom'))
+  $('footer').prepend(controls)
+  const smaller=action('.ps-flow-zoom','−',()=>zoom(scale/1.25))
+  const percent=action('.ps-flow-zoom','100%',()=>zoom(1))
+  const larger=action('.ps-flow-zoom','＋',()=>zoom(scale*1.25))
+  const fit=action('.ps-flow-zoom',tr('符合視窗','Fit view'),()=>zoom(null))
+  for(const [el,title] of [[smaller,tr('縮小','Zoom out')],[percent,tr('重設為 100%','Reset to 100%')],[larger,tr('放大','Zoom in')]]){
+    el.title=title
+    el.setAttribute('aria-label',title)
+  }
+  function resize(){
+    const {width,height}=scene.svg.viewBox.baseVal
+    if(fitting&&board.clientWidth&&board.clientHeight){
+      scale=Math.min(4,(board.clientWidth-2)/width,(board.clientHeight-2)/height)
+    }
+    scene.svg.style.width=width*scale+'px'
+    scene.svg.style.height=height*scale+'px'
+    percent.textContent=Math.max(1,Math.round(scale*100))+'%'
+    smaller.disabled=scale<=0.1
+    larger.disabled=scale>=4
+    fit.setAttribute('aria-pressed',String(fitting))
+  }
+  function zoom(next,x,y){
+    if(drag)return
+    const bounds=board.getBoundingClientRect()
+    const point=new DOMPoint(x??bounds.left+bounds.width/2,y??bounds.top+bounds.height/2)
+    const anchor=point.matrixTransform(scene.svg.getScreenCTM().inverse())
+    fitting=next===null
+    if(!fitting)scale=Math.min(4,Math.max(.1,next))
+    resize()
+    const after=anchor.matrixTransform(scene.svg.getScreenCTM())
+    board.scrollBy(after.x-point.x,after.y-point.y)
+  }
+  board.addEventListener('wheel',e=>{
+    if(!(e.ctrlKey||e.metaKey)||!e.deltaY)return
+    e.preventDefault()
+    zoom(scale*Math.exp(Math.max(-.3,Math.min(.3,-e.deltaY*.004))),e.clientX,e.clientY)
+  },{passive:false})
+  const observer=new ResizeObserver(()=>{if(fitting&&!drag)resize()})
+  observer.observe(board)
+  dialog.addEventListener('close',()=>observer.disconnect(),{once:true})
   function display(){
     scene.fit(92)
     for(const path of scene.svg.querySelectorAll('.pele-edge > path:first-child')){
@@ -200,8 +246,8 @@ function edit(pele,view,ref,tr,active){
       path.parentElement.append(hit)
     }
     scene.svg.style.maxWidth='none'
-    scene.svg.style.minWidth='100%'
     board.replaceChildren(scene.svg)
+    resize()
   }
   function select(item){
     selected=item
@@ -275,6 +321,7 @@ function edit(pele,view,ref,tr,active){
   action('header',tr('自動排列','Auto layout'),()=>{
     if(!saveField())return
     linkFrom=null
+    layoutEdited=true
     g.coords.clear()
     scene=build(pele,g,changed?serialize(g):g.body)
     display();select(selected)
@@ -321,10 +368,12 @@ function edit(pele,view,ref,tr,active){
   }
   board.onlostpointercapture=()=>{
     if(drag?.moved){
+      layoutEdited=true
       const pos=g.coords.get(drag.id)
       const point=new DOMPoint(pos.x,pos.y)
       const before=point.matrixTransform(scene.svg.getScreenCTM())
       scene.fit(92)
+      resize()
       const after=point.matrixTransform(scene.svg.getScreenCTM())
       board.scrollBy(after.x-before.x,after.y-before.y)
     }
@@ -333,6 +382,7 @@ function edit(pele,view,ref,tr,active){
   action('footer',tr('套用','Apply'),()=>{
     if(!active()){status.textContent=tr('筆記已變更，請重新開啟。','Note changed. Reopen the editor.');return}
     if(!saveField())return
+    if(!layoutEdited&&!changed){dialog.close();return}
     const positions=g.nodes.map(({id})=>{
       const {x,y}=g.coords.get(id)
       return [id,Math.round(x),Math.round(y)]
