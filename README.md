@@ -1,5 +1,11 @@
 # PixelSpace
 
+## v2.6.29 · 拖曳排序筆記區塊
+
+在筆記編輯器按住左側六點把手，上下拖到指示線後放開。按 Esc 取消，移動後可用 Ctrl／⌘ + Z 復原。用 Tab 選到把手後，也可按 ↑ 或 ↓ 移動一格。
+
+標題只移動標題本身。多行段落、清單、表格、引用與流程圖各自整塊移動。獨立成行的圖片可單獨排序，行內圖片跟著文字移動。頁首 YAML 保留原位。若程式碼圍欄尚未閉合，請先補齊再排序。
+
 ## v2.6.28 · 流程圖檢視縮放
 
 在「⋯ → 拖曳編輯」下方按「−」或「＋」調整倍率，點百分比回到 100%，按「符合視窗」查看全圖。在畫布上按住 Ctrl 或 ⌘ 滾動可依滑鼠位置縮放。縮放只影響這次檢視，不改變儲存的節點座標。
@@ -233,7 +239,7 @@ NAS 驗證請在隔離環境分別將 Index page 設成 Home 及 Team/Start，�
 | PixelSpace | `github:jonas7414/PixelSpace@v2-workspace-preview/Library/Jonas/KnowledgeBase.md` | `Library/Jonas/KnowledgeBase/Home` |
 | CorgiSpace | `github:jonas7414/PixelSpace@v2-workspace-preview/Library/Jonas/CorgiSpace.md` | `Library/Jonas/CorgiSpace/Home` |
 
-兩套都使用 SilverBullet 3.0.1 原生 page-top View。更新後重新載入，確認「自訂首頁」旁顯示 v2.6.28。不要只複製 Dashboard.md，View 註冊與事件定義已移至 Workspace.md。
+兩套都使用 SilverBullet 3.0.1 原生 page-top View。更新後重新載入，確認「自訂首頁」旁顯示 v2.6.29。不要只複製 Dashboard.md，View 註冊與事件定義已移至 Workspace.md。
 
 - 個人首頁可保留原文。僅將原有的行內儀表板運算式換成 PixelSpace 的 `<!-- pixelspace-home -->` 或 CorgiSpace 的 `<!-- corgispace-home -->`。適用於 Jonas/Home、Corgi/Home、Clay/Home 或各自的 Index page。保留舊運算式時仍走舊 widget，原生 View 會讓出位置。
 - NAS 自有的 `Library/Jonas/SpaceHomepage.md` 不隨套件更新。若它也在同一頁掛載 View，先備份到 Space 之外，在隔離環境停用重疊的註冊再測。沿用自有 View 時，請讓 refreshOn 包含 `jonas.pixelSpace.foldersChanged` 或 `jonas.corgiSpace.foldersChanged`。使用共用 layout 的舊轉接頁另有儲存後局部更新。
