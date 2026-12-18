@@ -61,6 +61,12 @@ export async function checkShare(page,browser,pack,dark) {
     visitor.setDefaultTimeout(10000)
     await visitor.goto(link)
     await visitor.locator('main h1').waitFor()
+    const checkTop=async(tab,top)=>{
+      assert.equal(await tab.locator('body > header, body > time').count(),0)
+      assert.doesNotMatch(await tab.locator('body').innerText(),/唯讀分享|同步分享|有效至/)
+      assert.equal((await tab.locator('main').boundingBox()).y,top)
+    }
+    await checkTop(visitor,24)
     const html=await visitor.locator('main').innerHTML()
     assert.ok(!/DO_NOT_SHARE|HIDDEN|example.invalid|<script/.test(html))
     assert.equal(await visitor.locator('main strong').first().innerText(),'World')
@@ -79,8 +85,10 @@ export async function checkShare(page,browser,pack,dark) {
     const reader=await browser.newPage()
     try{
       reader.setDefaultTimeout(18000)
+      await reader.setViewportSize({width:390,height:844})
       await reader.goto(url)
       await reader.locator('main strong').waitFor()
+      await checkTop(reader,16)
       await dialog.locator('header button').click()
       await page.reload()
       await page.waitForFunction(()=>window.client?.systemReady&&client.fullIndexCompleted&&client.editorView.state.doc.toString().includes('Hello **World**'))
@@ -90,6 +98,7 @@ export async function checkShare(page,browser,pack,dark) {
         v.dispatch({changes:{from:v.state.doc.length,insert:'\n\nPublished revision two'}})
       })
       await reader.getByText('Published revision two',{exact:true}).waitFor()
+      await checkTop(reader,16)
       assert.equal(await reader.locator('main img').count(),1)
       assert.ok(!/DO_NOT_SHARE|HIDDEN|example.invalid/.test(await reader.locator('main').innerHTML()))
       await visitor.reload()

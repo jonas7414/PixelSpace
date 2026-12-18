@@ -1,7 +1,5 @@
 'use strict'
 const root=document.querySelector('main')
-const title=document.querySelector('header strong')
-const time=document.querySelector('time')
 const hex=bytes=>Array.from(new Uint8Array(bytes),n=>n.toString(16).padStart(2,'0')).join('')
 // shared paper start
 const paperTags=new Set('p div span br hr h1 h2 h3 h4 h5 h6 b i strong em u s del mark small sub sup blockquote pre code ol ul li table thead tbody tr th td details summary kbd'.split(' '))
@@ -114,8 +112,7 @@ function reset(message){
   session++
   clearTimeout(timer)
   clearTimeout(poll)
-  title.textContent='分享筆記'
-  time.textContent=''
+  root.removeAttribute('title')
   root.textContent=message
 }
 
@@ -159,20 +156,18 @@ async function load(){
     present(root,data,out.theme)
     document.documentElement.dataset.pack=out.theme
     document.documentElement.classList.toggle('dark',data.dark===true)
-    title.textContent=live?'同步分享':'唯讀分享'
-    time.textContent='有效至 '+new Date(out.expires*1000).toLocaleString()
     revision=out.revision
     clearTimeout(timer)
     deadline=performance.now()+(out.expires-out.now)*1000
     expire()
   }
   async function tick(){
-    try{await refresh();if(current===session)time.removeAttribute('title')}
+    try{await refresh();if(current===session)root.removeAttribute('title')}
     catch{
       if(current!==session)return
       if(!live)throw Error()
       if(revision===undefined)root.textContent='無法連線，正在重試…'
-      time.title='連線中斷，正在重試'
+      root.title='連線中斷，正在重試'
     }
     if(live&&current===session)poll=setTimeout(tick,5000)
   }

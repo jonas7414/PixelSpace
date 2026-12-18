@@ -51,15 +51,10 @@
 }
 /* generated theme end */
 body {
-  margin:auto;box-sizing:border-box;max-width:var(--editor-width);padding:0 20px 12vh 28px;
+  margin:auto;box-sizing:border-box;max-width:var(--editor-width);padding:24px 20px 12vh 28px;
   background:var(--root-background-color);color:var(--root-color);font:17px/1.4 Inter,system-ui,sans-serif;
 }
-header {
-  display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;
-  padding:18px 0 24px;color:var(--subtle-color);font-size:12px;
-}
-header strong {font-weight:500}
-@media(max-width:600px){body{padding-inline:16px}header{gap:4px}}
+@media(max-width:600px){body{padding:16px 16px 12vh}}
 /* shared paper start */
 .ps-paper {
   color:var(--root-color);background:var(--root-background-color);

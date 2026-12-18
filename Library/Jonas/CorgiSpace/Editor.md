@@ -674,7 +674,7 @@ local function mount()
       end)
       if not loaded and not ctrl.signal.aborted then warn(tr("區塊拖曳工具載入失敗。","Could not load block handles.")) end
       local ok=pcall(function()
-        local tools=js.importFromSpace(themePath.."image-tools.js?v=paste-"..(corgiSpace.version or "2.6.29"))
+        local tools=js.importFromSpace(themePath.."image-tools.js?v=diagram2-"..(corgiSpace.version or "2.6.29"))
         clipboard.tools=tools
         if not ctrl.signal.aborted then tools.mount(win.client,col,ctrl.signal,corgiSpace.english,function()
           return corgiSpace.flowEngine()
