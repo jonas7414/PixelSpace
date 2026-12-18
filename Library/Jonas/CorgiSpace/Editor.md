@@ -826,6 +826,11 @@ dialog.ps-chart-sort section {height:auto;max-height:38dvh}
 .ps-chart-rows .ps-grabbed {background:#5179cc26}
 .ps-chart-rows .ps-before {box-shadow:inset 0 3px #5179cc}
 .ps-chart-rows .ps-after {box-shadow:inset 0 -3px #5179cc}
+.ps-flow-board {position:relative;user-select:none;cursor:crosshair}
+.ps-flow-board:focus-visible {outline:2px solid var(--ui-accent-color);outline-offset:1px}
+.ps-flow-marquee {position:absolute;pointer-events:none;box-sizing:border-box;border:1px solid var(--ui-accent-color,#3970dd);background:#4984ff24}
+.ps-drag-flow .ps-flow-keys {font-size:13px;line-height:1.7;color:var(--subtle-color);white-space:pre-line}
+.ps-flow-keys summary {cursor:pointer;width:max-content}
 .ps-drag-flow .pele-node {cursor:grab;touch-action:none;user-select:none}
 .ps-drag-flow .pele-node:active {cursor:grabbing}
 .ps-drag-flow .pele-edge,.ps-drag-flow .pele-edge-label {cursor:pointer}
