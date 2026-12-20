@@ -5,6 +5,7 @@ description: PixelSpace pixel-minimal light and dark themes, animated Westie, sa
 files:
 - database-studio.js
 - WorkspaceKit.md
+- EditorStudio.md
 - KnowledgeBase/pele-1.13.0.js
 - KnowledgeBase/block-drag.js
 - KnowledgeBase/flow-editor.js

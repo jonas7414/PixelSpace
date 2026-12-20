@@ -5,6 +5,7 @@ description: Cool slate-blue pixel-minimal CorgiSpace themes, animated corgi com
 files:
 - database-studio.js
 - WorkspaceKit.md
+- EditorStudio.md
 - CorgiSpace/pele-1.13.0.js
 - CorgiSpace/block-drag.js
 - CorgiSpace/flow-editor.js

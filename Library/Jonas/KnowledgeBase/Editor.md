@@ -467,6 +467,15 @@ local function controls(p,compact,set)
     }))
     divider()
   end
+  if not compact then
+    local title=tr("編輯工具","Editor Studio")
+    local icon=jonasWorkspaceKit and jonasWorkspaceKit.icon and jonasWorkspaceKit.icon("sidebar") or dom.text("▥")
+    add(dom.button{type="button",class="jes-trigger",title=title,["aria-label"]=title,
+      onmousedown=function(e) e.preventDefault() end,onclick=function()
+        if jonasEditorStudio and jonasEditorStudio.open then jonasEditorStudio.open()
+        else warn(tr("請載入 Editor Studio","Load Editor Studio first")) end
+      end,icon})
+  end
   tool("B",tr("粗體","Bold"),"bold"); tool("I",tr("斜體","Italic"),"italic"); tool("S",tr("刪除線","Strikethrough"),"strike")
   tool("A",tr("螢光標記","Highlight"),"highlight"); tool("</>","行內程式碼","code"); tool("↗","插入連結","link")
   if compact then
