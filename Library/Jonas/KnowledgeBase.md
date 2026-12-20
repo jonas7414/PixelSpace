@@ -14,6 +14,7 @@ files:
 - KnowledgeBase/Workspace.md
 - KnowledgeBase/Editor.md
 - KnowledgeBase/Studio.md
+- PixelSpaceMobile.md
 - KnowledgeBase/AI.md
 - KnowledgeBase/Dark.md
 - KnowledgeBase/Light.md

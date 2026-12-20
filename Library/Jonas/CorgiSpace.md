@@ -14,6 +14,7 @@ files:
 - CorgiSpace/Workspace.md
 - CorgiSpace/Editor.md
 - CorgiSpace/Studio.md
+- CorgiSpaceMobile.md
 - CorgiSpace/AI.md
 - CorgiSpace/Dark.md
 - CorgiSpace/Light.md
