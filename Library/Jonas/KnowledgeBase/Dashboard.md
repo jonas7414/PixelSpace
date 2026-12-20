@@ -28,7 +28,8 @@ local function noteButton(page, extraClass)
   }
 end
 
-local function action(label, callback)
+local function action(icon, label, callback)
+  if jonasWorkspaceKit then return jonasWorkspaceKit.button(icon,label,callback,"jkb-action") end
   return dom.button {
     type = "button",
     class = "jkb-action",
@@ -178,11 +179,11 @@ function jonasKB.dashboardNode(nativeHome,forceListing)
       dom.div { class = "jkb-subtitle", tr("技術筆記與專案知識","Technical notes and projects") },
       dom.div {
         class = "jkb-actions",
-        action(tr("資料夾","Folders"), function() editor.invokeCommand("Navigate: Tree") end),
-        action(tr("指令搜尋","Commands"), function() editor.openCommandPalette() end),
-        action(tr("切換深淺色","Toggle theme"), function() editor.invokeCommand("Theme: Toggle Light/Dark") end),
-        action(tr("刪除筆記或資料夾","Delete note or folder"), function() jonasKB.deleteItem() end),
-        action(tr("功能欄","Sidebar"), function() if view and view.open then view.open("jonas.pixelspace.westie") else editor.flashNotification("此版本不支援側欄。","warning") end end),
+        action("folder",tr("資料夾","Folders"), function() editor.invokeCommand("Navigate: Tree") end),
+        action("find",tr("指令搜尋","Commands"), function() editor.openCommandPalette() end),
+        action("theme",tr("切換深淺色","Toggle theme"), function() editor.invokeCommand("Theme: Toggle Light/Dark") end),
+        action("trash",tr("刪除筆記或資料夾","Delete note or folder"), function() jonasKB.deleteItem() end),
+        action("sidebar",tr("功能欄","Sidebar"), function() if view and view.open then view.open("jonas.pixelspace.westie") else editor.flashNotification("此版本不支援側欄。","warning") end end),
         jonasKB.aiControls and jonasKB.aiControls(true) or nil
       }
     },

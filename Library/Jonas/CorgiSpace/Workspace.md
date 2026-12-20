@@ -732,7 +732,7 @@ local function projects()
       end
       loading=false
     end
-    js.window.requestAnimationFrame(load)
+    if jonasWorkspaceKit then jonasWorkspaceKit.lazy(host,load) else js.window.requestAnimationFrame(load) end
   end
   return host
 end
@@ -870,6 +870,10 @@ function app.layout(folders,recent,rows,nativeHome)
     end)
   end
   local parts={dom.div{class="psw-row",btn(tr("自訂首頁","Customize dashboard"),customize),dom.small{dom.text("v"..app.version)},app.languageSelect and app.languageSelect() or nil}}
+  if jonasWorkspaceKit then
+    parts[1].appendChild(jonasWorkspaceKit.button("file",tr("附件管理","Attachments"),jonasWorkspaceKit.attachments))
+    parts[1].appendChild(jonasWorkspaceKit.badge())
+  end
   for _,id in ipairs(prefs.order) do
     if not prefs.hidden[id] then
       if id=="projects" then table.insert(parts,projects())

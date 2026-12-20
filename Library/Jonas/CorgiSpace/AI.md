@@ -30,7 +30,7 @@ end
 
 local function control(item, css)
   local name = item[2]
-  return dom.button {
+  local button = dom.button {
     type = "button", class = css, title = name,
     onclick = function()
       if not available()[name] then
@@ -42,6 +42,13 @@ local function control(item, css)
     end,
     item[1]
   }
+  if name == openAI and jonasWorkspaceKit and jonasWorkspaceKit.icon then
+    local icon = jonasWorkspaceKit.icon("ai")
+    icon.style.color = "inherit"
+    button.classList.add("jwk-btn")
+    button.prepend(icon)
+  end
+  return button
 end
 
 local profileView = "jonas.CorgiSpace.aiProfile"

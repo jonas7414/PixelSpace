@@ -557,6 +557,7 @@ end
 local function updateSave(kind,e)
   local status=saveStatus
   if not status or not status.node.isConnected then return end
+  if not kind and status.nextRefresh and os.time()<status.nextRefresh then return end
   local client=js.window.client
   if client.currentName()~=status.page then return end
   if e and type(e.data)=="string" and e.data~=status.page then return end
@@ -585,6 +586,12 @@ local function updateSave(kind,e)
     state,text="saved",elapsed(math.max(0,now-status.at))
   else
     state,text="new",tr("尚未儲存","Unsaved")
+  end
+  status.nextRefresh=nil
+  if state=="saved" and status.at then
+    local age=now-status.at
+    local step=age>=86400 and 86400 or age>=3600 and 3600 or age>=60 and 60 or 1
+    status.nextRefresh=now+step-age%step
   end
   if status.state==state and status.text==text then return end
   status.state,status.text=state,text

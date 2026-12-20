@@ -10,7 +10,8 @@ pageDecoration:
 corgiSpace = corgiSpace or {}
 local tr=corgiSpace.tr or function(zh) return zh end
 
-local function button(label, callback)
+local function button(icon, label, callback)
+  if jonasWorkspaceKit then return jonasWorkspaceKit.button(icon,label,callback,"corgispace-button") end
   return dom.button { type = "button", class = "corgispace-button", onclick = callback, label }
 end
 
@@ -151,21 +152,21 @@ function corgiSpace.dashboardNode(nativeHome,forceListing)
       corgiSpace.scene(prefs, false)
     },
     dom.div { class = "corgispace-actions",
-      button(tr("資料夾","Folders"), function() editor.invokeCommand("Navigate: Tree") end),
-      button(tr("新增 / 開啟筆記","New or open note"), function()
+      button("folder",tr("資料夾","Folders"), function() editor.invokeCommand("Navigate: Tree") end),
+      button("add",tr("新增 / 開啟筆記","New or open note"), function()
         local name = editor.prompt(tr("筆記名稱（可包含資料夾）","Note name (may include folders)"), "")
         if name and name:match("%S") then editor.navigate(name) end
       end),
-      button(tr("今日筆記","Daily note"), function() editor.navigate("Journal/" .. os.date("%Y-%m-%d")) end),
-      button(tr("切換深淺色","Toggle theme"), function()
+      button("today",tr("今日筆記","Daily note"), function() editor.navigate("Journal/" .. os.date("%Y-%m-%d")) end),
+      button("theme",tr("切換深淺色","Toggle theme"), function()
         local active = theme.getActive()
         theme.setDeviceTheme("Library/Jonas/CorgiSpace/" .. (active and active.scheme == "dark" and "Light" or "Dark"))
       end),
-      button(tr("功能欄","Sidebar"), function()
+      button("sidebar",tr("功能欄","Sidebar"), function()
         if view and view.open then view.open("jonas.corgispace.companion") else editor.flashNotification("此版本未提供側欄 API，仍可使用首頁柯基。") end
       end),
-      button(tr("設定","Settings"), function() corgiSpace.openSettings() end),
-      button(tr("刪除筆記或資料夾","Delete note or folder"), function() corgiSpace.deleteItem() end),
+      button("style",tr("設定","Settings"), function() corgiSpace.openSettings() end),
+      button("trash",tr("刪除筆記或資料夾","Delete note or folder"), function() corgiSpace.deleteItem() end),
       corgiSpace.aiControls and corgiSpace.aiControls(true) or nil
     },
     corgiSpace.layout(dom.div {

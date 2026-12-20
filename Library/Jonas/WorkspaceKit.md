@@ -1,0 +1,301 @@
+# Workspace Kit
+
+```space-lua
+if not js or not js.window then return end
+local win=js.window
+local doc=win.document
+local kit={}
+jonasWorkspaceKit=kit
+local function tr(zh,en)
+  local active=doc.documentElement.getAttribute("data-sb-theme") or ""
+  local app=active:find("CorgiSpace",1,true) and corgiSpace or jonasKB
+  if app and app.tr then return app.tr(zh,en) end
+  return zh
+end
+local strokes={
+  folder="M3 6h7l2 2h9v12H3Z M3 11h18",
+  find="M17 10a7 7 0 1 1-14 0 7 7 0 1 1 14 0ZM15 15l6 6",
+  theme="M12 3a9 9 0 1 0 9 10 8 8 0 0 1-9-10Z",
+  trash="M3 6h18M9 6V3h6v3M6 6l1 15h10l1-15M10 10v7m4-7v7",
+  sidebar="M3 4h18v16H3ZM15 4v16",
+  add="M5 12h14M12 5v14",
+  today="M3 5h18v16H3ZM3 10h18M8 3v4m8-4v4M8 15h3",
+  style="M3 7h3m5 0h10M3 17h10m5 0h3M11 7a2.5 2.5 0 1 1-5 0 2.5 2.5 0 1 1 5 0ZM18 17a2.5 2.5 0 1 1-5 0 2.5 2.5 0 1 1 5 0Z",
+  file="M7 12l8-8a4 4 0 0 1 6 6L10 21A6 6 0 0 1 2 13L13 2M7 12l-1 1a2 2 0 0 0 3 3l8-8",
+  heart="M2 12h5l3-8 4 16 3-8h5",
+  star="M12 3l3 6 6 1-4.5 4.5 1 6.5-5.5-3-5.5 3 1-6.5L3 10l6-1Z",
+  clock="M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0M12 7v5l4 2",
+  close="M6 6l12 12M6 18L18 6",
+  ai="M12 2l3 7 7 3-7 3-3 7-3-7-7-3 7-3Z"
+}
+function kit.icon(name)
+  local ns="http://www.w3.org/2000/svg"
+  local svg=doc.createElementNS(ns,"svg")
+  svg.setAttribute("viewBox","0 0 24 24")
+  svg.setAttribute("aria-hidden","true")
+  svg.setAttribute("class","jwk-icon")
+  local path=doc.createElementNS(ns,"path")
+  path.setAttribute("d",strokes[name])
+  svg.appendChild(path)
+  return svg
+end
+function kit.button(name,label,action,cls)
+  return dom.button{type="button",class=(cls or "").." jwk-btn",onclick=action,kit.icon(name),dom.text(label)}
+end
+local state="online"
+local completed
+local function status()
+  if win.navigator.onLine==false then return "offline",tr("離線","Offline") end
+  local git=win.client.lastSyncState
+  if git and git.state=="conflicted" then return "error",tr("Git 衝突","Git conflict") end
+  if git and git.state=="error" then return "error",tr("Git 同步錯誤","Git sync error") end
+  if git and git.state=="paused" then return "error",tr("Git 已暫停","Git paused") end
+  if state=="error" then return state,tr("同步失敗","Sync failed") end
+  if state=="busy" then return state,tr("同步中","Syncing") end
+  if completed then return "done",tr("上次同步 ","Last sync ")..completed end
+  return "online",tr("已連線","Online")
+end
+local function paint()
+  local kind,label=status()
+  local nodes=doc.querySelectorAll(".jwk-status")
+  for i=0,nodes.length-1 do
+    local node=nodes.item(i)
+    node.setAttribute("data-phase",kind)
+    node.textContent=label
+  end
+  local bars=doc.querySelectorAll("#psx-studio,#csx-studio")
+  for i=0,bars.length-1 do
+    local bar=bars.item(i)
+    bar.setAttribute("data-phase",kind)
+    bar.lastElementChild.title=label
+  end
+end
+function kit.badge()
+  local phase,label=status()
+  return dom.small{class="jwk-status",role="status",["data-phase"]=phase,dom.text(label)}
+end
+local function change(s)
+  state=s
+  if s=="done" then completed=os.date("%H:%M") end
+  if s=="error" or s=="online" then completed=nil end
+  paint()
+end
+local function connect()
+  doc.dispatchEvent(js.new(win.Event,"jwk-stop"))
+  local ctrl=js.new(win.AbortController)
+  doc.addEventListener("jwk-stop",function() ctrl.abort() end,{once=true})
+  win.addEventListener("online",function() change("online") end,{signal=ctrl.signal})
+  win.addEventListener("offline",paint,{signal=ctrl.signal})
+  local bars=doc.querySelectorAll("#psx-studio,#csx-studio")
+  for i=0,bars.length-1 do bars.item(i).dispatchEvent(js.new(win.Event,"jwk-ready")) end
+  paint()
+end
+local function bytes(n)
+  if n>=1048576 then return string.format("%.1f MB",n/1048576) end
+  if n>=1024 then return string.format("%.1f KB",n/1024) end
+  return tostring(n).." B"
+end
+function kit.inventory(files,links)
+  local refs,rows,total={}, {},0
+  for _,r in ipairs(links) do if r.to then refs[r.to]=true end end
+  for _,f in ipairs(files) do
+    local n=f.name
+    local lower=n:lower()
+    if not lower:match("%.md$") and not lower:match("%.psbin$") and not lower:match("^library/") and
+       not lower:match("^ps%-recycle/") and not lower:match("^_plug/") and not lower:match("^%.") and
+       not lower:match("/%.") and not lower:find("@eadir",1,true) and not lower:find("[:%c]") then
+      local size=tonumber(f.size) or 0
+      total=total+size
+      table.insert(rows,{name=n,size=size,used=refs[n] or false,image=(f.contentType or ""):match("^image/")~=nil})
+    end
+  end
+  table.sort(rows,function(a,b) if a.size==b.size then return a.name<b.name end return a.size>b.size end)
+  return rows,total
+end
+function kit.attachments()
+  local title=tr("附件管理","Attachments")
+  local modal
+  modal=dom.dialog{class="jwk-files",["aria-label"]=title,onclose=function() modal.remove() end}
+  local close=kit.button("close",tr("關閉","Close"),function() modal.close() end)
+  modal.appendChild(dom.div{class="jwk-row",dom.strong{dom.text(title)},close})
+  doc.body.appendChild(modal)
+  modal.showModal()
+  local loading=dom.p{tr("讀取清單中…","Loading…")}
+  modal.appendChild(loading)
+  local ok,rows,total=pcall(function()
+    local links=query[[from r=index.relations("mention") select {to=r.to}]]
+    return kit.inventory(space.listFiles(),links)
+  end)
+  if not ok then loading.textContent=tr("無法讀取清單，請稍後重試。","Could not list files. Try again later."); return end
+  loading.remove()
+  local field=dom.input{type="search",placeholder=tr("搜尋檔名或路徑","Search by file or path"),["aria-label"]=title}
+  local filter=dom.select{["aria-label"]=tr("篩選","Filter"),
+    dom.option{value="all",tr("全部","All")},dom.option{value="images",tr("圖片","Images")},
+    dom.option{value="unused",tr("未見索引引用","No indexed links")}}
+  local summary=dom.small{role="status"}
+  local list=dom.div{class="jwk-list"}
+  local more
+  local matches={}
+  local count=0
+  local generation=0
+  local function append(batch)
+    if batch~=generation or not modal.isConnected then return end
+    local start=count+1
+    local finish=math.min(#matches,count+24)
+    count=finish
+    more.disabled=true
+    for i=start,finish do
+      if batch~=generation then return end
+      local f=matches[i]
+      local b=kit.button("file",f.name,function()
+        if not space.fileExists(f.name) then editor.flashNotification(tr("找不到附件","File unavailable"),"warning"); return end
+        modal.close()
+        editor.navigate({path=f.name})
+      end)
+      b.appendChild(dom.small{dom.text(bytes(f.size))})
+      if batch~=generation then return end
+      list.appendChild(b)
+    end
+    if batch~=generation then return end
+    more.disabled=false
+    more.hidden=count>=#matches
+  end
+  local function draw()
+    generation=generation+1
+    local batch=generation
+    if more then more.remove() end
+    more=kit.button("add",tr("顯示更多","Show more"),function() append(batch) end)
+    modal.appendChild(more)
+    list.replaceChildren()
+    matches={}
+    count=0
+    local q=field.value:lower()
+    for _,r in ipairs(rows) do
+      if (filter.value=="all" or (filter.value=="images" and r.image) or (filter.value=="unused" and not r.used)) and r.name:lower():find(q,1,true) then table.insert(matches,r) end
+    end
+    summary.textContent=#matches.." / "..#rows.." · "..tr("總容量 ","Total ")..bytes(total)
+    if #matches==0 then list.appendChild(dom.p{tr("沒有符合的附件","No matching files")}) end
+    append(batch)
+  end
+  field.oninput=draw
+  filter.onchange=draw
+  modal.appendChild(dom.div{class="jwk-row",field,filter})
+  modal.appendChild(summary)
+  modal.appendChild(dom.p{tr("依容量排序。未見索引引用的檔案仍可能被外部或相對連結使用。","Largest first. External or relative links may be missing from the index.")})
+  modal.appendChild(list)
+  draw()
+end
+function kit.lazy(node,load)
+  if not win.IntersectionObserver then win.requestAnimationFrame(load); return end
+  local observer
+  local loaded=false
+  local function activate()
+    if loaded or not node.isConnected then return end
+    loaded=true
+    observer.disconnect()
+    load()
+  end
+  observer=js.new(win.IntersectionObserver,function(entries)
+    if entries[1] and entries[1].isIntersecting then
+      activate()
+    end
+  end,{rootMargin="320px"})
+  observer.observe(node)
+  win.setTimeout(function()
+    if not node.isConnected then observer.disconnect() elseif not loaded and node.getBoundingClientRect().top<win.innerHeight+320 then activate() end
+  end,5000)
+end
+function kit.dock(bar,app,auto)
+  local scroll=win.client.editorView and win.client.editorView.scrollDOM
+  local home=app.indexName and app.indexName()==editor.getCurrentPage()
+  local active=home and 1 or 0
+  local function select(n)
+    for i=1,5 do
+      local b=bar.children.item(i-1)
+      if i==n then b.setAttribute("aria-current","true") else b.removeAttribute("aria-current") end
+    end
+  end
+  select(active)
+  bar.removeAttribute("data-away")
+  local ctrl=js.new(win.AbortController)
+  local opt={signal=ctrl.signal,passive=true}
+  bar.addEventListener("focusin",function() bar.removeAttribute("data-away") end,opt)
+  local function mark(i)
+    bar.children.item(i-1).addEventListener("click",function()
+      if i==3 then return end
+      select(i)
+      if i~=1 then win.setTimeout(function() if not ctrl.signal.aborted then select(active) end end,1200) end
+    end,opt)
+  end
+  for i=1,5 do mark(i) end
+  if scroll and auto and not home then
+    local last=scroll.scrollTop
+    local away=false
+    scroll.addEventListener("scroll",function()
+      if not bar.isConnected then ctrl.abort(); return end
+      local y=scroll.scrollTop
+      if y>12 and math.abs(y-last)<24 then return end
+      local nextAway=y>100 and y>last and y+scroll.clientHeight<scroll.scrollHeight-20
+      last=y
+      if nextAway~=away or (nextAway and not bar.hasAttribute("data-away")) then
+        away=nextAway
+        if away then bar.setAttribute("data-away","true") else bar.removeAttribute("data-away") end
+      end
+    end,opt)
+  end
+  paint()
+  return function() ctrl.abort() end
+end
+event.listen{name="system:ready",run=connect}
+event.listen{name="service-worker:file-synced",run=function()
+  if state~="busy" then change("busy") end
+  local stamp=win.Date.now()
+  kit.lastProgress=stamp
+  if not kit.watch then
+    local function check()
+      if jonasWorkspaceKit~=kit or state~="busy" then kit.watch=nil; return end
+      if win.Date.now()-kit.lastProgress>15000 then change("online"); kit.watch=nil
+      else kit.watch=win.setTimeout(check,16000) end
+    end
+    kit.watch=win.setTimeout(check,16000)
+  end
+end}
+event.listen{name="service-worker:file-sync-complete",run=function() if state=="busy" then change("online") end end}
+event.listen{name="service-worker:space-sync-complete",run=function() change("done") end}
+event.listen{name="service-worker:sync-error",run=function() change("error") end}
+command.define{name="Workspace: Attachments",run=kit.attachments}
+if win.client and win.client.systemReady then connect() end
+```
+
+```space-style
+.jwk-icon { width:18px; height:18px; stroke:currentColor; fill:none; stroke-width:1.8; stroke-linecap:round; stroke-linejoin:round; flex:none; }
+.jwk-btn:not([hidden]) { display:inline-flex; align-items:center; gap:7px; justify-content:center; }
+.jwk-btn .jwk-icon { color:var(--ui-accent-color); }
+.jwk-status { display:inline-flex; align-items:center; gap:5px; color:var(--subtle-color); font:12px/1.5 system-ui; }
+.jwk-status::before { content:""; background:var(--tone-info); width:7px; height:7px; border-radius:50%; }
+.jwk-status[data-phase=done]::before { background:var(--tone-success); }
+.jwk-status:is([data-phase=error],[data-phase=offline]) { color:var(--tone-danger); }
+.jwk-status:is([data-phase=error],[data-phase=offline])::before { background:currentColor; }
+.jwk-files { width:min(580px,94vw); max-height:84dvh; overflow:auto; box-sizing:border-box; padding:16px; border:1px solid var(--ui-surface-border-color); border-radius:14px; background:var(--root-background-color); color:var(--root-color); font:14px/1.5 var(--ui-font); }
+.jwk-files::backdrop { background:#0006; }
+.jwk-files :is(input,select,button) { min-height:44px; padding:7px 10px; color:inherit; background:var(--subtle-background-color); border:1px solid var(--ui-surface-border-color); border-radius:8px; font:inherit; min-width:0; }
+.jwk-files :is(input,select) { font-size:16px; }
+.jwk-files input { flex:1 1 150px; }
+.jwk-files button { cursor:pointer; }
+.jwk-files :is(p,small) { color:var(--subtle-color); font-size:13px; }
+.jwk-row { display:flex; gap:8px; justify-content:space-between; align-items:center; flex-wrap:wrap; margin-bottom:10px; }
+.jwk-row strong { font-size:18px; }
+.jwk-list .jwk-btn { width:100%; text-align:start; justify-content:flex-start; margin-bottom:6px; overflow-wrap:anywhere; }
+.jwk-list small { margin-inline-start:auto; flex:none; }
+:is(#psx-studio,#csx-studio) button[aria-current=true] { background:color-mix(in srgb,var(--ui-accent-color) 14%,transparent); box-shadow:inset 0 2px var(--ui-accent-color); }
+:is(#psx-studio,#csx-studio)[data-away=true]:not(:focus-visible):not(:has(:focus-visible)) { transform:translateY(105%); margin-bottom:-48px; }
+:is(#psx-studio,#csx-studio):is([data-phase=offline],[data-phase=error]) button:last-child { position:relative; }
+:is(#psx-studio,#csx-studio):is([data-phase=offline],[data-phase=error]) button:last-child::after { content:"!"; position:absolute; right:10%; top:0; background:var(--tone-danger); color:var(--root-background-color); border-radius:50%; width:15px; height:15px; }
+@media (prefers-reduced-motion:no-preference) {
+  :is(#psx-studio,#csx-studio) { transition:transform .16s ease; }
+}
+@media (max-width:360px) {
+  .jwk-btn:not([hidden]) { gap:4px; }
+  .jwk-btn .jwk-icon { width:16px; height:16px; }
+}
+```
