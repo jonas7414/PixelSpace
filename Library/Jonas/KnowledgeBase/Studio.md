@@ -59,15 +59,28 @@ local function mount()
   local old=doc.getElementById(id)
   if old then old.remove() end
   apply(prefs())
-  local function item(icon,zh,en,action)
-    return dom.button{type="button",onclick=action,dom.span{["aria-hidden"]="true",icon},tr(zh,en)}
+  local paths={
+    Home="M3 10.5 12 3l9 7.5M5 9v11h5v-6h4v6h5V9",
+    Folders="M3 6a1 1 0 0 1 1-1h6l2 2h8a1 1 0 0 1 1 1v11H3Z M3 10h18",
+    New="M5 12h14M12 5v14",
+    Search="M17 10a7 7 0 1 1-14 0 7 7 0 1 1 14 0ZM15 15l6 6",
+    Style="M3 7h3m5 0h10M3 17h10m5 0h3M11 7a2.5 2.5 0 1 1-5 0 2.5 2.5 0 1 1 5 0ZM18 17a2.5 2.5 0 1 1-5 0 2.5 2.5 0 1 1 5 0Z"
+  }
+  local function item(zh,en,action)
+    local ns="http://www.w3.org/2000/svg"
+    local svg=doc.createElementNS(ns,"svg")
+    svg.setAttribute("viewBox","0 0 24 24")
+    local path=doc.createElementNS(ns,"path")
+    path.setAttribute("d",paths[en])
+    svg.appendChild(path)
+    return dom.button{type="button",onclick=action,dom.span{["aria-hidden"]="true",svg},dom.text(tr(zh,en))}
   end
   local bar=dom.nav{id=id,["aria-label"]="PixelSpace",
-    item("⌂","首頁","Home",function() jonasKB.openHome() end),
-    item("▤","資料夾","Folders",function() editor.invokeCommand("Navigate: Tree") end),
-    item("＋","新增","New",function() jonasKB.addChild("",false) end),
-    item("⌕","搜尋","Search",function() editor.invokeCommand("Space: Search") end),
-    item("⚙","外觀","Style",studio)}
+    item("首頁","Home",function() jonasKB.openHome() end),
+    item("資料夾","Folders",function() editor.invokeCommand("Navigate: Tree") end),
+    item("新增","New",function() jonasKB.addChild("",false) end),
+    item("搜尋","Search",function() editor.invokeCommand("Space: Search") end),
+    item("外觀","Style",studio)}
   root.appendChild(bar)
   local view=win.visualViewport
   if view then
@@ -103,6 +116,7 @@ if win.client and win.client.systemReady then mount() end
     padding:3px 4px max(3px,env(safe-area-inset-bottom));
   }
   #psx-studio button { display:grid; place-items:center; min-width:0; min-height:50px; padding:2px 0; font:12px/1.2 var(--ui-font); background:transparent; color:var(--root-color); border:0; border-radius:8px; }
+  #psx-studio svg { display:block; width:1em; height:1em; fill:none; stroke:currentColor; stroke-width:1.8; stroke-linecap:round; stroke-linejoin:round; }
   #psx-studio span { font:22px/1 system-ui; color:var(--ui-accent-color); }
   #psx-studio button:nth-child(3) span { background:var(--ui-accent-strong-color); color:var(--ui-accent-strong-contrast-color); padding:2px 9px; border-radius:10px; }
   #psx-studio button:active { background:var(--subtle-background-color); }
