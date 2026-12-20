@@ -28,6 +28,7 @@ function validate(db){
   }
   ensure(db.fields[1]?.key==='db_status'&&db.fields[1].type==='select'&&db.fields[2]?.key==='db_date'&&db.fields[2].type==='date',bad)
   ensure(db.fields[0]?.key==='db_title'&&db.fields[0].type==='text',bad)
+  if(db.kind==='project')ensure(db.fields[1].options.length===3&&db.fields[3]?.key==='db_priority'&&db.fields[3].type==='select'&&db.fields[3].options.length===3,bad)
   for(const v of db.views){
     ensure(validName(v.name)&&modes.includes(v.mode)&&plain(v.search)&&Array.isArray(v.filters)&&Array.isArray(v.sorts),bad)
     for(const r of v.filters)ensure(keys.has(r.key)&&ops.includes(r.op)&&plain(r.val),bad)
@@ -133,12 +134,35 @@ function select(items,current,label){
   n.value=current
   return n
 }
-export function open(client,en=false,navigate){
+function projectSchema(name,en){
+  const base=fields(en)
+  base[0].label=en?'Task':'任務'
+  base[2].label=en?'Due date':'截止日期'
+  base.push({key:'db_priority',type:'select',label:en?'Priority':'優先度',options:en?['High','Medium','Low']:['高','中','低']})
+  return {format:'studio/1',kind:'project',name,fields:base,views:[]}
+}
+const localDay=(now=new Date())=>iso(now.getFullYear(),now.getMonth()+1,now.getDate())
+function taskFlags(db,data,today){
+  const done=data.db_status===db.fields[1].options[2]
+  const due=data.db_date
+  return {done,late:!done&&!!due&&due<today,today:!done&&due===today,
+    high:!done&&data.db_priority===db.fields[3].options[0]}
+}
+function totals(db,rows,today){
+  const stats={done:0,late:0,today:0,high:0}
+  for(const row of rows){
+    const flags=taskFlags(db,row.data,today)
+    for(const key of Object.keys(stats))if(flags[key])stats[key]++
+  }
+  stats.percent=rows.length?Math.round(100*stats.done/rows.length):0
+  return stats
+}
+export function open(client,en=false,navigate,projectsOnly=false){
   const current=document.querySelector('dialog.jds')
   if(current){current.focus();return}
   const tr=(a,b)=>en?b:a, store=adapter(client)
   const modal=el('dialog','jds')
-  modal.setAttribute('aria-label','Database Studio')
+  modal.setAttribute('aria-label',projectsOnly?'Project Studio':'Database Studio')
   const head=el('header'),status=el('div','jds-status'),body=el('section'),toolbar=el('div','jds-tools'),output=el('div','jds-output')
   status.setAttribute('role','status')
   let db,meta,rows=[],v=defaults(),busy=false,dirty=false,month=new Date(),skip=0
@@ -179,24 +203,93 @@ export function open(client,en=false,navigate){
     body.replaceChildren(wrap)
     wrap.querySelector('input,select')?.focus()
   }
+  let quick='',dragged=null
+  const startView=()=>db?.kind==='project'?{...defaults(),mode:'board'}:defaults()
+  function overview(today){
+    const stats=totals(db,rows,today)
+    const meter=el('progress')
+    meter.max=rows.length||1;meter.value=stats.done
+    meter.setAttribute('aria-label',tr('專案進度','Project progress'))
+    const progress=group('jps-progress',el('strong','',stats.percent+'%'),meter,
+      el('small','',stats.done+' / '+rows.length+tr(' 已完成',' done')))
+    const panel=group('jps-overview',progress)
+    for(const [key,name] of [['',tr('全部','All')],['late',tr('逾期','Overdue')],['today',tr('今日到期','Due today')],['high',tr('高優先','High')]]){
+      const filter=btn(name+' '+(key?stats[key]:rows.length),()=>{quick=quick===key?'':key;draw()})
+      filter.dataset.scope=key
+      filter.setAttribute('aria-pressed',String(quick===key))
+      if(key==='late'&&stats.late)filter.className='jps-late'
+      panel.append(filter)
+    }
+    return panel
+  }
+  function dropZone(lane,opt,key){
+    lane.ondragover=e=>{
+      if(!dragged||busy||dragged.data[key]===opt)return
+      e.preventDefault()
+      e.dataTransfer.dropEffect='move'
+      lane.classList.add('jps-target')
+    }
+    lane.ondragleave=e=>{if(!lane.contains(e.relatedTarget))lane.classList.remove('jps-target')}
+    lane.ondrop=e=>{
+      e.preventDefault()
+      lane.classList.remove('jps-target')
+      const r=dragged
+      dragged=null
+      if(!r||r.data[key]===opt||!rows.includes(r))return
+      run(()=>save(r,{...r.data,[key]:opt}))
+    }
+  }
+  function tile(r,picker){
+    const node=group('jds-tile',card(r),picker)
+    const face=node.firstChild
+    face.draggable=true
+    face.ondragstart=e=>{
+      if(busy){e.preventDefault();return}
+      dragged=r
+      e.dataTransfer.effectAllowed='move'
+      e.dataTransfer.setData('application/x-studio-task','move')
+      node.classList.add('jps-moving')
+    }
+    face.ondragend=()=>{
+      dragged=null
+      node.classList.remove('jps-moving')
+      for(const lane of output.querySelectorAll('.jps-target'))lane.classList.remove('jps-target')
+    }
+    return node
+  }
   async function library(){
     const names=(await store.names()).filter(p=>/^Databases\/[^/]+\/Database$/.test(p)&&validName(p.split('/')[1])).sort()
     db=null;dirty=false
-    title('Database Studio')
-    const list=group('jds-library',el('h2','',tr('我的資料庫','My databases')),el('p','',tr('每筆資料是一篇 Markdown 筆記，存放在 Databases/。','Records are Markdown pages under Databases/.')))
-    list.append(primary('＋ '+tr('建立資料庫','New database'),()=>{
-      const name=input('text','',tr('例如：讀書清單','Reading list'))
-      form(tr('建立資料庫','New database'),()=>runLater(library),[label(tr('資料庫名稱','Database name'),name),el('small','',tr('預設欄位為名稱、狀態、日期。可再加入自訂欄位。','Starts with Name, Status and Date. Add custom fields later.'))],async()=>{
+    title(projectsOnly?'Project Studio':'Database Studio')
+    const list=group('jds-library',el('h2','',projectsOnly?tr('我的專案','My projects'):tr('我的資料庫','My databases')),
+      el('p','',projectsOnly?tr('建立專案後，可用看板管理任務、截止日期和優先度。','Manage tasks, deadlines and priorities on a project board.'):tr('每筆資料是一篇 Markdown 筆記，存放在 Databases/。','Records are Markdown pages under Databases/.')))
+    const create=asProject=>{
+      const name=input('text','',asProject?tr('例如：網站改版','Website update'):tr('例如：讀書清單','Reading list'))
+      const title=asProject?tr('建立專案','New project'):tr('建立資料庫','New database')
+      const help=asProject?tr('預設欄位為任務、狀態、截止日期、優先度。','Includes task, status, due date and priority.'):tr('預設欄位為名稱、狀態、日期。可再加入自訂欄位。','Starts with Name, Status and Date. Add custom fields later.')
+      form(title,()=>runLater(library),[label(asProject?tr('專案名稱','Project name'):tr('資料庫名稱','Database name'),name),el('small','',help)],async()=>{
         const id=name.value.trim()
         ensure(validName(id),'限 1–55 字，使用文字、數字、空格、- 或 _ · Invalid name')
         const path=root+id+schema
         ensure(!(await store.names()).some(n=>n.toLowerCase().startsWith((root+id+'/').toLowerCase())),'目錄已存在 · Folder already exists')
-        await store.put(path,null,encode({format:'studio/1',name:id,fields:fields(en),views:[]}))
+        await store.put(path,null,encode(asProject?projectSchema(id,en):{format:'studio/1',name:id,fields:fields(en),views:[]}))
         dirty=false
         await load(path,true)
       })
-    }))
-    for(const path of names)list.append(btn(path.split('/')[1],()=>load(path,true),'jds-db'))
+    }
+    if(!projectsOnly)list.append(primary('＋ '+tr('建立資料庫','New database'),()=>create(false)))
+    list.append(btn('＋ '+tr('建立專案','New project'),()=>create(true),projectsOnly?'jds-primary':''))
+    let skipped=0
+    for(const path of names){
+      if(projectsOnly){
+        try{
+          const info=decode((await store.read(path)).text)
+          if(info.kind!=='project')continue
+        }catch{skipped++;continue}
+      }
+      list.append(btn(path.split('/')[1],()=>load(path,true),'jds-db'))
+    }
+    if(skipped)list.append(el('small','',skipped+tr(' 個設定檔無法讀取',' unreadable schemas')))
     body.replaceChildren(list)
   }
   const runLater=fn=>queueMicrotask(()=>run(fn))
@@ -216,7 +309,7 @@ export function open(client,en=false,navigate){
     }
     skip=paths.length-records.length
     db=next;meta={path,text:file.text};rows=records
-    if(reset)v=defaults()
+    if(reset){v=startView();quick=''}
     dirty=false
     main()
   }
@@ -255,13 +348,13 @@ export function open(client,en=false,navigate){
     if(row)Object.assign(row,saved)
     else rows.push(saved)
     dirty=false;main()
-    if(!project(db,[saved],v).length)status.textContent=tr("已儲存，目前的篩選條件未包含這筆資料。","Saved outside the current filters.")
+    if(!project(db,[saved],v).length||(db.kind==='project'&&quick&&!taskFlags(db,saved.data,localDay())[quick]))status.textContent=tr("已儲存，目前的篩選條件未包含這筆資料。","Saved outside the current filters.")
   }
   function edit(row,seed={}){
-    const data=row?{...row.data}:{...blank(db),db_status:db.fields[1].options[0],...seed}
+    const data=row?{...row.data}:{...blank(db),db_status:db.fields[1].options[0],...(db.kind==='project'?{db_priority:db.fields[3].options[1]}:{}),...seed}
     const kids=db.fields.map(f=>label(f.label,control(f,data,()=>{dirty=true})))
     if(row)kids.push(btn(tr('開啟筆記 ↗','Open note ↗'),()=>{if(leave()){modal.close();navigate(row.path)}}))
-    form(row?tr('編輯資料','Edit record'):tr('新增資料','Add record'),main,kids,()=>save(row,data))
+    form(row?tr('編輯資料','Edit record'):(db.kind==='project'?tr('新增任務','Add task'):tr('新增資料','Add record')),main,kids,()=>save(row,data))
   }
   function rules(){
     const draft=clone(v)
@@ -306,13 +399,13 @@ export function open(client,en=false,navigate){
     const search=input('search',v.search,tr('搜尋所有欄位','Search fields'))
     search.oninput=()=>{v.search=search.value;draw()}
     const views=select([['',tr('預設視圖','Default')],...db.views.map(x=>[x.name,x.name])],v.name||'',tr('切換視圖','Views'))
-    views.onchange=()=>{v=clone(db.views.find(x=>x.name===views.value)||defaults());main()}
+    views.onchange=()=>{v=clone(db.views.find(x=>x.name===views.value)||startView());quick='';main()}
     const tabs=group('jds-row')
     modes.forEach((mode,i)=>{
       const b=btn((en?['Table','Board','Calendar','Gallery']:['表格','看板','日曆','圖庫'])[i],()=>{v.mode=mode;main()})
       b.setAttribute('aria-pressed',String(v.mode===mode));tabs.append(b)
     })
-    const actions=group('jds-row',search,btn(tr('篩選與排序','Filter & sort')+' '+(v.filters.length+v.sorts.length),rules),btn(tr('＋ 欄位','＋ Field'),newField),primary(tr('＋ 資料','＋ Record'),()=>edit()))
+    const actions=group('jds-row',search,btn(tr('篩選與排序','Filter & sort')+' '+(v.filters.length+v.sorts.length),rules),btn(tr('＋ 欄位','＋ Field'),newField),primary(db.kind==='project'?tr('＋ 任務','＋ Task'):tr('＋ 資料','＋ Record'),()=>edit()))
     tabs.append(views,btn(tr('儲存視圖','Save view'),saveView),btn(tr('更新','Refresh'),()=>load(meta.path)))
     toolbar.replaceChildren(tabs,actions)
     body.replaceChildren(toolbar,output)
@@ -320,6 +413,15 @@ export function open(client,en=false,navigate){
   }
   function card(r){
     const b=btn('',()=>edit(r),'jds-card')
+    if(db.kind==='project'){
+      const flags=taskFlags(db,r.data,localDay())
+      const badges=group('jps-badges')
+      if(flags.done)badges.append(el('span','jps-done',tr('已完成','Done')))
+      if(flags.late)badges.append(el('span','jps-late',tr('逾期','Overdue')))
+      if(flags.today)badges.append(el('span','jps-today',tr('今日到期','Due today')))
+      if(flags.high)badges.append(el('span','jps-high',tr('高優先','High')))
+      if(badges.childElementCount)b.append(badges)
+    }
     b.append(el('strong','',r.data.db_title))
     for(const f of db.fields.slice(1)){
       const a=r.data[f.key]
@@ -336,6 +438,7 @@ export function open(client,en=false,navigate){
     function append(){
       for(const r of records.slice(shown,shown+50)){
         const row=tbody.insertRow(),data={...r.data}
+        if(db.kind==='project'&&taskFlags(db,data,localDay()).late)row.classList.add('jps-overdue')
         const saveButton=saveBtn(()=>save(r,data)),cancel=btn(tr('取消','Cancel'),()=>{dirty=false;main()})
         const detail=btn(tr('詳情','Details'),()=>edit(r))
         saveButton.hidden=cancel.hidden=true
@@ -358,9 +461,12 @@ export function open(client,en=false,navigate){
   }
   function draw(){
     toolbar.inert=false
-    const records=project(db,rows,v)
+    const today=localDay()
+    const isProject=db.kind==='project'
+    const records=project(db,rows,v).filter(r=>!isProject||!quick||taskFlags(db,r.data,today)[quick])
     const info=group('jds-row',el('small','',records.length+' / '+rows.length+tr(' 筆',' records')))
     output.replaceChildren(info)
+    if(isProject)output.prepend(overview(today))
     if(skip)info.append(el('small','jds-warning',skip+tr(' 篇格式不符，已略過',' unreadable records skipped')))
     if(v.mode==='table')table(records)
     if(v.mode==='gallery')output.append(group('jds-gallery',...records.map(card)))
@@ -384,8 +490,9 @@ export function open(client,en=false,navigate){
           for(const r of list){
             const picker=select([['','—'],...fs.find(f=>f.key===key).options.map(o=>[o,o])],opt,tr('移動到','Move to'))
             picker.onchange=()=>{const next=picker.value;picker.value=opt;run(()=>save(r,{...r.data,[key]:next}))}
-            lane.append(group('jds-tile',card(r),picker))
+            lane.append(tile(r,picker))
           }
+          dropZone(lane,opt,key)
           lanes.append(lane)
         }
         output.append(lanes)
@@ -399,7 +506,7 @@ export function open(client,en=false,navigate){
         for(let day=1;day<=new Date(y,m+1,0).getDate();day++){
           const date=iso(y,m+1,day)
           const cell=group('jds-day',btn(String(day),()=>edit(null,{[key]:date})))
-          for(const r of groups.get(date)||[])cell.append(btn(r.data.db_title,()=>edit(r),'jds-event'))
+          for(const r of groups.get(date)||[])cell.append(btn(r.data.db_title,()=>edit(r),isProject&&taskFlags(db,r.data,today).late?'jds-event jps-late':'jds-event'))
           grid.append(cell)
         }
         output.append(group('jds-scroll',grid))

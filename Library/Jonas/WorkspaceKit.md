@@ -13,6 +13,7 @@ local function tr(zh,en)
   return zh
 end
 local strokes={
+  projects="M3 4h18v16H3ZM9 4v16M15 4v16M5 8h2m4 3h2m4-3h2",
   database="M3 4h18v16H3ZM3 10h18M3 15h18M10 10v10",
   folder="M3 6h7l2 2h9v12H3Z M3 11h18",
   find="M17 10a7 7 0 1 1-14 0 7 7 0 1 1 14 0ZM15 15l6 6",
@@ -264,8 +265,8 @@ end}
 event.listen{name="service-worker:file-sync-complete",run=function() if state=="busy" then change("online") end end}
 event.listen{name="service-worker:space-sync-complete",run=function() change("done") end}
 event.listen{name="service-worker:sync-error",run=function() change("error") end}
-function kit.database()
-  local ok,tools=pcall(js.importFromSpace,"Library/Jonas/database-studio.js?v=1")
+local function openDatabase(projectsOnly)
+  local ok,tools=pcall(js.importFromSpace,"Library/Jonas/database-studio.js?v=2")
   if not ok or not tools or not tools.open then
     editor.flashNotification(tr("無法載入資料庫，請重新整理。","Could not load Database Studio."),"warning")
     return
@@ -274,8 +275,11 @@ function kit.database()
     if type(path)=="string" and path:match("^Databases/[^/]+/R%-[a-f0-9%-]+$") and space.fileExists(path..".md") then
       editor.navigate({path=path..".md"})
     end
-  end)
+  end,projectsOnly)
 end
+function kit.database() openDatabase(false) end
+function kit.projects() openDatabase(true) end
+command.define{name="Workspace: Project Studio",run=kit.projects}
 command.define{name="Workspace: Database Studio",run=kit.database}
 command.define{name="Workspace: Attachments",run=kit.attachments}
 if win.client and win.client.systemReady then connect() end
@@ -383,5 +387,26 @@ if win.client and win.client.systemReady then connect() end
  .jds input[type=search] {flex-basis:100%}
  .jds .jds-lane { flex-basis:74vw; }
  .jds .jds-form,.jds .jds-library { grid-template-columns:minmax(0,1fr); }
+}
+```
+
+```space-style
+.jps-overview { display:flex; align-items:center; flex-wrap:wrap; gap:7px; padding:12px; background:var(--soft); border-radius:12px; margin-bottom:12px; }
+.jps-progress { display:grid; flex:1 1 170px; grid-template-columns:auto minmax(70px,1fr); align-items:center; gap:0 12px; margin-right:10px; }
+.jps-progress strong { font-size:22px; grid-row:span 2; font-variant-numeric:tabular-nums; }
+.jps-progress progress { width:100%; height:10px; accent-color:var(--accent); }
+.jps-badges { display:flex; gap:5px; flex-wrap:wrap; }
+.jps-badges span { font-size:12px; font-weight:600; padding:2px 7px; border-radius:8px; background:var(--soft); }
+.jds .jps-late,.jds .jps-overdue input[type=date] { color:var(--tone-danger); }
+.jds .jps-done { color:var(--tone-success); }
+.jds .jps-high { color:var(--tone-warning); }
+.jds .jps-today { color:var(--tone-info); }
+.jds .jps-target { box-shadow:inset 0 0 0 2px var(--accent); }
+.jds .jps-moving { opacity:.5; }
+.jds .jds-board .jds-card { cursor:grab; }
+.jds .jds-board .jds-card:active { cursor:grabbing; }
+@media(max-width:600px){
+ .jds .jps-progress { flex-basis:100%; }
+ .jds .jps-overview button { flex:1 1 40%; }
 }
 ```
