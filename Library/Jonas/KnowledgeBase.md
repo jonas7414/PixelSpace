@@ -13,6 +13,7 @@ files:
 - KnowledgeBase/Core.md
 - KnowledgeBase/Workspace.md
 - KnowledgeBase/Editor.md
+- KnowledgeBase/Studio.md
 - KnowledgeBase/AI.md
 - KnowledgeBase/Dark.md
 - KnowledgeBase/Light.md

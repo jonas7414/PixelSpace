@@ -13,6 +13,7 @@ files:
 - CorgiSpace/Core.md
 - CorgiSpace/Workspace.md
 - CorgiSpace/Editor.md
+- CorgiSpace/Studio.md
 - CorgiSpace/AI.md
 - CorgiSpace/Dark.md
 - CorgiSpace/Light.md

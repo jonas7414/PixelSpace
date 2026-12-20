@@ -1,0 +1,136 @@
+# PixelSpace Theme Studio
+
+Run **PixelSpace: Theme Studio** or use the mobile settings button. Options are stored on this device. Folder accents follow dashboard order. Tags use prefixes 重要/urgent, 生活/life, 學習/learn and 待整理/todo. Native admonitions such as > [!TIP] use theme colors.
+
+```space-lua
+if not js or not js.window then return end
+local win=js.window
+local doc=win.document
+local key="PixelSpace.studio.v1"
+local id="psx-studio"
+local function tr(zh,en)
+  return jonasKB.tr and jonasKB.tr(zh,en) or zh
+end
+local function prefs()
+  local p=clientStore.get(key)
+  return type(p)=="table" and p or {}
+end
+local options={
+  {"dock","手機底部導覽","Mobile navigation"},
+  {"folders","資料夾色條","Folder accents"},
+  {"tags","彩色標籤","Tag colors"},
+  {"alerts","提示區塊","Callouts"},
+  {"compact","緊湊首頁","Compact dashboard"}
+}
+local function apply(p)
+  for _,v in ipairs(options) do
+    local enabled=p[v[1]]
+    if enabled==nil then enabled=v[1]~="compact" end
+    doc.documentElement.classList.toggle(id.."-"..v[1],enabled)
+  end
+end
+local function studio()
+  local panel
+  local p=prefs()
+  panel=dom.dialog{class=id.."-panel",["aria-label"]="Theme Studio",
+    onclose=function() panel.remove() end,dom.strong{"Theme Studio"}}
+  for _,v in ipairs(options) do
+    local name=v[1]
+    local check=dom.input{type="checkbox"}
+    check.checked=doc.documentElement.classList.contains(id.."-"..name)
+    check.onchange=function()
+      p[name]=check.checked
+      clientStore.set(key,p)
+      apply(p)
+    end
+    panel.appendChild(dom.label{check,tr(v[2],v[3])})
+  end
+  panel.appendChild(dom.button{type="button",onclick=function()
+    panel.close()
+    editor.invokeCommand("Theme: Toggle Light/Dark")
+  end,tr("切換深淺色","Toggle light/dark")})
+  panel.appendChild(dom.button{type="button",onclick=function() panel.close() end,tr("完成","Done")})
+  doc.body.appendChild(panel)
+  panel.showModal()
+end
+local function mount()
+  local root=doc.querySelector("#sb-root")
+  if not root then return end
+  local old=doc.getElementById(id)
+  if old then old.remove() end
+  apply(prefs())
+  local function item(icon,zh,en,action)
+    return dom.button{type="button",onclick=action,dom.span{["aria-hidden"]="true",icon},tr(zh,en)}
+  end
+  local bar=dom.nav{id=id,["aria-label"]="PixelSpace",
+    item("⌂","首頁","Home",function() jonasKB.openHome() end),
+    item("▤","資料夾","Folders",function() editor.invokeCommand("Navigate: Tree") end),
+    item("＋","新增","New",function() jonasKB.addChild("",false) end),
+    item("⌕","搜尋","Search",function() editor.invokeCommand("Space: Search") end),
+    item("⚙","外觀","Style",studio)}
+  root.appendChild(bar)
+  local view=win.visualViewport
+  if view then
+    local function resize()
+      if not bar.isConnected then view.removeEventListener("resize",resize) return end
+      bar.hidden=win.innerHeight-view.height>130
+    end
+    view.addEventListener("resize",resize)
+    resize()
+  end
+end
+command.define{name="PixelSpace: Theme Studio",run=studio}
+event.listen{name="system:ready",run=mount}
+if win.client and win.client.systemReady then mount() end
+```
+
+```space-style
+#psx-studio { display:none; }
+.psx-studio-panel {
+  background:var(--root-background-color); color:var(--root-color);
+  border:1px solid var(--ui-surface-border-color); border-radius:14px;
+  width:min(320px,84vw); max-height:80dvh; overflow:auto; padding:18px; box-sizing:border-box;
+  font:15px/1.5 var(--ui-font);
+}
+.psx-studio-panel::backdrop { background:#0006; }
+.psx-studio-panel label { display:flex; gap:10px; align-items:center; min-height:46px; cursor:pointer; }
+.psx-studio-panel input { width:20px; height:20px; accent-color:var(--ui-accent-color); }
+.psx-studio-panel button { width:100%; min-height:44px; margin-top:6px; font:inherit; color:inherit; background:var(--subtle-background-color); border:0; border-radius:8px; }
+@media screen and (max-width:600px) {
+  html[data-sb-theme^="Library/Jonas/KnowledgeBase/"].psx-studio-dock #psx-studio:not([hidden]) {
+    display:grid; grid-template-columns:repeat(5,minmax(0,1fr)); flex:none;
+    background:var(--root-background-color); border-top:1px solid var(--ui-surface-border-color);
+    padding:3px 4px max(3px,env(safe-area-inset-bottom));
+  }
+  #psx-studio button { display:grid; place-items:center; min-width:0; min-height:50px; padding:2px 0; font:12px/1.2 var(--ui-font); background:transparent; color:var(--root-color); border:0; border-radius:8px; }
+  #psx-studio span { font:22px/1 system-ui; color:var(--ui-accent-color); }
+  #psx-studio button:nth-child(3) span { background:var(--ui-accent-strong-color); color:var(--ui-accent-strong-contrast-color); padding:2px 9px; border-radius:10px; }
+  #psx-studio button:active { background:var(--subtle-background-color); }
+}
+html[data-sb-theme^="Library/Jonas/KnowledgeBase/"] {
+  &.psx-studio-folders .jfi-card .jkb-folder { border-inline-start:4px solid var(--tone-info); }
+  &.psx-studio-folders .jfi-card:nth-child(4n+2) .jkb-folder { border-inline-start-color:var(--tone-success); }
+  &.psx-studio-folders .jfi-card:nth-child(4n+3) .jkb-folder { border-inline-start-color:var(--tone-warning); }
+  &.psx-studio-folders .jfi-card:nth-child(4n) .jkb-folder { border-inline-start-color:var(--tone-accent); }
+  &.psx-studio-tags #sb-main .cm-editor .sb-hashtag[data-tag-name] {
+    --studio-tone:var(--tone-info);
+    color:var(--root-color); background:color-mix(in srgb,var(--studio-tone) 20%,var(--root-background-color));
+    box-shadow:inset 0 -2px var(--studio-tone); border-radius:5px;
+    &:is([data-tag-name^="重要"],[data-tag-name^="urgent" i]) { --studio-tone:var(--tone-danger); }
+    &:is([data-tag-name^="生活"],[data-tag-name^="life" i]) { --studio-tone:var(--tone-success); }
+    &:is([data-tag-name^="學習"],[data-tag-name^="learn" i]) { --studio-tone:var(--tone-accent); }
+    &:is([data-tag-name^="待整理"],[data-tag-name^="todo" i]) { --studio-tone:var(--tone-warning); }
+  }
+  &.psx-studio-alerts #sb-main .cm-editor .sb-admonition {
+    --studio-tone:var(--tone-info);
+    border-inline-start:4px solid var(--studio-tone);
+    background:color-mix(in srgb,var(--studio-tone) 10%,var(--root-background-color));
+    &:is([admonition="warning" i],[admonition="caution" i]) { --studio-tone:var(--tone-warning); }
+    &:is([admonition="tip" i],[admonition="success" i]) { --studio-tone:var(--tone-success); }
+    &:is([admonition="danger" i],[admonition="error" i]) { --studio-tone:var(--tone-danger); }
+    &[admonition="important" i] { --studio-tone:var(--tone-accent); }
+  }
+  &.psx-studio-compact .jkb-dashboard :is(.jkb-hero,.jkb-stats,.jkb-actions,.jfi-list,.pt-groups) { gap:3px; }
+  &.psx-studio-compact .jkb-dashboard :is(.ps-projects,.jfi,.jkb-actions) { margin-block:6px; }
+}
+```
