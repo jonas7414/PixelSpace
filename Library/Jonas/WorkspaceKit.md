@@ -13,6 +13,7 @@ local function tr(zh,en)
   return zh
 end
 local strokes={
+  database="M3 4h18v16H3ZM3 10h18M3 15h18M10 10v10",
   folder="M3 6h7l2 2h9v12H3Z M3 11h18",
   find="M17 10a7 7 0 1 1-14 0 7 7 0 1 1 14 0ZM15 15l6 6",
   theme="M12 3a9 9 0 1 0 9 10 8 8 0 0 1-9-10Z",
@@ -263,6 +264,19 @@ end}
 event.listen{name="service-worker:file-sync-complete",run=function() if state=="busy" then change("online") end end}
 event.listen{name="service-worker:space-sync-complete",run=function() change("done") end}
 event.listen{name="service-worker:sync-error",run=function() change("error") end}
+function kit.database()
+  local ok,tools=pcall(js.importFromSpace,"Library/Jonas/database-studio.js?v=1")
+  if not ok or not tools or not tools.open then
+    editor.flashNotification(tr("無法載入資料庫，請重新整理。","Could not load Database Studio."),"warning")
+    return
+  end
+  tools.open(win.client,tr("中","en")=="en",function(path)
+    if type(path)=="string" and path:match("^Databases/[^/]+/R%-[a-f0-9%-]+$") and space.fileExists(path..".md") then
+      editor.navigate({path=path..".md"})
+    end
+  end)
+end
+command.define{name="Workspace: Database Studio",run=kit.database}
 command.define{name="Workspace: Attachments",run=kit.attachments}
 if win.client and win.client.systemReady then connect() end
 ```
@@ -297,5 +311,77 @@ if win.client and win.client.systemReady then connect() end
 @media (max-width:360px) {
   .jwk-btn:not([hidden]) { gap:4px; }
   .jwk-btn .jwk-icon { width:16px; height:16px; }
+}
+```
+
+```space-style
+.jds {
+  --line:var(--ui-surface-border-color); --soft:var(--subtle-background-color);
+  --accent:var(--ui-accent-color);
+  color:var(--root-color); background:var(--root-background-color);
+  width:min(1060px,95vw); height:min(790px,90dvh); padding:0;
+  border:1px solid var(--line); border-radius:16px; box-shadow:0 20px 70px #0004;
+  font:14px/1.5 var(--ui-font,system-ui),"Noto Sans TC","PingFang TC","Microsoft JhengHei",sans-serif; overflow:hidden;
+}
+.jds[open] { display:flex; flex-direction:column; }
+.jds::backdrop { background:#080e1688; }
+.jds * { box-sizing:border-box; }
+.jds header,.jds-row { display:flex; align-items:center; gap:7px; flex-wrap:wrap; }
+.jds header { flex-wrap:nowrap; border-bottom:1px solid var(--line); padding:12px 20px; }
+.jds header strong { flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; font-size:18px; }
+.jds .jds-close { font-size:22px; line-height:1; }
+.jds section { padding:18px 20px 40px; overflow:auto; min-height:0; flex:1; overscroll-behavior:contain; }
+.jds :is(button,input,select) { background:var(--root-background-color); color:inherit; border:1px solid var(--line); border-radius:8px; font:inherit; padding:7px 10px; min-height:36px; max-width:100%; }
+.jds button { cursor:pointer; overflow-wrap:anywhere; }
+.jds button:hover,.jds button[aria-pressed=true] { background:var(--soft); border-color:var(--accent); }
+.jds button[aria-pressed=true] { color:var(--accent); font-weight:650; }
+.jds button.jds-primary { background:var(--accent); color:var(--ui-accent-contrast-color); font-weight:650; }
+.jds :focus-visible { outline:2px solid var(--accent); outline-offset:1px; }
+.jds input[type=checkbox] { min-height:0; height:22px; width:22px; accent-color:var(--accent); }
+.jds input[type=search] { flex:1 1 160px; min-width:0; }
+.jds small,.jds p { color:var(--subtle-color); }
+.jds .jds-status:not(:empty),.jds small.jds-warning { color:var(--tone-danger); padding:8px 18px; overflow-wrap:anywhere; }
+.jds-library,.jds-form { max-width:560px; margin:2vh auto; display:grid; gap:14px; }
+.jds-library :is(p,h2) { margin:0; }
+.jds .jds-db { text-align:left; padding:14px; border-inline-start:4px solid var(--accent); }
+.jds label { display:grid; gap:5px; }
+.jds label[hidden],.jds button[hidden] { display:none; }
+.jds-rules { display:grid; gap:10px; }
+.jds-rules input,.jds-rules select { min-width:80px; flex:1 1 95px; }
+.jds .jds-row { margin-bottom:10px; }
+.jds-tools { padding-bottom:4px; }
+.jds-output { min-width:0; }
+.jds-scroll { overflow:auto; max-height:54dvh; border:1px solid var(--line); border-radius:10px; }
+.jds table { border-spacing:0; width:100%; margin:0; text-align:left; }
+.jds :is(th,td) { padding:5px; border:0; border-bottom:1px solid var(--line); min-width:119px; }
+.jds th { position:sticky; top:0; background:var(--soft); text-align:left; z-index:1; padding:10px; }
+.jds td:first-child { min-width:155px; }
+.jds td:last-child { position:sticky; right:0; background:var(--root-background-color); min-width:80px; }
+.jds td .jds-row { margin:0; }
+.jds td :is(select,input:not([type=checkbox])) { width:100%; border-color:transparent; }
+.jds .jds-dirty td,.jds td :is(input,select):hover { background:var(--soft); }
+.jds-gallery { display:grid; grid-template-columns:repeat(auto-fill,minmax(min(100%,215px),1fr)); gap:10px; }
+.jds-board { display:flex; gap:10px; overflow:auto; }
+.jds-lane { flex:1 0 216px; max-width:320px; background:var(--soft); padding:10px; border-radius:12px; }
+.jds-lane .jds-row { justify-content:space-between; overflow-wrap:anywhere; }
+.jds-tile { margin-bottom:9px; background:var(--root-background-color); border-radius:9px; }
+.jds-tile select { width:100%; }
+.jds .jds-card { display:flex; flex-direction:column; text-align:left; gap:6px; width:100%; padding:14px; }
+.jds-gallery .jds-card { border-top:3px solid var(--accent); min-height:110px; }
+.jds-calendar { display:grid; grid-template-columns:repeat(7,minmax(88px,1fr)); min-width:620px; gap:1px; background:var(--line); }
+.jds-calendar>* { background:var(--root-background-color); text-align:center; padding:4px; }
+.jds-day { min-height:83px; }
+.jds-day button { border:0; min-height:26px; padding:3px; font-size:13px; }
+.jds-day .jds-event { width:100%; text-align:left; background:var(--soft); border-left:3px solid var(--accent); margin-bottom:2px; }
+@media(max-width:600px){
+ .jds { width:100vw; max-width:100vw; height:100dvh; max-height:100dvh; border-radius:0; padding-block:env(safe-area-inset-top) env(safe-area-inset-bottom); }
+ .jds header,.jds section { padding:10px; }
+ .jds :is(input,select) { font-size:16px; }
+ .jds :is(button,select,input:not([type=checkbox])) { min-height:44px; }
+ .jds .jds-row { gap:5px; }
+ .jds button { padding-inline:8px; }
+ .jds input[type=search] {flex-basis:100%}
+ .jds .jds-lane { flex-basis:74vw; }
+ .jds .jds-form,.jds .jds-library { grid-template-columns:minmax(0,1fr); }
 }
 ```

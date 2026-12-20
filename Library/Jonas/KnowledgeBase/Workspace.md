@@ -871,6 +871,9 @@ function app.layout(folders,recent,rows,nativeHome)
   end
   local parts={dom.div{class="psw-row",btn(tr("自訂首頁","Customize dashboard"),customize),dom.small{dom.text("v"..app.version)},app.languageSelect and app.languageSelect() or nil}}
   if jonasWorkspaceKit then
+    if jonasWorkspaceKit.database then
+      parts[1].appendChild(jonasWorkspaceKit.button("database",tr("資料庫","Database"),jonasWorkspaceKit.database))
+    end
     parts[1].appendChild(jonasWorkspaceKit.button("file",tr("附件管理","Attachments"),jonasWorkspaceKit.attachments))
     parts[1].appendChild(jonasWorkspaceKit.badge())
   end
