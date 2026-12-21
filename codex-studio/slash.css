@@ -1,0 +1,7 @@
+    main{position:relative;container-type:size}
+    section{position:relative}
+    #skills{position:absolute;left:0;right:0;bottom:calc(100% + 6px);z-index:2;max-height:min(310px,48cqh);overflow:auto;overscroll-behavior:contain;padding:5px;border:1px solid #8885;border-radius:12px;background:var(--root-background-color,Canvas);color:var(--root-color,CanvasText);box-shadow:0 7px 22px #0002}
+    #skills button{display:grid;grid-template-columns:1fr auto;text-align:left;align-items:center;width:100%;gap:2px 6px;white-space:normal;padding:8px 10px}
+    #skills [aria-selected=true]{background:#43998533;box-shadow:inset 3px 0 #439985}
+    #skills code{font-size:12px;opacity:.85}
+    #skills small{grid-column:1/-1;font-size:12px}

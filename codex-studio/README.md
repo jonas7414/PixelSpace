@@ -1,0 +1,37 @@
+# Codex Studio 斜線技能
+
+此套件供已有 Codex Studio 側欄的 SilverBullet 網站使用。只安裝主題時不會自動新增 Codex 帳號或 MCP 連線。
+
+## 輸入 / 選技能
+
+在網頁 Codex Studio 的訊息欄開頭輸入半形 / 或全形 ／，用中文或英文縮小候選清單。按上下鍵移動，Enter 或 Tab 選取，Esc 收起。手機可點選。補上需求後按送出。一般對話提供可複製的 Markdown。要修改目前筆記請先切換到編輯並連接 MCP，審閱差異後再確認。
+
+| 指令 | 技能 | 範例需求 |
+|---|---|---|
+| /svg | SVG 向量圖 | 畫出 VFS 與三種檔案系統的關係 |
+| /html | HTML 圖卡 | 將系統分成應用、核心和硬體三層 |
+| /flowchart | 流程圖 | 標記驗證失敗後的重試分支 |
+| /sequence | 時序圖 | 比較用戶端、代理和伺服器的互動 |
+| /mindmap | 心智圖 | 依主題整理這段課程內容 |
+| /gantt | 甘特圖 | 依註明的期限與相依任務排程 |
+| /animation | JS 動畫 | 每兩秒演示一個讀取階段 |
+| /summary | 摘要 | 列出會議結論及未確認事項 |
+| /polish | 潤稿 | 改善選取文字的可讀性 |
+| /translate | 翻譯 | 翻成英文，保留程式碼 |
+| /todo | 待辦清單 | 擷取行動項目並保留負責人 |
+| /table | 比較表格 | 對照三個方案的限制 |
+| /organize | 整理筆記 | 保留出處並合併重複段落 |
+
+## 建置與測試
+
+在本目錄執行。輸入為加入斜線選單前、已支援 guideFor 的側欄 JS。輸出需使用新檔名。每個 Space 分開建置，產物含站台專屬設定，請放在儲存庫之外。
+
+```sh
+python3 skills_build.py /path/to/original.js /path/to/updated.js
+node --input-type=module --check < /path/to/updated.js
+node check.mjs /path/to/updated.js
+```
+
+只對信任的本機側欄執行測試。check.mjs 會載入指定程式並驗證技能選取、提示長度與不同模式。安裝前先備份該 Space 的 Library/Jonas/codex-studio.js。更新後重新整理，從「AI → Codex」開啟側欄，測試選取、取消及編輯預覽。
+
+技能來源為 skills/指令名稱/SKILL.md，候選順序與搜尋別名在 skills_build.py，介面在 slash.js 和 slash.css。修改後請從原始檔重新建置。選單只在訊息開頭出現。技能不會授予筆記權限，也不會自動送出。
