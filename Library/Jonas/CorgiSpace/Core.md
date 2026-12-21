@@ -205,7 +205,7 @@ function app.extraEdit(kind,s,commit)
       commit(s,s.a,s.b,block,#block,#block)
     end
   elseif kind=="snippet" then
-    local lang=pick(tr("程式語言","Programming language"),{"c","cpp","bash","python","sql","lua","javascript","json","yaml","text"})
+    local lang=pick(tr("程式語言","Programming language"),{"c","cpp","bash","python","groovy","jenkinsfile","gradle","sql","lua","javascript","json","yaml","text"})
     if not lang then return true end
     local file=editor.prompt(tr("檔名（可留空）","File name (optional)"),"")
     if not file or file:find("[^%w%._%-/]") or file:find("%-%-") then return true end

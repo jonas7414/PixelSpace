@@ -64,3 +64,16 @@ PixelSpace 與 CorgiSpace 共用這個編輯模組。開啟一般筆記後，按
 SVG 請提供單一根元素和 viewBox，可用基本形狀、文字、漸層、路徑和內部標記。HTML 片段使用 CSS Grid 或 Flex，畫板固定寬 960，預設高 540。若底部被裁切，調高 data-height。自動配色可用 --bg、--fg、--accent。HTML 的 SVG 下載內含 foreignObject，其他繪圖程式未必支援，可改下載 PNG。
 
 只允許繪圖用的元素與屬性。不要加入 JavaScript、事件、連結、外部資源、表單、嵌入式媒體或 Space 腳本。圖形以圖片隔離顯示。公開分享與靜態匯出使用 PNG 快照，CSS 動畫不會在快照裡播放。圖形無法轉換時請先修正原始碼再分享。
+
+### Groovy 語法上色
+
+在程式碼區塊的語言選單選擇 `groovy`，或直接輸入以下 Markdown。Jenkins Pipeline 和 Gradle Groovy DSL 也可以分別標記為 `jenkinsfile` 和 `gradle`。
+
+````markdown
+```groovy
+def name = 'SilverBullet'
+println "Hello, $name"
+```
+````
+
+主題僅做詞法上色，不執行程式碼。編輯時的即時上色需要瀏覽器支援 CSS Custom Highlight API。閱讀、分享及匯出使用靜態上色。超過 100,000 個 UTF-16 單位的區塊會略過上色以維持效能。

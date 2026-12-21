@@ -689,6 +689,13 @@ local function mount()
   if js.importFromSpace and win.client and win.client.editorView then
     win.requestAnimationFrame(function()
       if ctrl.signal.aborted then return end
+      if win.CSS and win.CSS.highlights then
+        local loaded=pcall(function()
+          local syntax=js.importFromSpace(themePath.."export.js?v=groovy1")
+          if not ctrl.signal.aborted then syntax.mountGroovy(win.client.editorView,ctrl.signal) end
+        end)
+        if not loaded and not ctrl.signal.aborted then warn(tr("Groovy 上色載入失敗。","Could not load Groovy highlighting.")) end
+      end
       local loaded=pcall(function()
         local blocks=js.importFromSpace(themePath.."block-drag.js?v=hover1-"..(jonasKB.version or "2.6.29"))
         if not ctrl.signal.aborted then blocks.mount(win.client,ctrl.signal,jonasKB.english) end
@@ -802,6 +809,12 @@ end
 ```
 
 ```space-style
+::highlight(ps-groovy-keyword) { color:var(--editor-code-atom-color,#7343aa); }
+::highlight(ps-groovy-string) { color:var(--editor-code-string-color,#276332); }
+::highlight(ps-groovy-number) { color:var(--editor-code-number-color,#8c4e18); }
+::highlight(ps-groovy-comment) { color:var(--editor-code-comment-color,#626670); }
+::highlight(ps-groovy-call) { color:var(--editor-code-variable-color,#205d91); }
+::highlight(ps-groovy-type) { color:var(--editor-code-typename-color,#286757); }
 .ps-block-grip {position:fixed;z-index:42;width:22px;height:22px;border:none;padding:0;border-radius:5px;background:transparent;color:var(--subtle-color);cursor:grab;touch-action:none;opacity:0}
 .ps-block-grip::before {content:"";display:block;margin:auto;width:10px;height:15px;background:radial-gradient(circle,currentColor 1.4px,transparent 1.6px) 0 0/5px 5px}
 .ps-block-grip.ps-active {opacity:1;background:#8595a829;color:var(--root-color)}

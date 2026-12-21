@@ -34,6 +34,11 @@ for(const theme of ['KnowledgeBase','CorgiSpace']){
     check(pixel(.2,.18)!==pixel(.005,.005)||pixel(.2,.5)!==pixel(.005,.005),'empty '+lang)
    }
   }
+  for(const pdf of [false,true]){
+   const {output}=await module.build('<pre data-lang="groovy">def x = 42<br>// example</pre>',null,null,{filename:'Demo',pdf,size:'A4',scale:100})
+   const pre=new DOMParser().parseFromString(output,'text/html').querySelector('pre')
+   check(pre.textContent==='def x = 42\n// example'&&pre.querySelector('.gr-keyword')?.textContent==='def','Groovy export')
+  }
   const html=article.innerHTML
   const snap=JSON.stringify(await module.snapshot(html,null,null,true,'Synthetic',new Map()))
   check(snap.split('data:image/png;').length===3&&!snap.includes('Application')&&!snap.includes('svg+xml'),'frozen')

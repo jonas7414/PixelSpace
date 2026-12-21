@@ -2,6 +2,39 @@
 const root=document.querySelector('main')
 const hex=bytes=>Array.from(new Uint8Array(bytes),n=>n.toString(16).padStart(2,'0')).join('')
 // shared paper start
+const groovyLang=/^(groovy|jenkinsfile|gradle)$/i
+const groovyKeywords=new Set(('as assert break case catch class const continue def default do else enum extends false finally for goto if implements import in instanceof interface native new non-sealed null package permits private protected public record return sealed static strictfp super switch synchronized this throw throws trait transient true try var volatile while yield abstract final void boolean byte char double float int long short').split(' '))
+const groovyDSL=new Set(('pipeline agent any none stages stage steps script environment parameters options tools triggers post when parallel matrix node sh echo checkout withCredentials input build always success failure unstable aborted cleanup plugins repositories dependencies implementation testImplementation tasks id').split(' '))
+// A lexical highlighter only. Never evaluate a Jenkinsfile or interpolate its strings.
+function groovyTokens(text,emit){
+  const rx=/\/\/[^\n]*|\/\*[\s\S]*?(?:\*\/|$)|"""(?:\\[\s\S]|(?!""")[^\\])*(?:"""|$)|'''(?:\\[\s\S]|(?!''')[^\\])*(?:'''|$)|"(?:\\.|[^"\\\n])*"?|'(?:\\.|[^'\\\n])*'?|@[A-Za-z_][\w.]*|[a-zA-Z_$][\w$]*|0[xX][\da-fA-F_]+|0[bB][01_]+|\d[\d_]*(?:\.\d+)?(?:[Ee][+-]?\d+)?[gGlLfFdD]?/g
+  for(const m of text.matchAll(rx)){
+    const value=m[0],start=m.index
+    let kind
+    if(value.startsWith('/'))kind='comment'
+    else if(/^["']/.test(value))kind='string'
+    else if(/^\d/.test(value))kind='number'
+    else if(groovyKeywords.has(value))kind='keyword'
+    else if(groovyDSL.has(value)||value.startsWith('@')||/^\s*\(/.test(text.slice(start+value.length,start+value.length+32)))kind='call'
+    else if(/^[A-Z]/.test(value))kind='type'
+    if(kind)emit(start,start+value.length,kind)
+  }
+}
+function paintGroovy(code){
+  const text=code.textContent
+  if(text.length>100000)return
+  const output=document.createDocumentFragment()
+  let last=0
+  groovyTokens(text,(from,to,kind)=>{
+    const token=document.createElement('span')
+    token.className='gr-'+kind
+    token.textContent=text.slice(from,to)
+    output.append(text.slice(last,from),token)
+    last=to
+  })
+  output.append(text.slice(last))
+  code.replaceChildren(output)
+}
 const paperTags=new Set('p div span br hr h1 h2 h3 h4 h5 h6 b i strong em u s del mark small sub sup blockquote pre code ol ul li table thead tbody tr th td details summary kbd'.split(' '))
 // Keep the SVG in an isolated image document, never in the page DOM.
 const chartShapes=new Set('svg g path rect circle ellipse line polyline polygon text tspan title desc defs clipPath marker'.split(' '))
@@ -91,6 +124,11 @@ function present(root,data,pack){
   }
   for(const code of note.querySelectorAll('pre[data-lang]')){
     const lang=code.dataset.lang
+    if(groovyLang.test(lang)){
+      code.querySelectorAll('br').forEach(br=>br.replaceWith('\n'))
+      paintGroovy(code)
+      continue
+    }
     const raw=code.textContent
     if(!/^(js|ts|javascript|typescript|json|lua|python|py|bash|sh|sql|rust|go|css)$/.test(lang)||raw.length>50000)continue
     const tokens=raw.split(/("[^"\n]*"|'[^'\n]*'|\b(?:const|let|var|return|async|await|function|class|def|import|export|from|if|else|for|while|local|end|then|true|false|null|nil|None|\d+(?:\.\d+)?)\b)/g)

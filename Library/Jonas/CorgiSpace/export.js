@@ -1,6 +1,7 @@
 // Static, single-note export. Never attach the renderer's raw HTML to the live page.
 const tags = new Set('p div span br hr h1 h2 h3 h4 h5 h6 b i strong em u s del mark small sub sup blockquote pre code ol ul li table thead tbody tr th td a input img details summary kbd'.split(' '))
 const styles = [
+  'pre .gr-keyword{color:#7343aa}pre .gr-string{color:#276332}pre .gr-number{color:#8c4e18}pre .gr-comment{color:#626670}pre .gr-call{color:#205d91}pre .gr-type{color:#286757}',
   'body{font:1rem/1.65 system-ui,sans-serif;color:#252729;background:white;margin:2rem auto;padding:0 5%;max-width:48rem;overflow-wrap:anywhere}',
   'h1,h2,h3,h4,h5,h6{line-height:1.3;break-after:avoid}h1{font-size:2em}a{color:#2356a6}',
   'pre,code{background:#f4f5f6;border-radius:4px;font-size:.92em}pre{padding:1em;white-space:pre-wrap;overflow-wrap:anywhere}',
@@ -95,6 +96,11 @@ async function build(html,client,pele,opts) {
       img.src='data:image/svg+xml;charset=utf-8,'+encodeURIComponent(svg)
       pre.replaceWith(img)
     } catch { missing++; delete pre.dataset.diagram }
+  }
+  for(const pre of root.querySelectorAll('pre[data-lang]')){
+    if(!groovyLang.test(pre.dataset.lang))continue
+    pre.textContent=figureCode(pre)
+    paintGroovy(pre)
   }
   await frozenFigures(root)
   const first=root.firstElementChild
@@ -225,6 +231,39 @@ export function openExport(client,page,source,html,pele,english=false) {
 }
 
 // shared paper start
+const groovyLang=/^(groovy|jenkinsfile|gradle)$/i
+const groovyKeywords=new Set(('as assert break case catch class const continue def default do else enum extends false finally for goto if implements import in instanceof interface native new non-sealed null package permits private protected public record return sealed static strictfp super switch synchronized this throw throws trait transient true try var volatile while yield abstract final void boolean byte char double float int long short').split(' '))
+const groovyDSL=new Set(('pipeline agent any none stages stage steps script environment parameters options tools triggers post when parallel matrix node sh echo checkout withCredentials input build always success failure unstable aborted cleanup plugins repositories dependencies implementation testImplementation tasks id').split(' '))
+// A lexical highlighter only. Never evaluate a Jenkinsfile or interpolate its strings.
+function groovyTokens(text,emit){
+  const rx=/\/\/[^\n]*|\/\*[\s\S]*?(?:\*\/|$)|"""(?:\\[\s\S]|(?!""")[^\\])*(?:"""|$)|'''(?:\\[\s\S]|(?!''')[^\\])*(?:'''|$)|"(?:\\.|[^"\\\n])*"?|'(?:\\.|[^'\\\n])*'?|@[A-Za-z_][\w.]*|[a-zA-Z_$][\w$]*|0[xX][\da-fA-F_]+|0[bB][01_]+|\d[\d_]*(?:\.\d+)?(?:[Ee][+-]?\d+)?[gGlLfFdD]?/g
+  for(const m of text.matchAll(rx)){
+    const value=m[0],start=m.index
+    let kind
+    if(value.startsWith('/'))kind='comment'
+    else if(/^["']/.test(value))kind='string'
+    else if(/^\d/.test(value))kind='number'
+    else if(groovyKeywords.has(value))kind='keyword'
+    else if(groovyDSL.has(value)||value.startsWith('@')||/^\s*\(/.test(text.slice(start+value.length,start+value.length+32)))kind='call'
+    else if(/^[A-Z]/.test(value))kind='type'
+    if(kind)emit(start,start+value.length,kind)
+  }
+}
+function paintGroovy(code){
+  const text=code.textContent
+  if(text.length>100000)return
+  const output=document.createDocumentFragment()
+  let last=0
+  groovyTokens(text,(from,to,kind)=>{
+    const token=document.createElement('span')
+    token.className='gr-'+kind
+    token.textContent=text.slice(from,to)
+    output.append(text.slice(last,from),token)
+    last=to
+  })
+  output.append(text.slice(last))
+  code.replaceChildren(output)
+}
 const paperTags=new Set('p div span br hr h1 h2 h3 h4 h5 h6 b i strong em u s del mark small sub sup blockquote pre code ol ul li table thead tbody tr th td details summary kbd'.split(' '))
 // Keep the SVG in an isolated image document, never in the page DOM.
 const chartShapes=new Set('svg g path rect circle ellipse line polyline polygon text tspan title desc defs clipPath marker'.split(' '))
@@ -314,6 +353,11 @@ function present(root,data,pack){
   }
   for(const code of note.querySelectorAll('pre[data-lang]')){
     const lang=code.dataset.lang
+    if(groovyLang.test(lang)){
+      code.querySelectorAll('br').forEach(br=>br.replaceWith('\n'))
+      paintGroovy(code)
+      continue
+    }
     const raw=code.textContent
     if(!/^(js|ts|javascript|typescript|json|lua|python|py|bash|sh|sql|rust|go|css)$/.test(lang)||raw.length>50000)continue
     const tokens=raw.split(/("[^"\n]*"|'[^'\n]*'|\b(?:const|let|var|return|async|await|function|class|def|import|export|from|if|else|for|while|local|end|then|true|false|null|nil|None|\d+(?:\.\d+)?)\b)/g)
@@ -1061,4 +1105,80 @@ export function mountFigure(host,lang,source,en=false,client,launch){
     a.href=type==='SVG'?figureURL(xml()):await figurePNG(xml())
     a.click()
   }))
+}
+
+export function readGroovy(article){
+  for(const pre of article.querySelectorAll('pre[data-lang]')){
+    if(!groovyLang.test(pre.dataset.lang))continue
+    const code=document.createElement('code')
+    code.className='language-'+pre.dataset.lang
+    code.textContent=figureCode(pre)
+    pre.replaceChildren(code)
+  }
+}
+export function colorGroovy(article){
+  for(const pre of article.querySelectorAll('pre[data-lang]')){
+    if(!groovyLang.test(pre.dataset.lang))continue
+    const code=pre.querySelector('code')
+    if(!code)continue
+    if(!code.children.length)paintGroovy(code)
+    else for(const line of code.children)paintGroovy(line)
+  }
+}
+
+// Highlight visible ranges without rewriting CodeMirror's editable DOM.
+export function mountGroovy(view,signal){
+  if(!globalThis.Highlight||!CSS.highlights||signal.aborted)return
+  let frame,doc,spans=[]
+  const active=new Map()
+  function clear(){
+    for(const [name,h] of active)if(CSS.highlights.get(name)===h)CSS.highlights.delete(name)
+    active.clear()
+  }
+  function refresh(){
+    frame=0
+    clear()
+    if(signal.aborted||!view.contentDOM.isConnected)return
+    if(doc!==view.state.doc){
+      doc=view.state.doc
+      spans=[]
+      const text=doc.toString()
+      if(!/(?:\x60{3}|~~~)[ \t]*(?:groovy|jenkinsfile|gradle)\b/i.test(text))return
+      let fence=null,start=0,groovy=false
+      const collect=end=>{
+        if(groovy&&end-start<=100000)groovyTokens(text.slice(start,end),(a,b,k)=>spans.push([start+a,start+b,k]))
+      }
+      for(const m of text.matchAll(/^ {0,3}(\x60{3,}|~{3,})([^\n]*)/gm)){
+        if(!fence){
+          fence=m[1]
+          groovy=groovyLang.test(m[2].trim().split(/\s+/)[0])
+          start=m.index+m[0].length+1
+        }else if(m[1].startsWith(fence)&&!m[2].trim()){
+          collect(m.index)
+          fence=null
+        }
+      }
+      if(fence)collect(text.length)
+    }
+    if(!spans.length)return
+    for(const {from,to} of view.visibleRanges){
+      for(const [a,b,kind] of spans){
+        if(a>=to)break
+        if(b<=from)continue
+        const left=view.domAtPos(Math.max(a,from),1),right=view.domAtPos(Math.min(b,to),-1)
+        const range=document.createRange()
+        range.setStart(left.node,left.offset)
+        range.setEnd(right.node,right.offset)
+        const name='ps-groovy-'+kind
+        if(!active.has(name))active.set(name,new Highlight())
+        active.get(name).add(range)
+      }
+    }
+    for(const [name,h] of active)CSS.highlights.set(name,h)
+  }
+  const schedule=()=>{if(!frame)frame=requestAnimationFrame(refresh)}
+  const observer=new MutationObserver(schedule)
+  observer.observe(view.contentDOM,{childList:true,characterData:true,subtree:true})
+  signal.addEventListener('abort',()=>{observer.disconnect();cancelAnimationFrame(frame);clear()},{once:true})
+  schedule()
 }

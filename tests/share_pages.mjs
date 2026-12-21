@@ -14,6 +14,7 @@ export async function checkPages(page,browser,pack){
   await tree.first().waitFor({state:'hidden'})
   console.log(pack,'tree toggle PASS')
   const source='# Main\n[[Linked|Link]] [Other](Other.md) [[Library/Config]] [[Sample]] [[Missing]]\n\n`[[Skip]]`' + [
+    '', '', '```groovy', 'def x = 42 // example', '```',
     '', '', '```svg', '<svg viewBox="0 0 60 30"><text x="2" y="15">Client</text></svg>', '```',
     '', '```html-diagram', '<style>.layer{color:blue}</style><div class="layer">Application</div>', '```'
   ].join('\n')
@@ -56,6 +57,10 @@ export async function checkPages(page,browser,pack){
     await visitor.goto(url)
     await visitor.locator('main details').first().waitFor({timeout:10000})
     const text=await visitor.locator('main').innerText()
+    const snippet=visitor.locator('main pre[data-lang=groovy]')
+    assert.equal(await snippet.locator('.gr-keyword').textContent({timeout:4000}),'def')
+    assert.equal(await snippet.locator('.gr-number').textContent(),'42')
+    assert.equal(await snippet.locator('.gr-comment').textContent(),'// example')
     const figures=visitor.locator('main img.diagram')
     assert.equal(await figures.count(),2)
     assert(await figures.evaluateAll(async imgs=>{for(const i of imgs){await i.decode();if(!i.src.startsWith('data:image/png;')||i.naturalWidth!==2160)return false}return true}))

@@ -243,7 +243,7 @@ if event and event.listen then
     if not saved or not e then return end
     local name=type(e.data)=="table" and e.data[2] and e.data[2].name or e.data
     if name~=saved.page then return end
-    local tools=js.importFromSpace("Library/Jonas/CorgiSpace/export.js?v=fig1-"..app.version)
+    local tools=js.importFromSpace("Library/Jonas/CorgiSpace/export.js?v=groovy1-"..app.version)
     tools.syncSaved(js.window.client,saved.page,saved.text,function()
       return shareRender(saved.page,saved.text)
     end,app.english)
@@ -257,7 +257,7 @@ function app.shareNote()
   end
   local source=editor.getText()
   local ok=pcall(function()
-    local tools=js.importFromSpace("Library/Jonas/CorgiSpace/export.js?v=fig1-"..app.version)
+    local tools=js.importFromSpace("Library/Jonas/CorgiSpace/export.js?v=groovy1-"..app.version)
     local canShare,data=pcall(shareRender,page,source)
     if not canShare then data={} end
     if page~=editor.getCurrentPage() or source~=editor.getText() then return flash(tr("筆記已變更，請重試。","Note changed. Try again.")) end
@@ -288,7 +288,7 @@ function app.exportNote()
   local ok=pcall(function()
     local source=editor.getText()
     local base="Library/Jonas/CorgiSpace/"
-    local tools=js.importFromSpace(base.."export.js?v=fig1")
+    local tools=js.importFromSpace(base.."export.js?v=groovy1")
     local html=markdown.markdownToHtml(exportMarkdown(source,page))
     local pele=nil
     if html:find('data-lang="mermaid"',1,true) then pele=app.flowEngine() end
@@ -304,14 +304,20 @@ function app.readMode(other)
   local function render(text)
     local content=dom.article{class="psw-article",contenteditable="false"}
     content.appendChild(markdown.renderToDom(text))
+    local groovy=nil
+    if content.querySelector('pre[data-lang="groovy" i],pre[data-lang="jenkinsfile" i],pre[data-lang="gradle" i]') then
+      local ok,mod=pcall(js.importFromSpace,"Library/Jonas/CorgiSpace/export.js?v=groovy1")
+      if ok then groovy=mod; groovy.readGroovy(content) end
+    end
     enhance(content)
     if content.querySelector('pre[data-lang="svg"],pre[data-lang="html-diagram"]') then
       local ok=pcall(function()
-        js.importFromSpace("Library/Jonas/CorgiSpace/export.js?v=fig1").readFigures(content,tr("中","en")=="en")
+        js.importFromSpace("Library/Jonas/CorgiSpace/export.js?v=groovy1").readFigures(content,tr("中","en")=="en")
       end)
       if not ok then flash(tr("圖形載入失敗，保留原始碼。","Diagram unavailable.")) end
     end
     if app.decorate then app.decorate(content,text) end
+    if groovy then groovy.colorGroovy(content) end
     return content
   end
   local content=render(editor.getText())
@@ -1358,6 +1364,18 @@ dialog.ps-export.ps-share {width:min(570px,94vw)}
 .ps-paper .checked {background:var(--ui-accent-color);border-color:var(--ui-accent-color);color:var(--root-background-color)}
 .ps-paper li:has(>span>.checked),.ps-paper li:has(>.checked) {text-decoration:line-through}
 .ps-paper li:has(.task) {list-style-type:circle}
+.ps-paper .gr-keyword, .psw-article .gr-keyword {color:var(--editor-code-atom-color,#7343aa)}
+.ps-paper[data-mode=dark] .gr-keyword {color:var(--editor-code-atom-color,#d5a6ff)}
+.ps-paper .gr-string, .psw-article .gr-string {color:var(--editor-code-string-color,#276332)}
+.ps-paper[data-mode=dark] .gr-string {color:var(--editor-code-string-color,#a3dda2)}
+.ps-paper .gr-number, .psw-article .gr-number {color:var(--editor-code-number-color,#8c4e18)}
+.ps-paper[data-mode=dark] .gr-number {color:var(--editor-code-number-color,#ffbd84)}
+.ps-paper .gr-comment, .psw-article .gr-comment {color:var(--editor-code-comment-color,#626670)}
+.ps-paper[data-mode=dark] .gr-comment {color:var(--editor-code-comment-color,#9eaabc)}
+.ps-paper .gr-call, .psw-article .gr-call {color:var(--editor-code-variable-color,#205d91)}
+.ps-paper[data-mode=dark] .gr-call {color:var(--editor-code-variable-color,#86c8ff)}
+.ps-paper .gr-type, .psw-article .gr-type {color:var(--editor-code-typename-color,#286757)}
+.ps-paper[data-mode=dark] .gr-type {color:var(--editor-code-typename-color,#81d9bf)}
 /* shared paper end */
 .ps-share-list>div,.ps-share-result:not([hidden]) {display:flex;gap:6px;justify-content:space-between;align-items:center;margin:8px 0;flex-wrap:wrap}
 .ps-share-list {max-height:18dvh;overflow:auto;font-size:13px}
