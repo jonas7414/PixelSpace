@@ -242,6 +242,56 @@ local function comments()
   draw()
   return host
 end
+local figures={
+  svg=[=[<svg viewBox="0 0 720 200" xmlns="http://www.w3.org/2000/svg">
+  <rect x="36" y="52" width="224" height="96" rx="16" fill="#2563eb"/>
+  <path d="M260 100 H452 M438 88 L452 100 L438 112" stroke="var(--fg)" stroke-width="3" fill="none"/>
+  <rect x="460" y="52" width="224" height="96" rx="16" fill="#087c73"/>
+  <g fill="white" font-size="24" text-anchor="middle">
+    <text x="148" y="108">Client</text>
+    <text x="572" y="108">Server</text>
+  </g>
+</svg>]=],
+  ["html-diagram"]=[=[<style>
+.stack { display:grid; gap:14px; padding:24px; text-align:center; }
+.layer { padding:22px; border-radius:14px; background:var(--accent); color:var(--bg); }
+</style>
+<div class="stack" data-height="340">
+  <div class="layer">Application</div>
+  <div class="layer">Kernel</div>
+  <div class="layer">Hardware</div>
+</div>]=]
+}
+local function addFigure(kind)
+  local c=context()
+  if c then insert(c,fence..kind.."\n"..figures[kind].."\n"..fence,false)
+  else warn(tr("請先開啟一般筆記。","Open a note first.")) end
+end
+local function defineFigure(kind)
+  codeWidget.define{language=kind,render=function(source)
+    local host=dom.div{}
+    local ok=pcall(function()
+      local theme=doc.documentElement.getAttribute("data-sb-theme") or ""
+      local folder=theme:find("CorgiSpace",1,true) and "CorgiSpace" or "KnowledgeBase"
+      local tools=js.importFromSpace("Library/Jonas/"..folder.."/export.js?v=fig1")
+      local launch=nil
+      local path="Library/Jonas/codex-studio.js"
+      local checked,exists=pcall(space.fileExists,path)
+      if checked and exists then
+        launch=function()
+          local prefix=win.location.pathname:match("^/[^/]+/") or "/"
+          js.importFromSpace(path).openStudio(system.getProfile().username,prefix)
+        end
+      end
+      tools.mountFigure(host,kind,source,tr("中","en")=="en",win.client,launch)
+    end)
+    if not ok then return widget.htmlBlock(dom.pre{dom.text(source)}) end
+    return widget.new{display="block",html=host,markdown=fence..kind.."\n"..source.."\n"..fence}
+  end}
+end
+defineFigure("svg")
+defineFigure("html-diagram")
+
 local function open()
   local c=context()
   if not c then return warn(tr("請先開啟一般筆記。","Open a note first.")) end
@@ -255,6 +305,8 @@ local function open()
   end
   local function section(title) panel.appendChild(dom.strong{dom.text(title)}) end
   section(tr("內容與排版","Content and layout"))
+  action(tr("SVG 向量圖","SVG diagram"),function() addFigure("svg") end)
+  action(tr("HTML + CSS 圖","HTML + CSS diagram"),function() addFigure("html-diagram") end)
   action(tr("雙欄排版","Two columns"),function() two(c) end)
   action(tr("同步區塊","Synced block"),function() sourcePicker(c) end)
   action(tr("模板中心","Templates"),function() templates(c) end)
@@ -265,7 +317,7 @@ local function open()
   action(tr("工作區版本歷史","Space history"),function() invokeNative("Revision: Space History") end)
   panel.showModal()
 end
-jonasEditorStudio={open=open}
+jonasEditorStudio={open=open,addFigure=addFigure}
 codeWidget.define{language="studio-columns",render=columns}
 view.define{name=commentsView,title=tr("留言","Comments"),command="Workspace: Comments",dock="rhs",content=comments}
 command.define{name="Workspace: Editor Studio",run=open}

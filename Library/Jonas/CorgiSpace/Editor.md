@@ -313,6 +313,11 @@ local function tableEdit(value,kind)
 end
 local function apply(kind)
   if not allowed() then return end
+  if kind=="svg" or kind=="html-diagram" then
+    if jonasEditorStudio and jonasEditorStudio.addFigure then jonasEditorStudio.addFigure(kind)
+    else warn(tr("請載入 Editor Studio","Load Editor Studio first")) end
+    return
+  end
   if kind=="undo" then editor.undo(); editor.focus(); return end
   if kind=="redo" then editor.redo(); editor.focus(); return end
   if kind=="indent" then editor.indentMore(); editor.focus(); return end
@@ -486,7 +491,7 @@ local function controls(p,compact,set)
   divider()
   add(dropdown("insert",tr("插入","Insert"),tr("插入","Insert"),{
     {tr("內容","Content"),{"image",tr("圖片","Image")},{"table",tr("表格","Table")},{"block",tr("程式碼區塊","Code block")},{"rule",tr("分隔線","Divider")}},
-    {tr("圖表","Charts"),{"diagram",tr("流程圖","Flowchart")},{"gantt",tr("甘特圖","Gantt chart")},{"mindmap",tr("心智圖","Mind map")},{"sequence",tr("時序圖","Sequence diagram")}},
+    {tr("圖表","Charts"),{"diagram",tr("流程圖","Flowchart")},{"gantt",tr("甘特圖","Gantt chart")},{"mindmap",tr("心智圖","Mind map")},{"sequence",tr("時序圖","Sequence diagram")},{"svg",tr("SVG 向量圖","SVG diagram")},{"html-diagram",tr("HTML + CSS 圖","HTML + CSS diagram")}},
     {tr("提示框","Callouts"),{"note",tr("資訊","Note")},{"warning",tr("警告","Warning")},{"error",tr("錯誤","Error")},{"success",tr("成功","Success")},{"important",tr("重點","Important")}},
     {tr("編輯表格","Edit table"),{"row",tr("新增列","Add row")},{"col",tr("新增欄","Add column")},{"dropRow",tr("移除末列","Remove last row")},{"dropCol",tr("移除末欄","Remove last column")}}
   }))

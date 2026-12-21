@@ -13,7 +13,10 @@ export async function checkPages(page,browser,pack){
   await icon.click()
   await tree.first().waitFor({state:'hidden'})
   console.log(pack,'tree toggle PASS')
-  const source='# Main\n[[Linked|Link]] [Other](Other.md) [[Library/Config]] [[Sample]] [[Missing]]\n\n`[[Skip]]`'
+  const source='# Main\n[[Linked|Link]] [Other](Other.md) [[Library/Config]] [[Sample]] [[Missing]]\n\n`[[Skip]]`' + [
+    '', '', '```svg', '<svg viewBox="0 0 60 30"><text x="2" y="15">Client</text></svg>', '```',
+    '', '```html-diagram', '<style>.layer{color:blue}</style><div class="layer">Application</div>', '```'
+  ].join('\n')
   await page.evaluate(text=>{
     const v=client.editorView
     v.dispatch({changes:{from:0,to:v.state.doc.length,insert:text}})
@@ -53,6 +56,11 @@ export async function checkPages(page,browser,pack){
     await visitor.goto(url)
     await visitor.locator('main details').first().waitFor({timeout:10000})
     const text=await visitor.locator('main').innerText()
+    const figures=visitor.locator('main img.diagram')
+    assert.equal(await figures.count(),2)
+    assert(await figures.evaluateAll(async imgs=>{for(const i of imgs){await i.decode();if(!i.src.startsWith('data:image/png;')||i.naturalWidth!==2160)return false}return true}))
+    assert.doesNotMatch(text,/Application|<svg|<style/)
+    console.log(pack,'visitor SVG and HTML diagram PNG only PASS')
     assert.match(text,/Child body/)
     assert.match(text,/Linked body/)
     assert.doesNotMatch(text,/EXCLUDED|PRIVATE/)

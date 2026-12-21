@@ -96,6 +96,7 @@ async function build(html,client,pele,opts) {
       pre.replaceWith(img)
     } catch { missing++; delete pre.dataset.diagram }
   }
+  await frozenFigures(root)
   const first=root.firstElementChild
   if (opts.title && !(first?.matches('h1') && first.textContent.trim()===opts.heading)) {
     const h=document.createElement('h1')
@@ -353,6 +354,7 @@ async function snapshot(html,client,pele,images,heading,attachments) {
     img.src=raster(decoded)
     for(const k of img.getAttributeNames()) if(k!=='src'&&k!=='style')img.removeAttribute(k)
   }
+  await frozenFigures(tree)
   const vectors=new WeakMap()
   for(const pre of tree.querySelectorAll('pre[data-diagram]')){
     pre.querySelectorAll('br').forEach(br=>br.replaceWith('\n'))
@@ -765,4 +767,298 @@ export async function openShare(client,page,source,html,pele,english=false,links
   document.body.append(dialog)
   dialog.showModal()
   await Promise.all([preview(),connect()])
+}
+
+
+// Authored diagrams never enter the document as markup. Build an allowlisted
+// XML image from an inert template, then display exclusively via <img>.
+const figureSelector='pre[data-lang="svg"],pre[data-lang="html-diagram"]'
+const svgNS='http://www.w3.org/2000/svg'
+const htmlNS='http://www.w3.org/1999/xhtml'
+const vectorTags=new Set('svg g path rect line circle ellipse polyline polygon text tspan title desc defs marker linearGradient radialGradient stop clipPath style'.split(' '))
+const vectorAttrs=new Set('viewBox preserveAspectRatio x y x1 y1 x2 y2 dx dy r rx ry cx cy fx fy width height d points fill fill-rule fill-opacity stroke stroke-width stroke-opacity stroke-linecap stroke-linejoin stroke-dasharray stroke-dashoffset opacity transform text-anchor dominant-baseline alignment-baseline font-size font-weight font-family font-style letter-spacing marker-start marker-mid marker-end refX refY markerWidth markerHeight markerUnits orient gradientUnits gradientTransform offset stop-color stop-opacity clip-path vector-effect'.split(' '))
+const layoutTags=new Set('style div span p strong b i em small section article main header footer aside h1 h2 h3 h4 h5 h6 ul ol li br hr pre code table thead tbody tr td th sub sup'.split(' '))
+function figureCheck(ok){if(!ok)throw Error('diagram')}
+function localPaint(value){
+  const rest=value.replace(/url\(\s*#[\w-]+\s*\)/gi,'').replace(/@(keyframes|media)\b/gi,'')
+  figureCheck(!/\\|\/\*|@|(?:url|src|image|image-set|paint|element|expression)\s*\(|javascript:|https?:|data:|blob:|[<>]/i.test(rest))
+}
+function figureXML(lang,source,dark){
+  figureCheck(['svg','html-diagram'].includes(lang)&&source.length<=64000&&source.trim()&&!/^\s*(?:~~~|\x60\x60\x60)|\$\{|<\?|<!doctype/i.test(source)&&!/(?:^|\n)[ \t]*(?:~~~|\x60\x60\x60)/.test(source))
+  const svg=lang==='svg'
+  const template=document.createElement('template')
+  template.innerHTML=source.trim()
+  const root=document.createElementNS(svgNS,'svg')
+  let count=0
+  function copy(node,depth=0){
+    figureCheck(depth<48&&++count<1500)
+    if(node.nodeType===3)return document.createTextNode(node.data)
+    if(node.nodeType===8)return document.createTextNode('')
+    const tag=node.localName
+    figureCheck(node.namespaceURI===(svg?svgNS:htmlNS)&&(svg?vectorTags:layoutTags).has(tag))
+    const el=document.createElementNS(svg?svgNS:htmlNS,tag)
+    for(const attr of node.attributes){
+      const {name,value}=attr
+      if(svg&&name==='xmlns'&&value===svgNS)continue
+      figureCheck(['class','id','style','aria-label','role'].includes(name)||(svg?vectorAttrs.has(name):['data-height','colspan','rowspan'].includes(name)))
+      localPaint(value)
+      el.setAttribute(name,value)
+    }
+    if(tag==='style')localPaint(node.textContent)
+    for(const child of node.childNodes)el.append(copy(child,depth+1))
+    return el
+  }
+  let w=960,h=540
+  if(svg){
+    const node=template.content.firstElementChild
+    figureCheck(node?.localName==='svg'&&template.content.childNodes.length===1)
+    const clean=copy(node)
+    const box=clean.getAttribute('viewBox')
+    if(box){
+      const nums=box.trim().split(/[\s,]+/).map(Number)
+      figureCheck(nums.length===4&&nums.every(Number.isFinite))
+      w=nums[2];h=nums[3]
+    }else{
+      w=Number(clean.getAttribute('width')||960)
+      h=Number(clean.getAttribute('height')||540)
+      clean.setAttribute('viewBox','0 0 '+w+' '+h)
+    }
+    for(const a of clean.attributes)root.setAttribute(a.name,a.value)
+    root.append(...clean.childNodes)
+  }else{
+    const body=document.createElementNS(htmlNS,'div')
+    body.setAttribute('style','box-sizing:border-box;width:100%;height:100%;overflow:hidden;font:24px/1.45 system-ui,sans-serif')
+    for(const node of template.content.childNodes)body.append(copy(node))
+    figureCheck(body.querySelector(':scope > :not(style)'))
+    h=Number(body.querySelector('[data-height]')?.getAttribute('data-height')||540)
+    const fo=document.createElementNS(svgNS,'foreignObject')
+    fo.setAttribute('width','960')
+    fo.setAttribute('height',String(h))
+    fo.append(body)
+    root.append(fo)
+    root.setAttribute('viewBox','0 0 960 '+h)
+  }
+  figureCheck(w>=1&&h>=1&&w<=8192&&h<=8192&&w/h<=16&&h/w<=8)
+  const scale=2160/Math.max(w,h)
+  root.setAttribute('width',String(Math.round(w*scale)))
+  root.setAttribute('height',String(Math.round(h*scale)))
+  const palette=document.createElementNS(svgNS,'style')
+  palette.textContent=':root{--bg:'+(dark?'#171b23':'#ffffff')+';--fg:'+(dark?'#e7edf8':'#172435')+';--accent:'+(dark?'#75ddd0':'#087c73')+';background:var(--bg);color:var(--fg);fill:var(--fg)}text{font-family:system-ui,sans-serif}'
+  root.prepend(palette)
+  return new XMLSerializer().serializeToString(root)
+}
+function figureDark(){
+  const rgb=getComputedStyle(document.body).color.match(/\d+/g)
+  return !!rgb&&Number(rgb[1])>148
+}
+function figureURL(xml){return 'data:image/svg+xml;charset=utf-8,'+encodeURIComponent(xml)}
+async function figurePNG(xml){
+  const image=new Image()
+  image.src=figureURL(xml)
+  await image.decode()
+  const canvas=document.createElement('canvas')
+  canvas.width=image.naturalWidth
+  canvas.height=image.naturalHeight
+  const ctx=canvas.getContext('2d')
+  ctx.drawImage(image,0,0)
+  return canvas.toDataURL('image/png')
+}
+function figureCode(pre){
+  const clone=pre.cloneNode(true)
+  clone.querySelectorAll('br').forEach(b=>b.replaceWith('\n'))
+  return clone.textContent.replaceAll('\u00a0',' ')
+}
+async function frozenFigures(tree){
+  for(const pre of tree.querySelectorAll(figureSelector)){
+    const img=new Image()
+    img.alt=pre.dataset.lang
+    img.className='diagram'
+    img.src=await figurePNG(figureXML(pre.dataset.lang,figureCode(pre),figureDark()))
+    pre.replaceWith(img)
+  }
+}
+export function readFigures(article,en){
+  for(const pre of article.querySelectorAll(figureSelector)){
+    const host=document.createElement('div')
+    mountFigure(host,pre.dataset.lang,figureCode(pre),en)
+    pre.replaceWith(host)
+  }
+}
+
+
+let figureObserver
+function figureRef(client,host,lang,source){
+  const view=client.editorView,doc=view.state.doc,page=client.currentName()
+  const line=doc.lineAt(view.posAtDOM(host,0))
+  const fence=line.text.trim().match(/^(\x60{3,}|~{3,})(svg|html-diagram)$/)
+  if(!fence||fence[2]!==lang||client.isReadOnlyMode())return
+  for(let n=line.number+1;n<=doc.lines;n++){
+    const end=doc.line(n)
+    if(end.text.trim()!==fence[1])continue
+    const from=line.to+1,to=end.from
+    if(doc.sliceString(from,to).trim()!==source.trim())return
+    const current=()=>view===client.editorView&&view.state.doc===doc&&page===client.currentName()&&!client.isReadOnlyMode()
+    return {current,apply:code=>view.dispatch({changes:{from,to,insert:code.trim()+'\n'},userEvent:'input.diagram'}),
+      select:()=>view.dispatch({selection:{anchor:line.from,head:end.to},scrollIntoView:true})}
+  }
+}
+export function mountFigure(host,lang,source,en=false,client,launch){
+  const tr=(zh,eng)=>en?eng:zh
+  const el=(tag,text='')=>{const e=document.createElement(tag);e.textContent=text;return e}
+  const label=lang==='svg'?'SVG':'HTML + CSS'
+  host.className='jes-figure'
+  host.contentEditable='false'
+  const ui=host.attachShadow({mode:'open'})
+  const css=el('style',[
+    ':host{display:block;white-space:normal;position:relative;margin:10px 0;font:14px/1.45 system-ui;color:var(--root-color,inherit)}',
+    'img{display:block;width:100%;height:auto;max-height:66vh;object-fit:contain;cursor:zoom-in}',
+    '.box{position:relative;border:1px solid #8884;border-radius:12px;overflow:hidden;background:var(--root-background-color,white)}',
+    'button,summary{cursor:pointer;list-style:none;background:var(--root-background-color,white);color:inherit;border:1px solid #8885;border-radius:8px;padding:6px 11px;font:inherit}',
+    'button:hover,summary:hover{background:color-mix(in srgb,var(--root-background-color,white) 85%,#888)}',
+    'summary{font-size:18px;line-height:1}details{position:absolute;right:9px;top:9px;z-index:4;text-align:right}summary::-webkit-details-marker{display:none}',
+    'nav{display:grid;min-width:150px;padding:5px;background:var(--root-background-color,white);border:1px solid #8884;border-radius:12px;box-shadow:0 4px 20px #0002}nav button{text-align:left;border:none}',
+    'dialog{color:inherit;background:var(--root-background-color,white);width:min(1100px,92vw);padding:14px;box-sizing:border-box;border:1px solid #8884;border-radius:14px}dialog::backdrop{background:#10182999}',
+    'dialog.full{width:100vw;max-width:100vw;height:100dvh;max-height:100dvh;border-radius:0}header{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin-bottom:12px}strong{margin-right:auto}',
+    'section:fullscreen{background:var(--root-background-color,white);max-height:none}section{overflow:auto;max-height:70dvh}.full section{max-height:88dvh}section img{max-height:none;max-width:none;cursor:auto}textarea{font:14px/1.5 monospace;width:100%;height:28vh;box-sizing:border-box;color:inherit;background:#8881;border:1px solid #8885;border-radius:8px;padding:10px}output{display:block;padding:8px;white-space:normal}'
+  ].join('\n'))
+  const box=el('div'),menu=el('details'),nav=el('nav'),summary=el('summary','⋯'),status=el('output')
+  box.className='box'
+  summary.setAttribute('aria-label',tr('圖形選單','Diagram menu'))
+  menu.append(summary)
+  if(!client)menu.append(nav)
+  ui.append(css,box,menu,status)
+  for(const name of ['mousedown','pointerdown','click','keydown'])ui.addEventListener(name,e=>e.stopPropagation())
+  const invalid=tr('圖形無法顯示，請檢查語法並移除外部資源或不支援的標籤。','Check diagram syntax and remove unsupported tags or resources.')
+  const stale=tr('筆記已變更，請重新開啟圖形。','Note changed. Reopen the diagram.')
+  function button(name,fn){
+    const b=el('button',name)
+    b.type='button'
+    b.onclick=async()=>{menu.open=false;const owner=b.getRootNode().host;if(owner?.popover)owner.hidePopover();try{await fn()}catch{status.textContent=tr('無法完成操作，請檢查圖形與瀏覽器支援。','Operation failed. Check the diagram and browser support.')}}
+    return b
+  }
+  const image=xml=>{
+    const i=el('img')
+    i.alt=label
+    i.src=figureURL(xml)
+    return i
+  }
+  const xml=()=>figureXML(lang,source,figureDark())
+  function show(dialog){
+    const owner=el('div')
+    owner.className='jes-figure-overlay'
+    const shadow=owner.attachShadow({mode:'open'})
+    shadow.append(css.cloneNode(true),dialog)
+    ;(host.closest('dialog')||document.body).append(owner)
+    dialog.onclose=()=>owner.remove()
+    dialog.showModal()
+  }
+  function zoom(){
+    const img=image(xml()),dialog=el('dialog'),head=el('header'),screen=el('section')
+    const percent=el('span','100%')
+    let scale=100
+    const resize=amount=>{scale=Math.max(25,Math.min(500,scale+amount));percent.textContent=scale+'%';img.style.width=scale+'%'}
+    head.append(el('strong',label),button('−',()=>resize(-25)),percent,button('+',()=>resize(25)),
+      button(tr('全螢幕','Full screen'),async()=>{
+        if(document.fullscreenElement)await document.exitFullscreen()
+        else if(document.fullscreenEnabled&&screen.requestFullscreen)await screen.requestFullscreen()
+        else dialog.classList.toggle('full')
+      }),button(tr('關閉','Close'),()=>dialog.close()))
+    screen.append(img)
+    dialog.append(head,screen)
+    show(dialog)
+  }
+  function render(){
+    try{
+      const img=image(xml())
+      img.onclick=zoom
+      img.onerror=()=>{status.textContent=invalid}
+      box.replaceChildren(img)
+      status.textContent=''
+    }catch{status.textContent=invalid}
+  }
+  render()
+  host.addEventListener('jes-redraw',render)
+  if(!figureObserver){
+    figureObserver=new MutationObserver(()=>{
+      document.querySelectorAll('.jes-figure').forEach(el=>el.dispatchEvent(new Event('jes-redraw')))
+    })
+    figureObserver.observe(document.documentElement,{attributes:true,attributeFilter:['data-sb-theme']})
+  }
+  menu.onmousedown=e=>e.preventDefault()
+  menu.ontoggle=()=>{if(menu.open&&!client)summary.focus()}
+  menu.onfocusout=e=>{if(!menu.contains(e.relatedTarget))menu.open=false}
+  nav.append(button(tr('放大檢視','Zoom'),zoom))
+  if(client){
+    // CodeMirror may replace the widget while the menu is open.
+    let captured
+    summary.onclick=event=>{
+      event.preventDefault()
+      captured=figureRef(client,host,lang,source)
+      const rect=summary.getBoundingClientRect()
+      const owner=el('div')
+      owner.className='jes-figure-actions'
+      owner.popover='auto'
+      owner.style.cssText='position:fixed;margin:0;padding:0;border:0;background:transparent;inset:auto;max-height:90vh;overflow:auto'
+      owner.style.left=Math.max(6,Math.min(innerWidth-185,rect.right-170))+'px'
+      owner.style.top=Math.max(6,Math.min(innerHeight-220,rect.bottom+4))+'px'
+      owner.attachShadow({mode:'open'}).append(css.cloneNode(true),nav)
+      document.body.append(owner)
+      owner.addEventListener('toggle',e=>{if(e.newState==='closed')owner.remove()})
+      owner.showPopover()
+    }
+    function target(){
+      const ref=captured?.current()?captured:null
+      if(!ref)client.ui.flashNotification(stale,"warning")
+      return ref
+    }
+    nav.append(button(tr('編輯原始碼','Edit source'),async()=>{
+      const ref=target()
+      if(!ref)return
+      const dialog=el('dialog'),head=el('header'),field=el('textarea'),screen=el('section'),error=el('output')
+      field.value=source
+      field.spellcheck=false
+      field.setAttribute('aria-label',label)
+      let ticket=0
+      const preview=async()=>{
+        const n=++ticket
+        try{
+          const img=image(figureXML(lang,field.value,figureDark()))
+          await img.decode()
+          if(ticket!==n)return false
+          screen.replaceChildren(img)
+          error.textContent=''
+          return true
+        }catch{if(ticket===n){screen.replaceChildren();error.textContent=invalid}return false}
+      }
+      field.oninput=preview
+      head.append(el('strong',label),button(tr('取消','Cancel'),()=>dialog.close()),button(tr('套用','Apply'),async()=>{
+        if(!await preview())return
+        if(!ref.current()){error.textContent=stale;return}
+        dialog.close()
+        ref.apply(field.value)
+      }))
+      dialog.append(head,field,error,screen)
+      show(dialog)
+      field.focus()
+      await preview()
+    }))
+    if(typeof launch==='function')nav.append(button(tr('用 Codex 修改','Edit with Codex'),async()=>{
+      const ref=target()
+      if(!ref)return
+      await launch()
+      const studio=document.getElementById('sb-codex')
+      if(!ref.current()){status.textContent=stale;return}
+      if(!studio?.prepareDiagram?.()){
+        client.ui.flashNotification(tr('請先完成目前的 Codex 操作，並確認側欄支援圖形編輯。','Finish the current action and check Codex support.'),'warning')
+        return
+      }
+      ref.select()
+    }))
+  }
+  for(const type of ['SVG','PNG'])nav.append(button(tr('下載 ','Download ')+type,async()=>{
+    const a=el('a')
+    a.download='diagram.'+type.toLowerCase()
+    a.href=type==='SVG'?figureURL(xml()):await figurePNG(xml())
+    a.click()
+  }))
 }

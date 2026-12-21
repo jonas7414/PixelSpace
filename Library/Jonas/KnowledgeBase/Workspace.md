@@ -116,7 +116,7 @@ local function enhance(article)
   local blocks=article.querySelectorAll("pre")
   for i=0,blocks.length-1 do
     local pre=blocks.item(i)
-    if not app.decorate or pre.getAttribute("data-lang")~="mermaid" then
+    if pre.getAttribute("data-lang")~="svg" and pre.getAttribute("data-lang")~="html-diagram" and (not app.decorate or pre.getAttribute("data-lang")~="mermaid") then
       local code=pre.querySelector("code") or pre
       local raw=code.textContent
       local lang=(code.className or ""):match("language%-([^%s]+)") or "code"
@@ -243,7 +243,7 @@ if event and event.listen then
     if not saved or not e then return end
     local name=type(e.data)=="table" and e.data[2] and e.data[2].name or e.data
     if name~=saved.page then return end
-    local tools=js.importFromSpace("Library/Jonas/KnowledgeBase/export.js?v=bundle2-"..app.version)
+    local tools=js.importFromSpace("Library/Jonas/KnowledgeBase/export.js?v=fig1-"..app.version)
     tools.syncSaved(js.window.client,saved.page,saved.text,function()
       return shareRender(saved.page,saved.text)
     end,app.english)
@@ -257,7 +257,7 @@ function app.shareNote()
   end
   local source=editor.getText()
   local ok=pcall(function()
-    local tools=js.importFromSpace("Library/Jonas/KnowledgeBase/export.js?v=bundle2-"..app.version)
+    local tools=js.importFromSpace("Library/Jonas/KnowledgeBase/export.js?v=fig1-"..app.version)
     local canShare,data=pcall(shareRender,page,source)
     if not canShare then data={} end
     if page~=editor.getCurrentPage() or source~=editor.getText() then return flash(tr("筆記已變更，請重試。","Note changed. Try again.")) end
@@ -288,7 +288,7 @@ function app.exportNote()
   local ok=pcall(function()
     local source=editor.getText()
     local base="Library/Jonas/KnowledgeBase/"
-    local tools=js.importFromSpace(base.."export.js")
+    local tools=js.importFromSpace(base.."export.js?v=fig1")
     local html=markdown.markdownToHtml(exportMarkdown(source,page))
     local pele=nil
     if html:find('data-lang="mermaid"',1,true) then pele=app.flowEngine() end
@@ -305,6 +305,12 @@ function app.readMode(other)
     local content=dom.article{class="psw-article",contenteditable="false"}
     content.appendChild(markdown.renderToDom(text))
     enhance(content)
+    if content.querySelector('pre[data-lang="svg"],pre[data-lang="html-diagram"]') then
+      local ok=pcall(function()
+        js.importFromSpace("Library/Jonas/KnowledgeBase/export.js?v=fig1").readFigures(content,tr("中","en")=="en")
+      end)
+      if not ok then flash(tr("圖形載入失敗，保留原始碼。","Diagram unavailable.")) end
+    end
     if app.decorate then app.decorate(content,text) end
     return content
   end
