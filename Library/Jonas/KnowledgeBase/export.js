@@ -89,21 +89,27 @@ async function build(html,client,pele,opts) {
     img.replaceWith(document.createTextNode('〔'+(img.alt || '未嵌入圖片')+'〕'))
   }
   for (const pre of root.querySelectorAll('pre[data-diagram]')) {
-    pre.querySelectorAll('br').forEach(br=>br.replaceWith('\n'))
+    const source=figureCode(pre)
     try {
-      const {svg}=pele.render(pre.textContent.replaceAll('\u00a0',' '))
-      const img=document.createElement('img')
+      const {svg}=pele.render(source)
+      const img=new Image()
       img.alt='Mermaid'
       img.src='data:image/svg+xml;charset=utf-8,'+encodeURIComponent(svg)
+      // A malformed SVG may only fail during decode, including in print preview.
+      await img.decode()
       pre.replaceWith(img)
-    } catch { missing++; delete pre.dataset.diagram }
+    } catch {
+      missing++
+      pre.textContent=source
+      delete pre.dataset.diagram
+    }
   }
   for(const pre of root.querySelectorAll('pre[data-lang]')){
     if(!groovyLang.test(pre.dataset.lang))continue
     pre.textContent=figureCode(pre)
     paintGroovy(pre)
   }
-  await frozenFigures(root)
+  missing+=await frozenFigures(root,{keepSource:true})
   const first=root.firstElementChild
   if (opts.title && !(first?.matches('h1') && first.textContent.trim()===opts.heading)) {
     const h=document.createElement('h1')
@@ -928,14 +934,24 @@ function figureCode(pre){
   clone.querySelectorAll('br').forEach(b=>b.replaceWith('\n'))
   return clone.textContent.replaceAll('\u00a0',' ')
 }
-async function frozenFigures(tree){
+async function frozenFigures(tree,{keepSource=false}={}){
+  let missing=0
   for(const pre of tree.querySelectorAll(figureSelector)){
-    const img=new Image()
-    img.alt=pre.dataset.lang
-    img.className='diagram'
-    img.src=await figurePNG(figureXML(pre.dataset.lang,figureCode(pre),figureDark()))
-    pre.replaceWith(img)
+    const source=figureCode(pre)
+    try{
+      const img=new Image()
+      img.alt=pre.dataset.lang
+      img.className='diagram'
+      img.src=await figurePNG(figureXML(pre.dataset.lang,source,figureDark()))
+      pre.replaceWith(img)
+    }catch(error){
+      // Only local export has a confirmation step for including raw source.
+      if(!keepSource)throw error
+      pre.textContent=source
+      missing++
+    }
   }
+  return missing
 }
 export function readFigures(article,en){
   for(const pre of article.querySelectorAll(figureSelector)){

@@ -14,7 +14,7 @@ for(const theme of ['KnowledgeBase','CorgiSpace']){
  const requests=[]
  await p.route('**/*',r=>{requests.push(r.request().resourceType());r.abort()})
  const src=fs.readFileSync('Library/Jonas/'+theme+'/export.js','utf8')
- await p.evaluate(async({src,samples})=>{
+ const printable=await p.evaluate(async({src,samples})=>{
   const module=await import(URL.createObjectURL(new Blob([src+'\nexport {figureXML,figurePNG,snapshot,build}'],{type:'text/javascript'})))
   const check=(ok,label)=>{if(!ok)throw Error(label)}
   const article=document.createElement('article')
@@ -44,13 +44,57 @@ for(const theme of ['KnowledgeBase','CorgiSpace']){
   check(snap.split('data:image/png;').length===3&&!snap.includes('Application')&&!snap.includes('svg+xml'),'frozen')
   const output=await module.build(html,null,null,{filename:'Synthetic',images:true})
   check(JSON.stringify(output).split('data:image/png;').length===3,'export')
+  // Bad diagrams must not stop later figures or leak markup into the document.
+  const invalid='<pre data-lang="svg">&lt;svg&gt;<br>&lt;script&gt;bad()&lt;/script&gt;&lt;/svg&gt;</pre>'
+  const badLayout='<pre data-lang="html-diagram">&lt;iframe&gt;&lt;/iframe&gt;</pre>'
+  const brokenMermaid='<pre data-lang="mermaid">broken</pre>'
+  const mixed='<p>Before</p>'+article.firstChild.outerHTML+invalid+badLayout+brokenMermaid+article.lastChild.outerHTML+'<p>After</p>'
+  let printable
+  for(const pdf of [false,true]){
+    const pele={render:()=>({svg:'invalid XML'})}
+    const result=await module.build(mixed,null,pele,{filename:'Mixed',images:true,pdf,size:'A4',scale:100})
+    const doc=new DOMParser().parseFromString(result.output,'text/html')
+    if(pdf)printable=result.output
+    check(result.missing===3,'count each bad diagram')
+    check(doc.body.firstChild.textContent==='Before'&&doc.body.lastChild.textContent==='After','preserve surrounding text')
+    check(doc.images.length===2&&[...doc.images].every(img=>img.src.startsWith('data:image/png;')),'keep both good diagrams')
+    check(!doc.querySelector('script,iframe,svg'),'fallback is inert')
+    const blocks=[...doc.querySelectorAll('pre')].map(x=>x.textContent)
+    check(blocks.length===3&&blocks[0]==='<svg>\n<script>bad()</script></svg>'&&blocks[1]==='<iframe></iframe>'&&blocks[2]==='broken','preserve sources in order')
+  }
+  let rejected=false
+  try{await module.snapshot(invalid,null,null,true,'Synthetic',new Map())}catch(e){rejected=e.message==='diagram'}
+  check(rejected,'public share must never fall back to raw diagram source')
+  const client={currentName:()=>'Mixed',editorView:{state:{doc:'Synthetic'}}}
+  const pele={render:()=>({svg:'<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20"><circle r="5"/></svg>'})}
+  module.openExport(client,'Mixed','Synthetic',invalid+'<pre data-lang="mermaid">valid</pre><p>After</p>',pele)
   module.readFigures(article,false)
   for(const [lang,text] of [['svg','<svg onload="x()"></svg>'],['svg','<svg><image href="https://example.invalid/"/></svg>'],['svg','<svg><foreignObject/></svg>'],['html-diagram','<iframe></iframe>'],['html-diagram','<style>@import "bad";</style><div>test</div>'],['html-diagram','<div style="background:url(https://example.invalid)">test</div>'],['html-diagram','<div onclick="x()">test</div>'],['html-diagram','<script>x()</script>'],['svg','<svg><style>text{fill:u\\72l(bad)}</style></svg>']]){
    let denied=false
    try{module.figureXML(lang,text,false)}catch{denied=true}
    check(denied,'disallowed content')
   }
+  return printable
  },{src,samples})
+ const dialog=p.locator('dialog.ps-export')
+ await dialog.locator('select[name=format]').selectOption('HTML')
+ await dialog.locator('[type=submit]').click()
+ await dialog.getByText('仍要匯出',{exact:true}).waitFor()
+ assert.match(await dialog.locator('[role=status]').innerText(),/^1 /)
+ const saved=p.waitForEvent('download')
+ await dialog.getByText('仍要匯出',{exact:true}).click()
+ const html=fs.readFileSync(await (await saved).path(),'utf8')
+ assert.match(html,/&lt;script&gt;bad/)
+ assert.match(html,/data:image\/svg\+xml/)
+ assert.match(html,/<p>After<\/p>/)
+ const print=await browser.newPage()
+ await print.route('**/*',r=>{requests.push(r.request().resourceType());r.abort()})
+ await print.setContent(printable)
+ await print.evaluate(()=>Promise.all([...document.images].map(img=>img.decode())))
+ const pdf=await print.pdf({preferCSSPageSize:true})
+ assert.equal(pdf.subarray(0,5).toString(),'%PDF-')
+ await print.close()
+ console.log(theme,'mixed diagram fallback, HTML download, Chromium PDF, strict sharing PASS')
  for(const f of await p.locator('.jes-figure').all()){
   await f.locator('img').click()
   await p.getByText('+',{exact:true}).click()
