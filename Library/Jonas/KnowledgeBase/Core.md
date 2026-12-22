@@ -178,7 +178,12 @@ function app.extraEdit(kind,s,commit)
     else replace(s,'<span class="psx-'..kind..'">'..s.value..'</span>') end
   elseif kind=="arrange" then arrange(s)
   elseif kind=="resize" then resize(s)
-  elseif kind=="fold" then replace(s,"\n<details>\n<summary>標題</summary>\n\n"..s.value.."\n\n</details>\n")
+  elseif kind=="fold" then
+    local prefix=(s.a>0 and s.text:sub(s.a,s.a)~="\n" and "\n" or "").."- ▸ "
+    local title=tr("標題","Title")
+    local body=s.value~="" and "\n  - "..s.value:gsub("\n","\n    ") or ""
+    local suffix=(s.b<#s.text and s.text:sub(s.b+1,s.b+1)~="\n" and "\n" or "")
+    app.replaceChecked(s,s.a,s.b,prefix..title..body..suffix,#prefix,#prefix+#title)
   elseif kind=="chart" then
     local options=dom.div{class="psw-row ps-chart-picker"}
     local box

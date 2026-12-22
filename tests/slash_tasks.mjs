@@ -51,7 +51,7 @@ export async function checkTasks(p) {
   await p.keyboard.press('Enter')
   await p.keyboard.press('Enter')
   await slash('toggle','摺疊區塊')
-  await wait(/<details>/)
+  await wait(/- ▸ 標題/)
   console.log('done, checklist, toggle PASS')
   await p.keyboard.press('Control+End')
   await p.keyboard.press('Enter')

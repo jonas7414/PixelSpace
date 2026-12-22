@@ -53,6 +53,7 @@ export function mount(client,signal,english=false){
   const view=client.editorView,page=client.currentName()
   if(!view||client.isReadOnlyMode())return
   const tr=(zh,en)=>english?en:zh
+  mountToggles(client,view,signal,tr)
   const layer=document.createElement('div'),marker=document.createElement('div')
   layer.className='ps-block-handles'
   marker.className='ps-block-drop'
@@ -266,4 +267,100 @@ export function mount(client,signal,english=false){
     layer.remove()
   },{once:true})
   schedule()
+}
+
+// Use SilverBullet's list folding so the body remains editable Markdown.
+function mountToggles(client,view,signal,tr){
+  const prefix=/^( *)- ▸ /
+  const buttons=new Map()
+  let frame
+  const valid=()=>!signal.aborted&&client.editorView===view&&!view.state.readOnly&&!client.isReadOnlyMode()
+  function child(line){
+    const doc=view.state.doc
+    const next=line.number<doc.lines&&doc.line(line.number+1)
+    const indent=prefix.exec(line.text)[1]+'  '
+    return next&&next.text.startsWith(indent)&&next.text.trim()?next:null
+  }
+  function enterBody(line){
+    const indent=prefix.exec(line.text)[1]+'  '
+    const next=child(line)
+    if(next){
+      const start=next.from+indent.length
+      view.dispatch({selection:{anchor:start+(next.text.slice(indent.length).startsWith('- ')?2:0)},scrollIntoView:true})
+    }else{
+      const insert='\n'+indent+'- '
+      view.dispatch({changes:{from:line.to,insert},selection:{anchor:line.to+insert.length},scrollIntoView:true,userEvent:'input'})
+    }
+    view.focus()
+  }
+  function fold(line){
+    if(!child(line))return enterBody(line)
+    view.dispatch({selection:{anchor:line.to}})
+    view.focus()
+    client.clientSystem.localSyscall('editor.toggleFold',[]).catch(()=>
+      client.ui.flashNotification(tr('無法切換摺疊。','Could not toggle list.'),'warning'))
+  }
+  function update(){
+    frame=0
+    const seen=new Set()
+    const box=view.scrollDOM.getBoundingClientRect()
+    if(valid())for(const el of view.contentDOM.querySelectorAll('.cm-line.sb-line-li')){
+      if(!el.textContent.includes('▸'))continue
+      const line=view.state.doc.lineAt(view.posAtDOM(el)),match=prefix.exec(line.text)
+      if(!match)continue
+      const at=view.coordsAtPos(line.from+match[1].length+2,1)
+      if(!at)continue
+      seen.add(el)
+      let button=buttons.get(el)
+      if(!button){
+        button=document.createElement('button')
+        button.type='button'
+        button.className='ps-toggle-arrow'
+        button.onmousedown=e=>e.preventDefault()
+        button.onclick=()=>{
+          if(!valid()||!view.contentDOM.contains(el))return
+          const current=view.state.doc.lineAt(view.posAtDOM(el))
+          if(prefix.test(current.text))fold(current)
+        }
+        buttons.set(el,button)
+        document.body.append(button)
+      }
+      el.classList.add('ps-toggle-line')
+      const open=child(line)!==null&&!el.querySelector('.cm-foldPlaceholder')
+      button.setAttribute('aria-expanded',String(open))
+      button.title=child(line)?tr('展開或收合','Expand or collapse')+' · Ctrl/⌘ + Enter':tr('新增內容','Add content')
+      button.setAttribute('aria-label',tr('切換摺疊 ','Toggle ')+line.text.slice(match[0].length))
+      button.style.left=(at.left-7)+'px'
+      button.style.top=((at.top+at.bottom)/2-11)+'px'
+      button.hidden=at.top<box.top||at.bottom>box.bottom||at.left<box.left||at.left>box.right
+    }
+    for(const [el,b] of buttons)if(!seen.has(el)){
+      el.classList.remove('ps-toggle-line')
+      b.remove()
+      buttons.delete(el)
+    }
+  }
+  function schedule(){if(!frame)frame=requestAnimationFrame(update)}
+  const observer=new MutationObserver(schedule)
+  observer.observe(view.contentDOM,{childList:true,subtree:true,characterData:true})
+  const resize=new ResizeObserver(schedule)
+  resize.observe(view.contentDOM)
+  window.addEventListener('scroll',schedule,{capture:true,signal})
+  signal.addEventListener('abort',()=>{observer.disconnect();resize.disconnect();cancelAnimationFrame(frame);update()},{once:true})
+  schedule()
+  view.contentDOM.addEventListener('keydown',e=>{
+    if(!valid()||e.key!=='Enter'||e.isComposing||view.composing||e.altKey||e.shiftKey||e.defaultPrevented||e.target!==view.contentDOM)return
+    const {doc,selection}=view.state
+    if(selection.ranges.length!==1||!selection.main.empty)return
+    const line=doc.lineAt(selection.main.head),match=prefix.exec(line.text)
+    if(!match)return
+    const el=view.domAtPos(line.to,-1).node.parentElement?.closest('.cm-line.sb-line-li')
+    if(!el||view.dom.querySelector('.cm-tooltip-autocomplete'))return
+    const toggle=e.ctrlKey||e.metaKey
+    if(!toggle&&selection.main.head!==line.to)return
+    e.preventDefault()
+    e.stopImmediatePropagation()
+    if(toggle||el.querySelector('.cm-foldPlaceholder'))return fold(line)
+    enterBody(line)
+  },{capture:true,signal})
 }

@@ -16,7 +16,7 @@ document.body.appendChild=function(el)
 end
 do
   writeMock("abc"); perform("blue"); assert(docText=='<span class="psx-blue">abc</span>')
-  writeMock("abc"); slash[ownerName.."-fold"](); assert(docText:find("<details>",1,true))
+  writeMock("abc"); slash[ownerName.."-fold"](); assert(docText:find("- ▸ 標題",1,true) and docText:find("abc",1,true))
   for index,header in ipairs({"flowchart LR","gantt","mindmap","sequenceDiagram"}) do
     writeMock("keep"); slash[ownerName.."-chart"]()
     assert(docText=="keep" and #dialog[2]==4)

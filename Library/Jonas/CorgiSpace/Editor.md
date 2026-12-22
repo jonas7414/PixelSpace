@@ -691,13 +691,13 @@ local function mount()
       if ctrl.signal.aborted then return end
       if win.CSS and win.CSS.highlights then
         local loaded=pcall(function()
-          local syntax=js.importFromSpace(themePath.."export.js?v=groovy1")
+          local syntax=js.importFromSpace(themePath.."export.js?v=toggle1")
           if not ctrl.signal.aborted then syntax.mountGroovy(win.client.editorView,ctrl.signal) end
         end)
         if not loaded and not ctrl.signal.aborted then warn(tr("Groovy 上色載入失敗。","Could not load Groovy highlighting.")) end
       end
       local loaded=pcall(function()
-        local blocks=js.importFromSpace(themePath.."block-drag.js?v=hover1-"..(corgiSpace.version or "2.6.29"))
+        local blocks=js.importFromSpace(themePath.."block-drag.js?v=toggle1-"..(corgiSpace.version or "2.6.29"))
         if not ctrl.signal.aborted then blocks.mount(win.client,ctrl.signal,corgiSpace.english) end
       end)
       if not loaded and not ctrl.signal.aborted then warn(tr("區塊拖曳工具載入失敗。","Could not load block handles.")) end
@@ -815,6 +815,11 @@ end
 ::highlight(ps-groovy-comment) { color:var(--editor-code-comment-color,#626670); }
 ::highlight(ps-groovy-call) { color:var(--editor-code-variable-color,#205d91); }
 ::highlight(ps-groovy-type) { color:var(--editor-code-typename-color,#286757); }
+.ps-toggle-line .cm-list-bullet {visibility:hidden}
+.ps-toggle-arrow {position:fixed;z-index:41;width:22px;height:22px;border:0;border-radius:5px;padding:0;background:var(--root-background-color,Canvas);color:var(--root-color,CanvasText);cursor:pointer}
+.ps-toggle-arrow::before {content:"";display:block;margin:auto;width:0;height:0;border:5px solid transparent;border-left:7px solid currentColor;border-right:0}
+.ps-toggle-arrow[aria-expanded=true]::before {transform:rotate(90deg)}
+.ps-toggle-arrow:hover {color:var(--ui-accent-color)}
 .ps-block-grip {position:fixed;z-index:42;width:22px;height:22px;border:none;padding:0;border-radius:5px;background:transparent;color:var(--subtle-color);cursor:grab;touch-action:none;opacity:0}
 .ps-block-grip::before {content:"";display:block;margin:auto;width:10px;height:15px;background:radial-gradient(circle,currentColor 1.4px,transparent 1.6px) 0 0/5px 5px}
 .ps-block-grip.ps-active {opacity:1;background:#8595a829;color:var(--root-color)}

@@ -14,7 +14,7 @@ export async function checkPages(page,browser,pack){
   await tree.first().waitFor({state:'hidden'})
   console.log(pack,'tree toggle PASS')
   const source='# Main\n[[Linked|Link]] [Other](Other.md) [[Library/Config]] [[Sample]] [[Missing]]\n\n`[[Skip]]`' + [
-    '', '', '```groovy', 'def x = 42 // example', '```',
+    '', '', '- ▸ Steps', '  - Toggle body', '', '```groovy', 'def x = 42 // example', '```',
     '', '', '```svg', '<svg viewBox="0 0 60 30"><text x="2" y="15">Client</text></svg>', '```',
     '', '```html-diagram', '<style>.layer{color:blue}</style><div class="layer">Application</div>', '```'
   ].join('\n')
@@ -69,7 +69,12 @@ export async function checkPages(page,browser,pack){
     assert.match(text,/Child body/)
     assert.match(text,/Linked body/)
     assert.doesNotMatch(text,/EXCLUDED|PRIVATE/)
-    assert.equal(await visitor.locator('main details').count(),2)
+    const toggle=visitor.locator('main li details summary').filter({hasText:'Steps'})
+    await toggle.click({timeout:5000})
+    assert.equal(await visitor.getByText('Toggle body',{exact:true}).isVisible(),false)
+    await toggle.click()
+    assert.equal(await visitor.getByText('Toggle body',{exact:true}).isVisible(),true)
+    assert.equal(await visitor.locator('main details').count(),3)
     page.once('dialog',d=>d.accept())
     await dialog.getByText('撤銷',{exact:true}).click()
     await dialog.getByText('已撤銷',{exact:true}).waitFor()

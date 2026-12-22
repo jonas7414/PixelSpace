@@ -2,6 +2,20 @@
 const root=document.querySelector('main')
 const hex=bytes=>Array.from(new Uint8Array(bytes),n=>n.toString(16).padStart(2,'0')).join('')
 // shared paper start
+function toggleLists(root){
+  for(const li of root.querySelectorAll('ul > li')){
+    const title=li.firstElementChild
+    if(!title?.matches('span,p')||!title.firstChild?.nodeValue?.startsWith('▸ '))continue
+    const details=document.createElement('details'),summary=document.createElement('summary')
+    title.firstChild.deleteData(0,2)
+    summary.append(...title.childNodes)
+    title.remove()
+    details.open=true
+    details.append(summary,...li.childNodes)
+    li.style.listStyle='none'
+    li.append(details)
+  }
+}
 const groovyLang=/^(groovy|jenkinsfile|gradle)$/i
 const groovyKeywords=new Set(('as assert break case catch class const continue def default do else enum extends false finally for goto if implements import in instanceof interface native new non-sealed null package permits private protected public record return sealed static strictfp super switch synchronized this throw throws trait transient true try var volatile while yield abstract final void boolean byte char double float int long short').split(' '))
 const groovyDSL=new Set(('pipeline agent any none stages stage steps script environment parameters options tools triggers post when parallel matrix node sh echo checkout withCredentials input build always success failure unstable aborted cleanup plugins repositories dependencies implementation testImplementation tasks id').split(' '))
@@ -97,6 +111,7 @@ function present(root,data,pack){
   root.style.fontSize=size+'px'
   root.style.setProperty('--paper-gap',size*1.4+'px')
   const note=render(data.note)
+  toggleLists(note)
   for(const image of note.querySelectorAll('img.diagram')){
     const frame=document.createElement('div')
     frame.className='paper-chart'
