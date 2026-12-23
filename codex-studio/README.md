@@ -35,3 +35,28 @@ node check.mjs /path/to/updated.js
 只對信任的本機側欄執行測試。check.mjs 會載入指定程式並驗證技能選取、提示長度與不同模式。安裝前先備份該 Space 的 Library/Jonas/codex-studio.js。更新後重新整理，從「AI → Codex」開啟側欄，測試選取、取消及編輯預覽。
 
 技能來源為 skills/指令名稱/SKILL.md，候選順序與搜尋別名在 skills_build.py，介面在 slash.js 和 slash.css。修改後請從原始檔重新建置。選單只在訊息開頭出現。技能不會授予筆記權限，也不會自動送出。
+
+## 側欄區塊升級
+
+已有 13 個斜線技能的側欄可套用 inline.patch。先複製原檔到儲存庫外的空目錄，在該目錄執行下列指令。每個 Space 分別處理，僅使用信任的本機版本。若檢查失敗請停止，不要強制套用。
+
+```sh
+studio=/path/to/PixelSpace/codex-studio
+cp codex-studio.js original.js
+git apply --check "$studio/inline.patch" &&
+git apply "$studio/inline.patch" &&
+node --input-type=module --check < codex-studio.js &&
+node "$studio/check-inline.mjs" original.js codex-studio.js
+```
+
+## 在目前筆記插入區塊
+
+1. 將游標放到想插入的位置，或選取參考文字。先等筆記自動儲存。
+2. 在 Codex Studio 選「插入區塊」，連接目前 Space 的 MCP，輸入要求或使用 / 技能。
+3. 新區塊會插在游標行或選取範圍最後一行的下方。選取文字只作參考，會保留在筆記內。沒有選取時，只把該行前 600 個 UTF-16 單位作為筆記上下文傳給 Codex。MCP 仍會讀取筆記以核對版本。
+4. 在編輯器旁的預覽卡檢查建議，按「套用」或「取消」。捲動後可按「定位預覽」。預覽不改動筆記，僅顯示基本標題、清單與程式碼，圖表和動畫顯示原始碼。筆記有變更時重新提出要求。
+5. 要替換文字時選「編輯」。目前頁面支援逐處瀏覽建議，套用會一次提交全部修改。其他筆記與新筆記仍由側欄預覽。
+
+非空白頁使用 MCP edit 和 dryRun，插入位置由側欄決定。完全空白的既有頁面無法提供 oldText，改用帶 ifRevision 的 write。遇到無法唯一定位的重複文字、程式碼圍欄內或 MCP 回傳截斷的頁面會停止。
+
+一般對話最多帶入最近 10 輪。短問題優先使用約 4,000 字元的訊息預算，過長的歷史會節錄。本次問題會完整保留。後端仍會在完整回覆生成後才交付訊息。
