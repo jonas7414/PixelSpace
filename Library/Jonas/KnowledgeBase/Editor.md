@@ -788,7 +788,7 @@ local function mount()
         if ctrl.signal.aborted then return end
         if win.CSS and win.CSS.highlights then
           local loaded=pcall(function()
-            local syntax=js.importFromSpace(themePath.."export.js?v=groovy2")
+            local syntax=js.importFromSpace(themePath.."export.js?v=2.6.30")
             if not ctrl.signal.aborted then syntax.mountGroovy(win.client.editorView,ctrl.signal) end
           end)
           if not loaded and not ctrl.signal.aborted then warn(tr("Groovy 上色載入失敗。","Could not load Groovy highlighting.")) end

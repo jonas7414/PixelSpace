@@ -23,6 +23,13 @@ for name,api,owner in [('KnowledgeBase','jonasKB','pixelspace'),('CorgiSpace','c
     assert name+'/'+asset in manifest['files']
     assert hashlib.sha256((lib/name/asset).read_bytes()).hexdigest()=='a5157aee9e6db970c53181f26010a5d5fa3334c95e875634ac6593443ac4e3ef'
     src=(lib/name/'Editor.md').read_text()
+    # ESM uses the full URL as its cache key. Reading, editing and sharing
+    # must reference the same module, including its query string.
+    workspace=(lib/name/'Workspace.md').read_text()
+    version=re.search(r'app.version="([0-9.]+)"',workspace)[1]
+    for text in [src,workspace]:
+        assert set(re.findall(r'export[.]js([^"]*)"',text))=={'?v='+version}
+
     lua=re.search(r'```space-lua\n(.*?)\n```',src,re.S)[1]
     css=re.search(r'```space-style\n(.*?)\n```',src,re.S)[1]
     assert css.count('{')==css.count('}') and 'overflow-x:auto' in css
