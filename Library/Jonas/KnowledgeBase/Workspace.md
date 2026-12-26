@@ -1195,22 +1195,30 @@ function app.settings(customize,initial)
 end
 
 local function heatmap(rows)
-  local counts={}
-  for _,row in ipairs(rows) do
-    if type(row.lastModified)=="string" then
-      local day=row.lastModified:sub(1,10)
-      counts[day]=(counts[day] or 0)+1
+  local grid=dom.div{class="psw-heat"}
+  local function fill()
+    local counts={}
+    for _,row in ipairs(rows) do
+      if type(row.lastModified)=="string" then
+        local day=row.lastModified:sub(1,10)
+        counts[day]=(counts[day] or 0)+1
+      end
+    end
+    local now=os.time()
+    for i=55,0,-1 do
+      local day=os.date("%Y-%m-%d",now-i*86400)
+      local n=counts[day] or 0
+      local label=day.." · "..n.." 篇"
+      local level=math.min(n,4)
+      grid.appendChild(dom.button{type="button",title=label,["aria-label"]=label,
+        class="psw-level-"..level,onclick=function() editor.flashNotification(label) end})
     end
   end
-  local grid=dom.div{class="psw-heat"}
-  local now=os.time()
-  for i=55,0,-1 do
-    local day=os.date("%Y-%m-%d",now-i*86400)
-    local n=counts[day] or 0
-    local label=day.." · "..n.." 篇"
-    local level=math.min(n,4)
-    grid.appendChild(dom.button{type="button",title=label,["aria-label"]=label,
-      class="psw-level-"..level,onclick=function() editor.flashNotification(label) end})
+  -- Build the 56 buttons only when this section approaches the viewport.
+  if jonasWorkspaceKit and jonasWorkspaceKit.lazy and js and js.window and js.window.IntersectionObserver then
+    jonasWorkspaceKit.lazy(grid,fill)
+  else
+    fill()
   end
   return dom.div{dom.h2{tr("筆記最後更新","Note activity")},dom.small{tr("近 56 天 · 每篇只計最新一次，左上最早，右下今天","Last 56 days · Last edit per note, oldest first")},grid}
 end
@@ -1445,7 +1453,7 @@ function app.rememberHome(notes,folders)
   end)
 end
 
-local function startLoading(page)
+local function startLoading(page,cached)
   local win=js.window
   local doc=win.document
   local col=doc and doc.getElementById("sb-editor")
@@ -1463,7 +1471,15 @@ local function startLoading(page)
     state.requested=true
     if state.show then state.show() end
   end
-  local row=dom.div{id=id,class="psw-row psw-home-loading",label,btn(tr("立即顯示","Show now"),request)}
+  local row
+  if cached then
+    row=dom.div{id=id,class="psw-row psw-home-loading",role="status",tr("載入首頁…","Loading dashboard…")}
+  else
+    row=dom.div{id=id,class="psw-row psw-home-loading",label,btn(tr("立即顯示","Show now"),request)}
+  end
+  -- Only system:ready has checked both the home path and its marker.
+  -- Inline adapters also show progress but must not displace their source.
+  if cached~=nil then row.setAttribute("data-ps-home-reserve","true") end
   local observer,timer
   local function stop()
     if loading~=state then return end
@@ -1480,7 +1496,7 @@ local function startLoading(page)
   row.addEventListener("ps-retire",stop,{once=true})
   observer=js.new(win.MutationObserver,function()
     if loading~=state then return end
-    if win.client.currentName()~=page or col.querySelector(".jkb-dashboard:not(.psw-home-preview) .jfi") then
+    if win.client.currentName()~=page or col.querySelector(".jkb-dashboard:not(.psw-home-preview) .psw-layout-root") then
       stop()
     elseif state.preview then
       -- Core clears the slot before the indexed view has finished rendering.
@@ -1502,6 +1518,7 @@ local function startLoading(page)
     if not state.show or win.client.currentName()~=page then stop() else request() end
   end,10000)
   state.timer=timer
+  if cached then return state end
   win.requestAnimationFrame(function()
     if loading~=state then return end
     local old=clientStore.get(countsKey)
@@ -1611,18 +1628,18 @@ if event and event.listen then
   end}
 end
 -- Prime a marked home before the first widget rebuild. Ordinary pages,
--- inline dashboards and warm clients do not need a progress row.
+-- inline dashboards and pages with custom content keep their normal flow.
 if event and event.listen then
   event.listen{name="system:ready",run=function()
     local win=js and js.window
     local client=win and win.client
-    if not client or client.fullIndexCompleted~=false then return end
+    if not client or client.widgetReadyDispatched then return end
     local page=editor.getCurrentPage()
     if not matchHome(page) then return end
     local source=editor.getText()
     if type(source)=="string" and source:find(homeMarker,1,true)
        and not source:find("%$%{%s*[%w_]+%.dashboard%s*%(") then
-      startLoading(page)
+      startLoading(page,client.fullIndexCompleted==true)
     end
   end}
 end
@@ -1840,7 +1857,12 @@ dialog.ps-export {box-sizing:border-box;width:min(410px,94vw);max-height:90dvh;p
 .jfi-more:is(:hover,:focus-visible),.jfi-add:is(:hover,:focus-visible) { outline:1px solid var(--ui-accent-color); }
 .psw-row,.psw-chip { display:flex; align-items:center; gap:4px; min-width:0; }
 .psw-row { padding:5px 0; flex-wrap:wrap; font:500 13px/1.5 system-ui,sans-serif; color:var(--root-color); }
+/* The progress row belongs only to a marked home. Its removal also
+   releases the reserved viewport on navigation, fallback or failure. */
+#sb-editor:has(> .psw-home-loading[data-ps-home-reserve]) { position:relative; }
+#sb-editor:has(> .psw-home-loading[data-ps-home-reserve]) .sb-page-slot-page-top:not(:has(.jkb-dashboard)) { min-height:calc(100dvh - 56px) !important; }
 #sb-editor > .psw-home-loading { flex:none; padding:8px 14px; gap:10px; }
+#sb-editor > .psw-home-loading[data-ps-home-reserve] { position:absolute; inset:0 auto auto 0; z-index:4; }
 #sb-editor > .psw-home-loading::before { content:""; width:12px; height:12px; background:var(--ui-accent-color); border-radius:3px; }
 .psw-row button { flex:none; border:1px solid var(--ui-surface-border-color); border-radius:6px; padding:6px 10px; background:var(--panel-background-color); color:inherit; font:inherit; cursor:pointer; }
 .psw-row button:hover,.psw-row button:focus-visible { outline:2px solid var(--ui-accent-color); outline-offset:-2px; }
@@ -1915,6 +1937,7 @@ dialog.ps-export {box-sizing:border-box;width:min(410px,94vw);max-height:90dvh;p
 .psw-layout strong,.psw-clock strong { margin-right:auto; font-variant-numeric:tabular-nums; }
 .psw-layout-root { min-width:0; }
 .psw-heat { display:grid; grid-template-rows:repeat(7,1fr); grid-auto-flow:column; gap:4px; max-width:300px; margin:12px 0 18px; }
+.psw-heat:empty { min-height:clamp(92px, 30vw, 173px); }
 .psw-heat button { aspect-ratio:1.6; min-width:0; padding:0; cursor:pointer; border:1px solid var(--ui-surface-border-color); border-radius:3px; background:var(--ui-accent-color); }
 .psw-heat button.psw-level-0 { background:var(--panel-background-color); }
 .psw-level-1 { opacity:.35; }

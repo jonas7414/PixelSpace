@@ -48,6 +48,43 @@ do
   body=nil
   assert(home.content()==nil and reads==0)
   body=marker
+  do
+    local win=js.window
+    local oldNew,oldMO,oldQuery,oldSet,oldClear=js.new,win.MutationObserver,col.querySelector,win.setTimeout,win.clearTimeout
+    local change,expire,loaded
+    win.MutationObserver={}
+    js.new=function(ctor,cb)
+      assert(ctor==win.MutationObserver)
+      change=cb
+      return {observe=function() end,disconnect=function() end}
+    end
+    col.querySelector=function(sel) return loaded and sel:find("psw-layout-root",1,true) end
+    win.setTimeout=function(fn) expire=fn;return 17 end
+    win.clearTimeout=function() end
+    win.client={widgetReadyDispatched=false,fullIndexCompleted=true,currentName=function() return page end}
+    events["system:ready"]()
+    local row=col[#col]
+    assert(row and row.class=="psw-row psw-home-loading" and row.isConnected and row["data-ps-home-reserve"]=="true","marked warm home should reserve space")
+    loaded=true
+    change()
+    assert(not row.isConnected,"hidden folders must not block loader removal")
+    loaded=false
+    events["system:ready"]()
+    row=col[#col]
+    page="Ordinary"
+    change()
+    assert(not row.isConnected,"leaving the home must release the space")
+    local count=#col
+    events["system:ready"]()
+    assert(#col==count,"ordinary notes must not reserve space")
+    page=pkg
+    events["system:ready"]()
+    row=col[#col]
+    expire()
+    assert(not row.isConnected,"failed dashboard must release the space")
+    js.new,win.MutationObserver,col.querySelector,win.setTimeout,win.clearTimeout=oldNew,oldMO,oldQuery,oldSet,oldClear
+    win.client=nil
+  end
   js.window.client={widgetReadyDispatched=false}
   assert(home.content()==nil and reads==0,"avoid rendering into pre-rebuild host")
   js.window.client.widgetReadyDispatched=true

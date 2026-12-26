@@ -315,6 +315,18 @@ do
     local replacement=layout()[4]
     for _,run in ipairs(callbacks) do run() end
     assert(observed==1 and #mounted==2 and mounted[1]==first and mounted[2]==replacement)
+    local oldIO=js.window.IntersectionObserver
+    js.window.IntersectionObserver={}
+    local wake
+    jonasWorkspaceKit.lazy=function(node,load)
+      assert(node.class=="psw-heat" and #node==0)
+      wake=load
+    end
+    local grid=layout()[5][3]
+    assert(#grid==0 and wake,"below-fold activity grid should wait")
+    wake()
+    assert(#grid==56 and grid[56].title==date.." · 2 篇")
+    js.window.IntersectionObserver=oldIO
     jonasWorkspaceKit,js.importFromSpace,js.window.requestAnimationFrame,js.window.client=prevKit,prevImport,prevFrame,prevClient
     print("PASS: mobile board remount without another intersection")
   end
