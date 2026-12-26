@@ -118,8 +118,13 @@ local function enhance(article)
     local pre=blocks.item(i)
     if pre.getAttribute("data-lang")~="svg" and pre.getAttribute("data-lang")~="html-diagram" and (not app.decorate or pre.getAttribute("data-lang")~="mermaid") then
       local code=pre.querySelector("code") or pre
-      local raw=code.textContent
-      local lang=(code.className or ""):match("language%-([^%s]+)") or "code"
+      local source=code.cloneNode and code.cloneNode(true) or code
+      if source.querySelectorAll then
+        local breaks=source.querySelectorAll("br")
+        for j=0,breaks.length-1 do breaks.item(j).replaceWith(dom.text("\n")) end
+      end
+      local raw=source.textContent
+      local lang=pre.getAttribute("data-lang") or (code.className or ""):match("language%-([^%s]+)") or "code"
       local gutter=dom.span{class="psw-nums",hidden="hidden",["aria-hidden"]="true"}
       pre.before(dom.div{class="psw-row psw-code",dom.strong{dom.text(lang)},
         btn(tr("行號","Line numbers"),function()
@@ -130,7 +135,16 @@ local function enhance(article)
           end
           gutter.hidden=not gutter.hidden
         end),
-        btn(tr("複製","Copy"),function() editor.copyToClipboard(raw) end)})
+        btn(tr("複製","Copy"),function() editor.copyToClipboard(raw) end),
+        btn(tr("換行","Wrap"),function()
+          if pre.hasAttribute("data-jsd-wrap") then pre.removeAttribute("data-jsd-wrap")
+          else pre.setAttribute("data-jsd-wrap","") end
+        end),
+        btn(tr("放大","Expand"),function()
+          local ok,tools=pcall(js.importFromSpace,"Library/Jonas/study-desk.js?v=1")
+          if ok and tools and tools.codeView then tools.codeView(raw,lang,app.english)
+          else flash(tr("程式碼工具未載入。","Code tools unavailable.")) end
+        end)})
       pre.prepend(gutter)
     end
   end
@@ -1460,6 +1474,11 @@ function app.tabs(signal)
     item(tr("管理本頁","Manage page"),function() app.pageMenu(active) end)
     item(tr("目錄","Outline"),app.outline)
     item(tr("閱讀","Read"),app.readMode)
+    if jonasWorkspaceKit then
+      item(tr("參考側欄 · 筆記與 PDF","Reference pane · Notes & PDF"),jonasWorkspaceKit.reference)
+      item(tr("多篇問答","Research notes"),jonasWorkspaceKit.research)
+      if writableSpace() then item(tr("批次歸檔","Archive folder"),jonasWorkspaceKit.archive) end
+    end
     item(tr("並排閱讀","Split reading"),app.compare)
     item(tr("快速搜尋","Quick find"),app.quickFind)
     if jonasWorkspaceKit and jonasWorkspaceKit.health then item(tr("同步與版本","Sync & history"),jonasWorkspaceKit.health) end
@@ -1960,6 +1979,8 @@ dialog.ps-export {box-sizing:border-box;width:min(410px,94vw);max-height:90dvh;p
 .psw-article pre { overflow:auto; }
 .psw-reading .psw-code { position:static; justify-content:flex-end; }
 .psw-code strong { margin-right:auto; }
+.psw-reading pre[data-jsd-wrap],.psw-reading pre[data-jsd-wrap] code {white-space:pre-wrap;overflow-wrap:anywhere;}
+.psw-reading pre[data-jsd-wrap] .psw-nums {display:none;}
 .psw-nums { float:left; user-select:none; opacity:.55; padding-right:1em; }
 .psw-article pre,.psw-article pre code { white-space:pre; line-height:1.6; }
 .psw-article img { cursor:zoom-in; }

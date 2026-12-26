@@ -60,3 +60,15 @@ node "$studio/check-inline.mjs" original.js codex-studio.js
 非空白頁使用 MCP edit 和 dryRun，插入位置由側欄決定。完全空白的既有頁面無法提供 oldText，改用帶 ifRevision 的 write。遇到無法唯一定位的重複文字、程式碼圍欄內或 MCP 回傳截斷的頁面會停止。
 
 一般對話最多帶入最近 10 輪。短問題優先使用約 4,000 字元的訊息預算，過長的歷史會節錄。本次問題會完整保留。後端仍會在完整回覆生成後才交付訊息。
+
+## 逐段審查
+
+適用於已套用 inline.patch 的側欄。先將各 Space 的側欄檔案複製到各自不受 Git 追蹤的私有工作目錄，再執行以下命令。請使用同一個 Space 的來源與目的檔，保留原檔以便回滾。產物含站台專屬設定，不要提交到主題儲存庫。
+
+```sh
+python3 -I -B "$studio/review_build.py" codex-studio.js reviewed.js
+node --input-type=module --check < reviewed.js
+node "$studio/check-review.mjs" < reviewed.js
+```
+
+建置工具拒絕覆蓋既有輸出、重複升級或未辨識的預覽流程。測試需設定 CHROMIUM 並安裝 Playwright，僅供信任的本機程式碼使用。測試使用合成建議及模擬 MCP。審查只適用於既有筆記的編輯模式，新建與游標插入保留原流程。

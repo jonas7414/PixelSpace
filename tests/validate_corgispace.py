@@ -25,7 +25,7 @@ assert manifest["tags"] == "meta/library"
 for package, mobile in (("CorgiSpace", "CorgiSpaceMobile.md"), ("KnowledgeBase", "PixelSpaceMobile.md")):
     folder = lib.parent / package
     listed = front(folder.with_suffix(".md"))["files"]
-    shared = {mobile, "save-status.js", "database-studio.js", "workspace-hub.js", "WorkspaceKit.md", "EditorStudio.md"}
+    shared = {mobile, "save-status.js", "database-studio.js", "workspace-hub.js", "study-desk.js", "WorkspaceKit.md", "EditorStudio.md"}
     expected = shared | {f"{package}/{p.name}" for p in folder.iterdir() if p.suffix in {".md", ".js"}}
     assert len(listed) == len(set(listed)), f"Duplicate file in {package}"
     assert set(listed) == expected, (package, expected ^ set(listed))

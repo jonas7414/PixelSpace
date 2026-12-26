@@ -12,7 +12,7 @@ import {chromium} from 'playwright'
 import {installHomeProbe,readHomeProbe} from './home_probe.mjs'
 import {checkBlocks} from './block_drag.mjs'
 
-const hub=process.env.HUB_TEST==='1'?await import('./workspace_hub.mjs'):null
+const hub=process.env.HUB_TEST==='2'?await import('./study_desk.mjs'):process.env.HUB_TEST==='1'?await import('./workspace_hub.mjs'):null
 const host='127.0.0.1', port=Number(process.env.TEST_PORT||19739)
 const rounds=Number(process.env.P1_RECONNECTS||0)
 assert(Number.isSafeInteger(rounds)&&rounds>=0,'expected a nonnegative repeat count')
@@ -56,7 +56,7 @@ function prepare(){
     if(hub){
       space.revisions=i?'disabled':'managed'
       fs.mkdirSync(path.join(root,'Databases/Example'),{recursive:true})
-      hub.addHubFixtures(write,pack,fence)
+      hub.addHubFixtures(write,pack,fence,root)
     }
     write('Test.md','Sample '+i+'\n')
     write('Other.md','Temporary\n')

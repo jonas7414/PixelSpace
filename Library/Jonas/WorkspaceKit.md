@@ -300,6 +300,20 @@ local function hub(health)
   end
   tools.openHub(win.client,tr("中","en")=="en",health,include,pagesWithTag)
 end
+local function desk(mode)
+  local ok,tools=pcall(js.importFromSpace,"Library/Jonas/study-desk.js?v=1")
+  if not ok or not tools or not tools.openDesk then
+    editor.flashNotification(tr("請確認已安裝參考工具。","Check Study Desk installation."),"warning")
+    return
+  end
+  tools.openDesk(win.client,tr("中","en")=="en",mode,win.client.getIndexRef().path)
+end
+function kit.reference() desk("reference") end
+function kit.research() desk("research") end
+function kit.archive() desk("archive") end
+command.define{name="Workspace: Reference pane",run=kit.reference}
+command.define{name="Workspace: Research notes",run=kit.research}
+command.define{name="Workspace: Archive folder",requireMode="rw",run=kit.archive}
 function kit.search() hub(false) end
 function kit.health() hub(true) end
 command.define{name="Workspace: Unified Search",opensInput=true,key="Ctrl-Alt-k",mac="Cmd-Alt-k",run=kit.search}
@@ -313,6 +327,31 @@ if win.client and win.client.systemReady then connect() end
 ```
 
 ```space-style
+#sb-main:has(> #jsd-reference) #sb-editor { min-width:0; }
+.jsd { font:14px/1.55 var(--ui-font); color:var(--root-color); background:var(--root-background-color); box-sizing:border-box; padding:14px; overflow-wrap:anywhere; }
+dialog.jsd { border:1px solid var(--ui-surface-border-color); border-radius:16px; width:min(720px,95vw); max-height:86dvh; overflow:auto; }
+dialog.jsd::backdrop { background:#0005; }
+#jsd-reference { flex:0 0 var(--pane,40%); min-width:0; overflow:auto; border-inline-start:1px solid var(--ui-surface-border-color); }
+.jsd-row { display:flex; gap:8px; align-items:center; flex-wrap:wrap; margin-block:6px; }
+.jsd-row strong { flex:1; min-width:70px; }
+.jsd :is(input,button) { min-width:0; font:inherit; color:inherit; background:var(--subtle-background-color); border:1px solid var(--ui-surface-border-color); padding:6px 10px; border-radius:8px; }
+.jsd input:not([type=checkbox]) { flex:1 1 96px; }
+.jsd button { cursor:pointer; text-align:start; }
+.jsd button:hover { border-color:var(--ui-accent-color); }
+.jsd button:disabled { opacity:.5; cursor:default; }
+.jsd-list { overflow:auto; max-height:32dvh; }
+#jsd-reference .jsd-list { max-height:65dvh; }
+.jsd-list :is(button,label) { display:block; width:100%; padding:7px; background:transparent; box-sizing:border-box; }
+.jsd :is(pre,.jsd-answer) { white-space:pre-wrap; overflow-wrap:anywhere; padding:10px; line-height:1.7; }
+.jsd-view pre { max-height:40dvh; overflow:auto; }
+#jsd-reference pre { max-height:65dvh; font-family:inherit; }
+#jsd-reference object { width:100%; height:55dvh; }
+.jsd-answer:not(:empty) { border-inline-start:3px solid var(--ui-accent-color); }
+@media(max-width:760px) {
+  #jsd-reference { position:fixed; inset:auto 0 0; height:var(--pane,42%); border-top:1px solid var(--ui-surface-border-color); z-index:30; }
+  #jsd-reference object { height:32dvh; }
+}
+@media print { #jsd-reference { display:none; } }
 .jwk-files.jwh { width:min(720px,94vw); }
 .jwh .jwk-row strong { font-size:15px; overflow-wrap:anywhere; }
 .jwh-results { overflow:auto; max-height:53dvh; overscroll-behavior:contain; }
