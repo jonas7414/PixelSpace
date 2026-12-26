@@ -1,0 +1,2250 @@
+diff --git a/client/boot.ts b/client/boot.ts
+index cb4e9e1ac4f869e377866d8a6eb2616691df5a9f..795ecc5cfc65dd2e9b98974086734c0a32d1e387 100644
+--- a/client/boot.ts
++++ b/client/boot.ts
+@@ -9,6 +9,7 @@ import { loadBootFiles } from "./boot_fetch.ts";
+ import { Client } from "./client.ts";
+ import type { Config } from "./config.ts";
+ import { initLogger } from "./lib/logger.ts";
++import { captureFirstEdit } from "./lib/timing_report.ts";
+ import { logoutInProgress } from "./logout.ts";
+ import { waitForLogout } from "./logout_state.ts";
+ import {
+@@ -21,11 +22,11 @@ import { exportKey, importKey } from "@silverbulletmd/silverbullet/lib/crypto";
+ import { BoxProxy } from "./lib/box_proxy.ts";
+ import type { BootConfig } from "./types/ui.ts";
+ import "./debug.ts";
++import { configureIcons, loadIcons } from "../plug-api/ui/icons/registry.ts";
+ import { hideBootIndicator } from "./lib/boot_indicator.ts";
+ import { recordMark } from "./lib/perf.ts";
+ import { bootBlocks } from "./tooling.ts";
+ import { bootToolingCache } from "./tooling_cache.ts";
+-import { configureIcons, loadIcons } from "../plug-api/ui/icons/registry.ts";
+ import {
+   fetchTooling,
+   resolveBootTooling,
+@@ -258,11 +259,19 @@ safeRun(async () => {
+         ),
+       })
+       .then((registration) => {
++        // A browser policy can block registration despite exposing the API.
++        // Do not touch encryption or assume a version handshake in this case.
++        if (!registration) {
++          console.warn("Service worker registration unavailable");
++          return;
++        }
+         console.log("Service worker registered...");
+
+         // Send the shared encryption key before configuration initializes the
+         // encrypted data store for this prefix.
+-        void configureWorker(registration);
++        void configureWorker(registration).catch(() =>
++          console.error("Could not configure the service worker"),
++        );
+
+         registration.addEventListener("updatefound", () => {
+           const newWorker = registration.installing;
+@@ -282,7 +291,8 @@ safeRun(async () => {
+             });
+           }
+         });
+-      });
++      })
++      .catch(() => console.warn("Service worker registration failed"));
+   } else {
+     console.info("Service worker disabled.");
+   }
+@@ -306,6 +316,7 @@ safeRun(async () => {
+     }, 1000);
+   }
+   globalThis.client = client;
++  captureFirstEdit(document.getElementById("sb-root")!);
+   clientProxy.setTarget(client);
+   try {
+     await client.init(encryptionKey);
+diff --git a/client/client.ts b/client/client.ts
+index 961717c89daf69dbc39dfb7cebfc5e4827859a32..efa4fe22b36960979ccfcc9e4414fba6d7262d59 100644
+--- a/client/client.ts
++++ b/client/client.ts
+@@ -47,10 +47,10 @@ import {
+ } from "./codemirror/widgets/render_settle.ts";
+ import type { Config } from "./config.ts";
+ import { ContentManager } from "./content_manager.ts";
++import { openClientKv } from "./data/client_kv.ts";
+ import { Augmenter } from "./data/data_augmenter.ts";
+ import { DataStore } from "./data/datastore.ts";
+ import { EncryptedKvPrimitives } from "./data/encrypted_kv_primitives.ts";
+-import { openClientKv } from "./data/client_kv.ts";
+ import type { KvPrimitives } from "./data/kv_primitives.ts";
+ import { DataStoreMQ } from "./data/mq.datastore.ts";
+ import { ObjectIndex } from "./data/object_index.ts";
+@@ -360,6 +360,7 @@ export class Client {
+     // ready: the entries are queryable while `ensureFullIndex` waits for
+     // sync + version confirmation. See `ObjectIndex.isIndexAvailable`.
+     this.fullIndexCompleted = await this.objectIndex.isIndexAvailable();
++    if (this.fullIndexCompleted) recordMark("sb:index-cached");
+
+     // Results of expressions an edit removed must not linger until the next
+     // page switch
+diff --git a/client/client_system.test.ts b/client/client_system.test.ts
+index b53c9ceea9790a183f0e85fe4927f19c2157d981..07b5317d3ac76779d32a1795852b5af23f1aee13 100644
+--- a/client/client_system.test.ts
++++ b/client/client_system.test.ts
+@@ -161,3 +161,19 @@ test("file changes also fire per-file events", async () => {
+   await hook.dispatchEvent("file:deleted", "Note.md");
+   expect(seen).toEqual(["changed", "changed"]);
+ });
++
++test("commands can arrive before UI and editor initialization", () => {
++  const commands = new Map<string, Command>();
++  const viewDispatch = vi.fn();
++  const dispatch = vi.fn();
++  const client: any = {};
++  const update = () =>
++    (ClientSystem.prototype as any).updateCommands.call({ client }, commands);
++  expect(update).not.toThrow();
++  client.ui = { viewDispatch };
++  update();
++  expect(viewDispatch).toHaveBeenCalledWith({ type: "update-commands", commands });
++  client.editorView = { dispatch };
++  update();
++  expect(dispatch).toHaveBeenCalledTimes(1);
++});
+diff --git a/client/client_system.ts b/client/client_system.ts
+index 1591fb930624f012777428c2ac65cd43d6491b48..d52d3e7759d9f434176a396619a1b193a9b44492 100644
+--- a/client/client_system.ts
++++ b/client/client_system.ts
+@@ -228,17 +228,7 @@ export class ClientSystem {
+     );
+     setViewDefaults(resolveViewDefaults(this.client.config));
+     this.commandHook.on({
+-      commandsUpdated: (commandMap) => {
+-        this.client.ui?.viewDispatch({
+-          type: "update-commands",
+-          commands: commandMap,
+-        });
+-        this.client.editorView.dispatch({
+-          effects: this.client.commandKeyHandlerCompartment?.reconfigure(
+-            createCommandKeyBindings(this.client),
+-          ),
+-        });
+-      },
++      commandsUpdated: (commandMap) => this.updateCommands(commandMap),
+     });
+
+     this.slashCommandHook = new SlashCommandHook(this.client);
+@@ -574,6 +564,7 @@ export class ClientSystem {
+    * decorations.
+    */
+   public async afterIndexCompleted() {
++    if (!this.client.fullIndexCompleted) recordMark("sb:index-ready");
+     this.client.fullIndexCompleted = true;
+     this.pageScopes.clear();
+     await this.client.adoptIndexedPageList();
+@@ -591,4 +582,15 @@ export class ClientSystem {
+     this.client.widgetCache.clearPrewarm();
+     this.client.rebuildEditorState({ rerenderWidgets: true });
+   }
++
++  private updateCommands(commands: Map<string, Command>) {
++    this.client.ui?.viewDispatch({ type: "update-commands", commands });
++    // A throttled command update may arrive during initSpace or theme load.
++    // createEditorState installs the current bindings on first mount.
++    this.client.editorView?.dispatch({
++      effects: this.client.commandKeyHandlerCompartment?.reconfigure(
++        createCommandKeyBindings(this.client),
++      ),
++    });
++  }
+ }
+diff --git a/client/codemirror/decoration_regions.ts b/client/codemirror/decoration_regions.ts
+index 2816db756d4e3bd8dc77f3676d2cc0ad51bfb764..f687516f18319fc4a44c163c2bda5ed76855b0bd 100644
+--- a/client/codemirror/decoration_regions.ts
++++ b/client/codemirror/decoration_regions.ts
+@@ -1,4 +1,5 @@
+ import { Language, syntaxTree } from "@codemirror/language";
++import { setDiagnosticsEffect } from "@codemirror/lint";
+ import {
+   Annotation,
+   type EditorState,
+@@ -157,7 +158,18 @@ function computeDirtyRegions(tr: Transaction): DirtyRegion[] | null {
+     tr.effects.length > 0
+       ? !!parseProgress && tr.effects.every((e) => e.is(parseProgress))
+       : !!tr.annotation(parsedFurther);
+-  if (tr.effects.length > 0 && !parseOnly) return null;
++  // Publishing lint results only updates the lint extension's own state.
++  // Other effects and empty refresh transactions still invalidate the page.
++  if (tr.effects.length > 0 && !parseOnly) {
++    if (
++      !tr.docChanged &&
++      !tr.selection &&
++      tr.effects.every((e) => e.is(setDiagnosticsEffect)) &&
++      syntaxTree(tr.startState) === syntaxTree(tr.state)
++    )
++      return [];
++    return null;
++  }
+   const { startState, state } = tr;
+   const oldTree = syntaxTree(startState);
+   const newTree = syntaxTree(state);
+diff --git a/client/codemirror/lint.test.ts b/client/codemirror/lint.test.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..f446cc1427a78b2bf1302ea47a99c5d29def6393
+--- /dev/null
++++ b/client/codemirror/lint.test.ts
+@@ -0,0 +1,41 @@
++import { setDiagnosticsEffect } from "@codemirror/lint";
++import { EditorState, StateEffect } from "@codemirror/state";
++import { expect, test, vi } from "vitest";
++import { parse } from "../markdown_parser/parse_tree.ts";
++import { extendedMarkdownLanguage } from "../markdown_parser/parser.ts";
++import { dirtyRegions } from "./decoration_regions.ts";
++import { parseForLint } from "./lint.ts";
++
++test("sliced lint agrees with ordinary Markdown parsing", async () => {
++  const text = "# A\r\n\n[[中文]]\n\n~~~js\nlet a=1\n~~~\n".repeat(1050);
++  expect(await parseForLint(text, () => true)).toEqual(
++    parse(extendedMarkdownLanguage, text),
++  );
++});
++test("obsolete lint stops on the first yield", async () => {
++  const now = vi
++    .spyOn(performance, "now")
++    .mockReturnValueOnce(0)
++    .mockReturnValue(20);
++  try {
++    expect(await parseForLint("a\n\n".repeat(16000), () => false)).toBeNull();
++  } finally {
++    now.mockRestore();
++  }
++});
++test("only isolated lint effects reuse unchanged regions", () => {
++  const s = EditorState.create({ doc: "test" });
++  const effect = setDiagnosticsEffect.of([]);
++  expect(dirtyRegions(s.update({ effects: effect }))).toEqual([]);
++  expect(
++    dirtyRegions(
++      s.update({ effects: [effect, StateEffect.define<number>().of(1)] }),
++    ),
++  ).toBeNull();
++  expect(
++    dirtyRegions(
++      s.update({ effects: effect, changes: { from: 0, insert: "a" } }),
++    ),
++  ).toBeNull();
++  expect(dirtyRegions(s.update({}))).toBeNull();
++});
+diff --git a/client/codemirror/lint.ts b/client/codemirror/lint.ts
+index a0652d5b7c1ec83e310f39a10fbea045a464bab5..0a2f0fca74e6b8977a372912682412461dbfc727 100644
+--- a/client/codemirror/lint.ts
++++ b/client/codemirror/lint.ts
+@@ -1,24 +1,51 @@
+ import { type Diagnostic, linter } from "@codemirror/lint";
+ import { StateEffect } from "@codemirror/state";
+-import type { Client } from "../client.ts";
+-import { parse } from "../markdown_parser/parse_tree.ts";
+-import { extendedMarkdownLanguage } from "../markdown_parser/parser.ts";
+ import type {
+   LintDiagnostic,
+   LintEvent,
+ } from "@silverbulletmd/silverbullet/type/client";
++import type { Client } from "../client.ts";
++import { lezerToParseTree, parse } from "../markdown_parser/parse_tree.ts";
++import { extendedMarkdownLanguage } from "../markdown_parser/parser.ts";
+
+ /** Signals the linter to re-run even when the document hasn't changed. */
+ export const refreshLintEffect = StateEffect.define<null>();
+
++// Allow typing and navigation to supersede a long lint parse. Keep the
++// original lint grammar, including its handling of CR and fenced blocks.
++export async function parseForLint(text: string, current: () => boolean) {
++  if (text.length < 32768) return parse(extendedMarkdownLanguage, text);
++  const source = text.replaceAll("\r", "");
++  const parser = extendedMarkdownLanguage.parser.startParse(source);
++  let start = performance.now();
++  for (;;) {
++    const tree = parser.advance();
++    if (tree) return lezerToParseTree(source, tree.topNode);
++    if (performance.now() - start < 6) continue;
++    const scheduler = (globalThis as { scheduler?: { yield(): Promise<void> } })
++      .scheduler;
++    if (scheduler?.yield) await scheduler.yield();
++    else await new Promise<void>((resolve) => setTimeout(resolve, 0));
++    if (!current()) return null;
++    start = performance.now();
++  }
++}
++
+ export function plugLinter(client: Client) {
+   return linter(
+     async (view): Promise<Diagnostic[]> => {
++      const doc = view.state.doc;
++      const name = client.currentName();
++      const current = () =>
++        client.editorView === view &&
++        view.state.doc === doc &&
++        client.currentName() === name;
+       const text = view.state.sliceDoc();
+-      const tree = parse(extendedMarkdownLanguage, text);
++      const tree = await parseForLint(text, current);
++      if (!tree || !current()) return [];
+       const results: LintDiagnostic[] = (
+         await client.dispatchAppEvent("editor:lint", {
+-          name: client.currentName(),
++          name,
+           pageMeta: client.currentPageMeta(),
+           tree,
+           text,
+diff --git a/client/codemirror/syntax/baked_section.ts b/client/codemirror/syntax/baked_section.ts
+index ec5a40d344ade8b32939a257f778168f8ea31259..c18eb63227106f233724dc67c4e37bfe7aec9cf8 100644
+--- a/client/codemirror/syntax/baked_section.ts
++++ b/client/codemirror/syntax/baked_section.ts
+@@ -14,8 +14,8 @@ import {
+ } from "../../baked_sections/regions.ts";
+ import type { Client } from "../../client.ts";
+ import {
+-  togglePopupMenu,
+   type PopupEntry,
++  togglePopupMenu,
+ } from "../../components/popup_menu.ts";
+ import {
+   decoratorStateField,
+@@ -28,6 +28,7 @@ import {
+   widgetMenusInMargin,
+ } from "../widgets/block_menu.ts";
+ import { moreIcon, widgetActionIcon } from "../widgets/widget_menu.ts";
++import { possibleLineMarker } from "./line_marker.ts";
+
+ export type BakedActionId = "update" | "edit" | "copy" | "unbake";
+
+@@ -166,12 +167,17 @@ class BakedHeaderWidget extends WidgetType {
+   }
+ }
+
++const mayHaveBakedSection = possibleLineMarker((text) =>
++  text.includes("<!--#lua"),
++);
++
+ /**
+  * Baked sections as the parser sees them: an opening marker paired with the
+  * next closing one. Markers in code blocks aren't marker nodes, so they never
+  * pair; an opener with no closer yet (still being typed) is left alone.
+  */
+ export function bakedSectionsInTree(state: EditorState): BakedSection[] {
++  if (!mayHaveBakedSection(state.doc)) return [];
+   const sections: BakedSection[] = [];
+   let open: { expr: string; from: number; to: number } | undefined;
+   syntaxTree(state).iterate({
+diff --git a/client/codemirror/syntax/block_quote.ts b/client/codemirror/syntax/block_quote.ts
+index 3d068fb459bcf318715152f417dcc53ae8f5f267..a37550c5a1acad791e7b0042ad576e03acf2e64f 100644
+--- a/client/codemirror/syntax/block_quote.ts
++++ b/client/codemirror/syntax/block_quote.ts
+@@ -1,7 +1,9 @@
+ import { syntaxTree } from "@codemirror/language";
+-import type { EditorState, Range } from "@codemirror/state";
++import type { Range } from "@codemirror/state";
+ import { Decoration, WidgetType } from "@codemirror/view";
++import type { DecorationBuilder } from "../decoration_regions.ts";
+ import { decoratorStateField, isCursorInRange } from "../util.ts";
++import { possibleLineMarker } from "./line_marker.ts";
+
+ /** Columns a `> ` marker occupies, and thus the width of a stand-in for one. */
+ const markerColumns = 2;
+@@ -28,7 +30,10 @@ class QuoteMarkSpacer extends WidgetType {
+   }
+ }
+
+-function decorateBlockQuote(state: EditorState) {
++const mayHaveQuote = possibleLineMarker((text) => text.includes(">"));
++
++const decorateBlockQuote: DecorationBuilder = (state, _tr, range) => {
++  if (!mayHaveQuote(state.doc)) return Decoration.none;
+   const widgets: Range<Decoration>[] = [];
+   const depth = new Map<number, number>();
+   const markupStart = new Map<number, number>();
+@@ -38,6 +43,8 @@ function decorateBlockQuote(state: EditorState) {
+   const markersOnLine = new Map<number, number>();
+
+   syntaxTree(state).iterate({
++    from: range?.from,
++    to: range?.to,
+     enter: ({ type, from, to }) => {
+       if (type.name === "Blockquote") {
+         const last = state.doc.lineAt(to).number;
+@@ -115,7 +122,7 @@ function decorateBlockQuote(state: EditorState) {
+   }
+
+   return Decoration.set(widgets, true);
+-}
++};
+
+ export function blockquotePlugin() {
+   return decoratorStateField(decorateBlockQuote, {});
+diff --git a/client/codemirror/syntax/comment_region.ts b/client/codemirror/syntax/comment_region.ts
+index b50243886b1c637137cdae5029200a0a1ebce268..8ea79a4b526b7895c8f4595075b4dd8c27a0baa7 100644
+--- a/client/codemirror/syntax/comment_region.ts
++++ b/client/codemirror/syntax/comment_region.ts
+@@ -7,6 +7,7 @@ import {
+   holdsOnlyInlines,
+   isCursorInRange,
+ } from "../util.ts";
++import { possibleLineMarker } from "./line_marker.ts";
+
+ class ResolveWidget extends WidgetType {
+   constructor(
+@@ -73,7 +74,10 @@ function markerOwnsLine(state: EditorState, from: number, to: number): boolean {
+   return line.to === to && line.text.slice(0, from - line.from).trim() === "";
+ }
+
++const mayHaveComment = possibleLineMarker((text) => text.includes("<!--"));
++
+ function decorateCommentRegions(state: EditorState, client: Client) {
++  if (!mayHaveComment(state.doc)) return Decoration.none;
+   const decorations: Range<Decoration>[] = [];
+   syntaxTree(state).iterate({
+     enter: (node) => {
+diff --git a/client/codemirror/syntax/conflict_markers.test.ts b/client/codemirror/syntax/conflict_markers.test.ts
+index db5dc65b20f9ae0b613a549f9f463d6ec0dcb620..1b7400ed51fe1f3eea253b1cfe1b75a9d0d5ef22 100644
+--- a/client/codemirror/syntax/conflict_markers.test.ts
++++ b/client/codemirror/syntax/conflict_markers.test.ts
+@@ -1,5 +1,5 @@
+ import { EditorState, Text } from "@codemirror/state";
+-import { describe, expect, test } from "vitest";
++import { describe, expect, test, vi } from "vitest";
+ import type { Client } from "../../client.ts";
+ import {
+   type ConflictHunk,
+@@ -14,6 +14,45 @@ function docOf(text: string) {
+   return EditorState.create({ doc: text }).doc;
+ }
+
++describe("conflict scan on persistent editor documents", () => {
++  test("plain text avoids the per-line fence scan and reuses unchanged branches", () => {
++    const plain = Text.of(Array(1024).fill("ordinary prose"));
++    const first = plain.children![0];
++    let leaf = first;
++    while (leaf.children) leaf = leaf.children[0];
++    const read = vi.spyOn(leaf, "sliceString");
++    const line = vi.spyOn(plain, "line");
++    expect(findConflictHunks(plain)).toEqual([]);
++    expect(line).not.toHaveBeenCalled();
++    expect(read).toHaveBeenCalledOnce();
++    read.mockClear();
++    const edited = plain.replace(plain.length, plain.length, Text.of(["!"]));
++    expect(edited.children![0]).toBe(first);
++    expect(findConflictHunks(edited)).toEqual([]);
++    expect(read).not.toHaveBeenCalled();
++  });
++
++  test("insert, complete, remove and undo a minimal marker across edits", () => {
++    const plain = Text.of(Array(512).fill("line"));
++    const pos = plain.line(255).from;
++    const partial = plain.replace(
++      pos,
++      pos,
++      Text.of(["<< left", "one", "===", "two", ">>> right", ""]),
++    );
++    expect(findConflictHunks(partial)).toEqual([]);
++    const complete = partial.replace(pos, pos, Text.of(["<"]));
++    expect(findConflictHunks(complete)).toMatchObject([
++      { kind: "git", from: pos },
++    ]);
++    expect(
++      findConflictHunks(complete.replace(pos, pos + 1, Text.empty)),
++    ).toEqual([]);
++    expect(findConflictHunks(complete)).toHaveLength(1);
++    expect(findConflictHunks(plain)).toEqual([]);
++  });
++});
++
+ describe("findConflictHunks — SB grammar", () => {
+   test("finds a well-formed single hunk with exact offsets and hashes", () => {
+     const text = [
+diff --git a/client/codemirror/syntax/conflict_markers.ts b/client/codemirror/syntax/conflict_markers.ts
+index 9d1db552df9aea3109236a9a0ae7e33bd9891a17..7d8f1ed6f91f4d3053860ae160b9bf1f3a8d28d1 100644
+--- a/client/codemirror/syntax/conflict_markers.ts
++++ b/client/codemirror/syntax/conflict_markers.ts
+@@ -14,6 +14,7 @@ import {
+   hideBlockSource,
+   isCursorInRange,
+ } from "../util.ts";
++import { possibleLineMarker } from "./line_marker.ts";
+
+ const editConflictManually = StateEffect.define<number>();
+ const compareConflict = StateEffect.define<number>();
+@@ -297,6 +298,9 @@ function scanForEnd(
+   return { kind: "missing" };
+ }
+
++// Fences and other markers can change the meaning of a candidate anywhere.
++const hasPossibleOpener = possibleLineMarker((text) => text.includes("<<<"));
++
+ /**
+  * Raw line scan for conflict-marker hunks — SB's own grammar (see
+  * `merge/src/markers.rs`) and, alongside it, git's. Conflict markers are
+@@ -305,6 +309,7 @@ function scanForEnd(
+  * code (which it explicitly ignores), or any other block context.
+  */
+ export function findConflictHunks(doc: Text): ConflictHunk[] {
++  if (!hasPossibleOpener(doc)) return [];
+   const hunks: ConflictHunk[] = [];
+   const totalLines = doc.lines;
+   const fenceMask = computeFenceMask(doc);
+diff --git a/client/codemirror/syntax/data_block_preview.ts b/client/codemirror/syntax/data_block_preview.ts
+index 0168b82df7f89c119dbe7cd05df08769511a53e4..73fbc77228c9dcf7f1352a5c0d044cd2703529f4 100644
+--- a/client/codemirror/syntax/data_block_preview.ts
++++ b/client/codemirror/syntax/data_block_preview.ts
+@@ -9,6 +9,7 @@ import {
+ } from "../../../plugs/index/data_block.ts";
+ import type { Client } from "../../client.ts";
+ import { holdsOnlyInlines } from "../util.ts";
++import { possibleLineMarker } from "./line_marker.ts";
+ import {
+   addedItemField,
+   hookLookup,
+@@ -81,7 +82,12 @@ function dataBlockSource(
+   };
+ }
+
++const mayHaveFence = possibleLineMarker(
++  (text) => text.includes("```") || text.includes("~~~"),
++);
++
+ export function findDataBlocks(state: EditorState): DataBlockSource[] {
++  if (!mayHaveFence(state.doc)) return [];
+   const blocks: DataBlockSource[] = [];
+   syntaxTree(state).iterate({
+     enter: (node) => {
+diff --git a/client/codemirror/syntax/line_marker.ts b/client/codemirror/syntax/line_marker.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..8cf0aa083b5e736bc079436bc3acb7bfa1df3a2e
+--- /dev/null
++++ b/client/codemirror/syntax/line_marker.ts
+@@ -0,0 +1,21 @@
++import type { Text } from "@codemirror/state";
++
++/**
++ * Check a necessary single-line marker before walking the syntax tree.
++ * CodeMirror separates Text children with line breaks and shares unchanged
++ * children across edits. Cache only the possibility of a match. A positive
++ * still needs the parser to distinguish a real marker from literal text.
++ */
++export function possibleLineMarker(matches: (text: string) => boolean) {
++  const cache = new WeakMap<Text, boolean>();
++  function check(doc: Text): boolean {
++    const known = cache.get(doc);
++    if (known !== undefined) return known;
++    const found = doc.children
++      ? doc.children.some(check)
++      : matches(doc.sliceString(0));
++    cache.set(doc, found);
++    return found;
++  }
++  return check;
++}
+diff --git a/client/codemirror/syntax/marker_scan.test.ts b/client/codemirror/syntax/marker_scan.test.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..87040ce75485778382b2de3ba00158a3c21daba6
+--- /dev/null
++++ b/client/codemirror/syntax/marker_scan.test.ts
+@@ -0,0 +1,116 @@
++import { EditorState } from "@codemirror/state";
++import { Tree } from "@lezer/common";
++import { expect, test, vi } from "vitest";
++import type { Client } from "../../client.ts";
++import { buildExtendedMarkdownLanguage } from "../../markdown_parser/parser.ts";
++import { bakedSectionsInTree } from "./baked_section.ts";
++import { blockquotePlugin } from "./block_quote.ts";
++import { commentRegionPlugin } from "./comment_region.ts";
++import { findDataBlocks } from "./data_block_preview.ts";
++import { possibleLineMarker } from "./line_marker.ts";
++
++const language = buildExtendedMarkdownLanguage();
++const comments = commentRegionPlugin({} as Client);
++const quotes = blockquotePlugin();
++const extensions = [language, comments, quotes];
++
++test("plain text needs no whole-tree search for absent block syntax", () => {
++  const previous = EditorState.create({
++    doc: "text\n\n* item\n\n".repeat(80),
++    extensions,
++  });
++  const walk = vi.spyOn(Tree.prototype, "iterate");
++  try {
++    const state = previous.update({ changes: { from: 2, insert: "x" } }).state;
++    expect(state.field(quotes).size).toBe(0);
++    expect(state.field(comments).size).toBe(0);
++    expect(findDataBlocks(state)).toEqual([]);
++    expect(bakedSectionsInTree(state)).toEqual([]);
++    expect(
++      walk.mock.calls.filter(
++        ([spec]) => spec.from === undefined && spec.to === undefined,
++      ),
++    ).toHaveLength(0);
++  } finally {
++    walk.mockRestore();
++  }
++});
++
++test("quotes outside the edited block stay mapped without a full scan", () => {
++  const doc = `plain\n\n${"> example\n> more\n\n".repeat(20)}`;
++  const initial = EditorState.create({ doc, extensions: [language, quotes] });
++  const walk = vi.spyOn(Tree.prototype, "iterate");
++  try {
++    const state = initial.update({ changes: { from: 1, insert: "!" } }).state;
++    expect(state.field(quotes).size).toBeGreaterThan(0);
++    expect(state.field(quotes).size).toBe(initial.field(quotes).size);
++    expect(walk.mock.calls.some(([spec]) => spec.to === undefined)).toBe(false);
++  } finally {
++    walk.mockRestore();
++  }
++});
++
++test("markers inserted and removed in a shared text tree follow the current document", () => {
++  const text = "plain\n\n".repeat(70);
++  const pos = text.length;
++  const original = EditorState.create({ doc: text + text, extensions });
++  expect(original.doc.children).not.toBeNull();
++  const block = [
++    "> quoted",
++    "",
++    "<!--",
++    "message",
++    "-->",
++    "",
++    "<!--#lua 1 -->",
++    "body",
++    "<!--/lua-->",
++    "",
++    "~~~data",
++    "name: test",
++    "~~~",
++    "",
++    "```#demo",
++    "n: 1",
++    "```",
++    "",
++    "",
++  ].join("\n");
++  const edited = original.update({
++    changes: { from: pos, insert: block },
++  }).state;
++  expect(edited.field(quotes).size).toBeGreaterThan(0);
++  expect(edited.field(comments).size).toBeGreaterThan(0);
++  expect(bakedSectionsInTree(edited)).toHaveLength(1);
++  expect(findDataBlocks(edited).map((b) => b.lang)).toEqual(["data", "#demo"]);
++  const restored = edited.update({
++    changes: { from: pos, to: pos + block.length },
++  }).state;
++  expect(bakedSectionsInTree(restored)).toEqual([]);
++  expect(findDataBlocks(restored)).toEqual([]);
++  expect(restored.field(quotes).size).toBe(0);
++  expect(restored.field(comments).size).toBe(0);
++  expect(findDataBlocks(edited)).toHaveLength(2);
++});
++
++test("tilde fences are detected without any backticks in the page", () => {
++  const doc = "~~~data\ntitle: example\n~~~";
++  const state = EditorState.create({ doc, extensions });
++  expect(findDataBlocks(state).map((b) => b.lang)).toEqual(["data"]);
++});
++
++test("editing a shared text tree rechecks only changed leaves", () => {
++  const leaf = vi.fn((text: string) => text.includes("<!--"));
++  const check = possibleLineMarker(leaf);
++  const initial = EditorState.create({ doc: "plain\n".repeat(2000) });
++  expect(check(initial.doc)).toBe(false);
++  const total = leaf.mock.calls.length;
++  expect(total).toBeGreaterThan(2);
++  leaf.mockClear();
++  expect(check(initial.doc)).toBe(false);
++  expect(leaf).not.toHaveBeenCalled();
++  const changed = initial.update({ changes: { from: 2, insert: "x" } }).state;
++  expect(check(changed.doc)).toBe(false);
++  expect(leaf.mock.calls.length).toBeGreaterThan(0);
++  expect(leaf.mock.calls.length).toBeLessThan(total);
++});
+diff --git a/client/content_manager.test.ts b/client/content_manager.test.ts
+index eea745ab08e0343d073db6762854ba288e203d0d..788ebebcbb899c6d9bc961ab2241756a568a090b 100644
+--- a/client/content_manager.test.ts
++++ b/client/content_manager.test.ts
+@@ -215,7 +215,10 @@ function makeClientStub(opts: {
+           viewState.current = { path: action.path, meta: action.meta };
+           currentPathValue = action.path;
+         }
+-        if (action.type === "document-editor-saved")
++        if (
++          action.type === "document-editor-saved" ||
++          action.type === "page-saved"
++        )
+           viewState.unsavedChanges = false;
+         if (action.type === "update-current-page-meta" && viewState.current) {
+           viewState.current = { ...viewState.current, meta: action.meta };
+@@ -240,7 +243,14 @@ function makeClientStub(opts: {
+       watchFile: (path: string) => watchedFiles.push(path),
+     },
+     objectIndex: {
++      awaitIndexQueueDrain: vi.fn(
++        async (_path: string, _signal: AbortSignal) => {},
++      ),
+       hasFullIndexCompleted: opts.hasFullIndexCompleted ?? (async () => false),
++      getPageMetaSnapshot: async () => {
++        if (!(await opts.hasFullIndexCompleted?.())) return;
++        return { meta: (await opts.getObjectByRef?.()) ?? null };
++      },
+       getObjectByRef: opts.getObjectByRef ?? (async () => undefined),
+     },
+     widgetCache: { clearPrewarm: () => {} },
+@@ -320,6 +330,222 @@ describe("ContentManager document resolution and host lifecycle", () => {
+     return { client, cm };
+   }
+
++  test("page metadata starts before the last-opened write", async () => {
++    const { client, cm } = setupDocuments();
++    const read = vi.spyOn(client.objectIndex, "getPageMetaSnapshot");
++    const write = vi.spyOn(client.pageMetaAugmenter, "setAugmentation");
++    await cm.loadPage({ path: "Next.md" }, false);
++    expect(read).toHaveBeenCalledWith("Next");
++    expect(read).toHaveBeenCalledBefore(write);
++  });
++
++  test("initial indexing does not block leaving a page", async () => {
++    const { client, cm } = setupDocuments();
++    client.viewState.unsavedChanges = true;
++    await cm.loadPage({ path: "Next.md" }, false);
++    expect(client.objectIndex.awaitIndexQueueDrain).not.toHaveBeenCalled();
++    expect(client.viewState.current?.path).toBe("Next.md");
++  });
++
++  test("acknowledging an earlier edit does not discard the next autosave", async () => {
++    const started = Promise.withResolvers<void>();
++    const first = Promise.withResolvers<PageMeta>();
++    const writes: string[] = [];
++    const { client, cm } = setupDocuments({
++      writePage: async (_page, text) => {
++        writes.push(text);
++        if (writes.length === 1) {
++          started.resolve();
++          return first.promise;
++        }
++        return pageMeta("2026-01-01T00:00:01.000");
++      },
++    });
++    const lookup = vi.spyOn(client.objectIndex, "getObjectByRef");
++    const events = vi.spyOn(client, "dispatchAppEvent");
++    client.viewState.unsavedChanges = true;
++    const saving = cm.save(true);
++    await started.promise;
++    // Same path, same length. An edit, not just a selection change.
++    client.editorView.dispatch({ changes: { from: 0, to: 1, insert: "c" } });
++    first.resolve(pageMeta("2026-01-01T00:00:00.000"));
++    await saving;
++    expect(client.viewState.unsavedChanges).toBe(true);
++    expect(lookup).not.toHaveBeenCalled();
++    expect(events).toHaveBeenCalledWith(
++      "editor:pageSaved",
++      "Current",
++      expect.anything(),
++    );
++    await cm.save(true);
++    expect(writes).toEqual(["Current page", "current page"]);
++    expect(client.viewState.unsavedChanges).toBe(false);
++    expect(lookup).toHaveBeenCalledOnce();
++  });
++
++  test("a selection change during a write still acknowledges the saved text", async () => {
++    const started = Promise.withResolvers<void>();
++    const write = Promise.withResolvers<PageMeta>();
++    const { client, cm } = setupDocuments({
++      writePage: () => {
++        started.resolve();
++        return write.promise;
++      },
++    });
++    client.viewState.unsavedChanges = true;
++    const saving = cm.save(true);
++    await started.promise;
++    client.editorView.dispatch({ selection: { anchor: 2 } });
++    write.resolve(pageMeta("2026-01-01T00:00:00.000"));
++    await saving;
++    expect(client.viewState.unsavedChanges).toBe(false);
++  });
++
++  test("a stale metadata lookup cannot redraw a newer edit", async () => {
++    const meta = Promise.withResolvers<PageMeta>();
++    const { client, cm } = setupDocuments({
++      getObjectByRef: () => meta.promise,
++    });
++    client.viewState.unsavedChanges = true;
++    await cm.save(true);
++    client.editorView.dispatch({ changes: { from: 1, insert: "!" } });
++    client.viewState.unsavedChanges = true;
++    const calls = client.editorView.dispatched.length;
++    meta.resolve(pageMeta("2026-01-01T00:00:00.000"));
++    await meta.promise;
++    expect(client.editorView.dispatched).toHaveLength(calls);
++    expect(client.viewDispatched.map((a) => a.type)).not.toContain(
++      "update-current-page-meta",
++    );
++  });
++
++  test("a delayed autosave belongs to its source path after navigation", async () => {
++    const write = Promise.withResolvers<PageMeta>();
++    const started = Promise.withResolvers<void>();
++    let diskText = "Next page";
++    const { client, cm } = setupDocuments({
++      writePage: () => {
++        started.resolve();
++        return write.promise;
++      },
++      readPage: async () => ({
++        text: diskText,
++        meta: pageMeta("2025-01-01T00:00:00.000"),
++      }),
++    });
++    const events = vi.spyOn(client, "dispatchAppEvent");
++    client.viewState.unsavedChanges = true;
++    const saving = cm.save(true);
++    await started.promise;
++    // Leave while the earlier autosave is still in flight.
++    client.viewState.unsavedChanges = false;
++    await cm.loadPage({ path: "Next.md" }, false);
++    client.viewState.unsavedChanges = true;
++    const saved = pageMeta("2026-01-01T00:00:00.000");
++    write.resolve(saved);
++    await saving;
++    expect(client.viewDispatched.some((a) => a.type === "page-saved")).toBe(
++      false,
++    );
++    expect(events).toHaveBeenCalledWith("editor:pageSaved", "Current", saved);
++    // An older timestamp on a different page must still be accepted.
++    diskText = "Next page from disk";
++    await cm.reloadPageContent();
++    expect(client.editorView.state.sliceDoc()).toBe(diskText);
++  });
++
++  test.each(["save", "index"])(
++    "late %s metadata does not repaint a different page",
++    async (source) => {
++      const lookup = Promise.withResolvers<PageMeta>();
++      const started = Promise.withResolvers<void>();
++      const { client, cm } = setupDocuments({
++        hasFullIndexCompleted: async () => true,
++        getObjectByRef: () => {
++          started.resolve();
++          return lookup.promise;
++        },
++      });
++      client.viewState.unsavedChanges = true;
++      const done =
++        source === "save"
++          ? cm.save(true)
++          : cm.refreshCurrentPageMeta("Current", pageMeta(""));
++      await started.promise;
++      client.currentPathValue = "Next.md";
++      client.viewState.current = { path: "Next.md", meta: pageMeta("") };
++      lookup.resolve(pageMeta("2026-01-01T00:00:00.000"));
++      await done;
++      // save() resolves before its follow-up metadata read.
++      await lookup.promise;
++      expect(
++        client.viewDispatched.some(
++          (a) => a.type === "update-current-page-meta",
++        ),
++      ).toBe(false);
++    },
++  );
++
++  test("browsing unmodified pages skips even a stale lease for the same file", async () => {
++    const { client, cm } = setupDocuments({
++      hasFullIndexCompleted: async () => true,
++    });
++    await cm.loadPage({ path: "Next.md" }, false);
++    expect(client.objectIndex.awaitIndexQueueDrain).not.toHaveBeenCalled();
++  });
++
++  test("applying an external edit also waits for that page when leaving", async () => {
++    const { client, cm } = setupDocuments({
++      initialDoc: "",
++      hasFullIndexCompleted: async () => true,
++    });
++    await cm.reloadPageContent();
++    await cm.loadPage({ path: "Next.md" }, false);
++    expect(client.objectIndex.awaitIndexQueueDrain).toHaveBeenCalledWith(
++      "Current.md",
++      expect.any(AbortSignal),
++    );
++  });
++
++  test("a clean navigation still covers an earlier autosave for the previous path", async () => {
++    const { client, cm } = setupDocuments({
++      hasFullIndexCompleted: async () => true,
++    });
++    client.viewState.unsavedChanges = true;
++    await cm.save(true);
++    client.viewState.unsavedChanges = false;
++    await cm.loadPage({ path: "Next.md" }, false);
++    const wait = client.objectIndex.awaitIndexQueueDrain;
++    expect(wait).toHaveBeenCalledWith("Current.md", expect.any(AbortSignal));
++    expect(wait.mock.calls[0][1].aborted).toBe(true);
++  });
++
++  test("the navigation deadline stops abandoned polling even on a stuck queue", async () => {
++    const { client, cm } = setupDocuments({
++      hasFullIndexCompleted: async () => true,
++    });
++    client.viewState.unsavedChanges = true;
++    const wait = client.objectIndex.awaitIndexQueueDrain;
++    wait.mockImplementation(
++      async (_path, signal) =>
++        new Promise<void>((resolve) => {
++          signal?.addEventListener("abort", () => resolve(), { once: true });
++        }),
++    );
++    vi.useFakeTimers();
++    try {
++      const navigation = cm.loadPage({ path: "Next.md" }, false);
++      await vi.advanceTimersByTimeAsync(1500);
++      expect(client.viewState.current?.path).toBe("Current.md");
++      await vi.advanceTimersByTimeAsync(600);
++      await navigation;
++      expect(wait.mock.calls[0][1].aborted).toBe(true);
++      expect(client.viewState.current?.path).toBe("Next.md");
++    } finally {
++      vi.useRealTimers();
++    }
++  });
++
+   test("host media reads metadata only and reloads the same kind with a fresh URL", async () => {
+     const dom = mediaTestDocument();
+     vi.stubGlobal("document", { ...document, ...dom });
+diff --git a/client/content_manager.ts b/client/content_manager.ts
+index 964fc2b274358060d795338a489b18fd75955f63..276a13a16698d8907489473c3772a5fc0777940c 100644
+--- a/client/content_manager.ts
++++ b/client/content_manager.ts
+@@ -2,7 +2,7 @@ import { isolateHistory } from "@codemirror/commands";
+ import { type ChangeSet, StateEffect, type Text } from "@codemirror/state";
+ import { EditorView } from "@codemirror/view";
+ import { notFoundError } from "@silverbulletmd/silverbullet/constants";
+-import { throttle } from "@silverbulletmd/silverbullet/lib/async";
++import { sleep, throttle } from "@silverbulletmd/silverbullet/lib/async";
+ import {
+   encodePageURI,
+   encodeRef,
+@@ -103,6 +103,9 @@ export class ContentManager {
+   };
+   // Resolves once the in-flight write has updated the base above
+   private pendingWrite?: Promise<void>;
++  // A completed write may still need indexing after the dirty flag clears.
++  // A new token keeps an overlapping change distinct even on the same path.
++  private indexDependency?: { path: string };
+   debouncedUpdateEvent = throttle(() => {
+     this.client.eventHook
+       .dispatchEvent("editor:updated")
+@@ -269,16 +272,23 @@ export class ContentManager {
+
+             console.log("Saving page", path);
+             void this.client.dispatchAppEvent("editor:pageSaving", pageName);
+-            const text = this.client.editorView.state.sliceDoc(0);
++            const state = this.client.editorView.state;
++            const text = state.sliceDoc(0);
++            const isSavedVersion = () =>
++              this.client.currentPath() === path &&
++              this.client.editorView.state.doc.eq(state.doc);
+             const writePromise = this.client.space.writePage(pageName, text);
+             // Separate from the promise save() returns: waiters need the base
+             // updated, not the events and meta fetch that follow it.
+             const baseUpdated = writePromise.then(
+-              (meta) =>
++              (meta) => {
++                if (this.client.currentPath() !== path) return;
++                this.indexDependency = { path };
+                 this.adoptOwnWriteAsBase(
+                   text,
+                   parsePageMetaLastModified(meta.lastModified),
+-                ),
++                );
++              },
+               () => {}, // errors are reported by the .catch() below
+             );
+             this.pendingWrite = baseUpdated;
+@@ -289,22 +299,29 @@ export class ContentManager {
+             });
+             writePromise
+               .then(async (meta) => {
+-                this.client.ui.viewDispatch({ type: "page-saved" });
++                // The next autosave consults this flag. An older write must
++                // not clear it for a later edit, even on the same page.
++                if (isSavedVersion()) {
++                  this.client.ui.viewDispatch({ type: "page-saved" });
++                }
+                 await this.client.dispatchAppEvent(
+                   "editor:pageSaved",
+-                  this.client.currentName(),
++                  pageName,
+                   meta,
+                 );
+
+                 resolve();
+
++                // A new edit or navigation can also arrive during the
++                // event handlers or the index lookup.
++                if (!isSavedVersion()) return;
+                 const enrichedMeta =
+                   await this.client.objectIndex.getObjectByRef(
+-                    this.client.currentName(),
++                    pageName,
+                     "page",
+-                    this.client.currentName(),
++                    pageName,
+                   );
+-                if (enrichedMeta) {
++                if (enrichedMeta && isSavedVersion()) {
+                   this.client.ui.viewDispatch({
+                     type: "update-current-page-meta",
+                     meta: enrichedMeta,
+@@ -410,14 +427,29 @@ export class ContentManager {
+
+     if (previousPath) {
+       await this.save(true);
+-      // Wait briefly for saved-page indexing so widgets see fresh data. Skip
+-      // initial indexing and cap the wait to keep navigation responsive.
+-      if (await this.client.objectIndex.hasFullIndexCompleted()) {
+-        await Promise.race([
+-          this.client.objectIndex.awaitIndexQueueDrain(),
+-          new Promise<void>((resolve) => setTimeout(resolve, 2000)),
+-        ]);
++      // Simply viewing an unchanged page creates no index dependency.
++      // Even a lease for this path may be left over from an earlier boot.
++      // Document editors save independently, so retain their path check.
++      const dependency = this.indexDependency;
++      if (
++        (dependency?.path === previousPath || !isMarkdownPath(previousPath)) &&
++        (await this.client.objectIndex.hasFullIndexCompleted())
++      ) {
++        const wait = new AbortController();
++        try {
++          await Promise.race([
++            this.client.objectIndex.awaitIndexQueueDrain(
++              previousPath,
++              wait.signal,
++            ),
++            sleep(2000, wait.signal),
++          ]);
++        } finally {
++          // Stop both the losing timer and any remaining queue polling.
++          wait.abort();
++        }
+       }
++      if (dependency === this.indexDependency) this.indexDependency = undefined;
+     }
+
+     if (loadingDifferentPath) {
+@@ -591,6 +623,15 @@ export class ContentManager {
+     this.switchToPageEditor();
+     this.hostEditorMode = { kind: "page", pageName };
+
++    this.client.ui.viewDispatch({
++      type: "page-loaded",
++      meta: doc.meta,
++      path: path,
++    });
++
++    // Start the read before lastOpened. A readwrite transaction here
++    // would otherwise queue the foreground read behind unrelated scans.
++    const refreshing = this.refreshCurrentPageMeta(pageName, doc.meta);
+     // Record last-opened time best-effort and non-blocking: this is a write
+     // to the shared index store, and awaiting it would stall navigation
+     // behind an in-progress reindex for no user-visible benefit.
+@@ -600,13 +641,7 @@ export class ContentManager {
+         console.warn("Could not record lastOpened for", pageName, e),
+       );
+
+-    this.client.ui.viewDispatch({
+-      type: "page-loaded",
+-      meta: doc.meta,
+-      path: path,
+-    });
+-
+-    await this.refreshCurrentPageMeta(pageName, doc.meta);
++    await refreshing;
+
+     if (loadingDifferentPath || doc.meta.perm === "ro") {
+       // Fresh state, nothing to diff against yet: doc.text *is* the new base.
+@@ -919,6 +954,7 @@ export class ContentManager {
+       return;
+     }
+
++    this.indexDependency = { path };
+     await this.refreshCurrentPageMeta(pageName, doc.meta);
+
+     // Note: dispatched asynchronously deliberately (not waiting for
+@@ -932,16 +968,14 @@ export class ContentManager {
+     pageName: string,
+     fallbackMeta: PageMeta,
+   ): Promise<void> {
+-    if (!(await this.client.objectIndex.hasFullIndexCompleted())) {
+-      return;
+-    }
+     try {
+-      const enrichedMeta =
+-        (await this.client.objectIndex.getObjectByRef(
+-          pageName,
+-          "page",
+-          pageName,
+-        )) ?? fallbackMeta;
++      const snapshot =
++        await this.client.objectIndex.getPageMetaSnapshot(pageName);
++      if (!snapshot) return;
++      const enrichedMeta = snapshot.meta ?? fallbackMeta;
++
++      // A page:indexed callback can outlive the page it was refreshing.
++      if (this.client.currentName() !== pageName) return;
+
+       const body = document.body;
+       body.removeAttribute("class");
+diff --git a/client/data/indexeddb_kv_primitives.test.ts b/client/data/indexeddb_kv_primitives.test.ts
+index 7bad64c89287075706eddaaba0e046613c4f8b95..13a20afaf8deb3832d38f83f1788861901ec5882 100644
+--- a/client/data/indexeddb_kv_primitives.test.ts
++++ b/client/data/indexeddb_kv_primitives.test.ts
+@@ -1,4 +1,4 @@
+-import { test } from "vitest";
++import { expect, test } from "vitest";
+ import "fake-indexeddb/auto";
+ import { IndexedDBKvPrimitives } from "./indexeddb_kv_primitives.ts";
+ import { allTests } from "./kv_primitives.test.ts";
+@@ -9,3 +9,71 @@ test("Test IDB key primitives", async () => {
+   await allTests(db);
+   db.close();
+ });
++
++test("batch rollback on a synchronous put failure and successful retry", async () => {
++  const db = new IndexedDBKvPrimitives("atomic-batch");
++  await db.init();
++  try {
++    await db.batchSet([{ key: ["a"], value: 1 }]);
++    await expect(
++      db.batchSet([
++        { key: ["a"], value: 2 },
++        { key: ["b"], value: () => 0 },
++      ]),
++    ).rejects.toThrow();
++    expect((await db.batchGet([["a"]]))[0]).toBe(1);
++    const rows = Array.from({ length: 512 }, (_, i) => ({
++      key: ["many", String(i)],
++      value: i,
++    }));
++    await db.batchSet(rows);
++    expect(await db.batchGet(rows.map((row) => row.key))).toEqual(
++      rows.map((row) => row.value),
++    );
++  } finally {
++    db.close();
++  }
++});
++
++test("bounded index batches preserve composite keys, limits and snapshot order", async () => {
++  const db = new IndexedDBKvPrimitives("prefix-batches");
++  await db.init();
++  try {
++    for (const prefix of ["idx", "ridx"]) {
++      for (const n of [0, 1, 127, 128, 129, 256, 301]) {
++        const scope = [prefix, String(n)];
++        const rows = Array.from({ length: n }, (_, i) => ({
++          key: [...scope, "標籤", String(i).padStart(4, "0")],
++          value: { i, body: `record${i}` },
++        }));
++        await db.batchSet(
++          [...rows].reverse().concat([
++            {
++              key: [prefix, `${n}-other`, "b"],
++              value: { i: -1, body: "excluded" },
++            },
++          ]),
++        );
++        const got = [];
++        for await (const row of db.query({ prefix: scope })) got.push(row);
++        expect(got).toEqual(rows);
++        expect(await db.countQuery({ prefix: scope })).toBe(n);
++      }
++      const last = [prefix, "upper", "\uffff"];
++      const full = Array.from({ length: 127 }, (_, i) => ({
++        key: [prefix, "upper", String(i)],
++        value: i,
++      }));
++      await db.batchSet([...full, { key: last, value: -1 }]);
++      let n = 0;
++      for await (const row of db.query({ prefix: [prefix, "upper"] })) {
++        if (++n === 128) expect(row.key).toEqual(last);
++      }
++      expect(n).toBe(128);
++      for await (const _row of db.query({ prefix: [prefix] })) break;
++      await db.batchSet([{ key: [prefix, "new"], value: true }]);
++    }
++  } finally {
++    db.close();
++  }
++});
+diff --git a/client/data/indexeddb_kv_primitives.ts b/client/data/indexeddb_kv_primitives.ts
+index ba2b562a907448ed7abe13c53418ac8ed1fa4e8b..87f23ca8c85fc763796cdfc75dfc25a6a4be7ea0 100644
+--- a/client/data/indexeddb_kv_primitives.ts
++++ b/client/data/indexeddb_kv_primitives.ts
+@@ -1,7 +1,6 @@
+-import type { KvPrimitives, KvQueryOptions } from "./kv_primitives.ts";
+-import { type IDBPDatabase, openDB } from "idb";
+-
++import { type IDBPDatabase, openDB, unwrap } from "idb";
+ import type { KV, KvKey } from "../../plug-api/types/datastore.ts";
++import type { KvPrimitives, KvQueryOptions } from "./kv_primitives.ts";
+
+ const sep = "\0";
+ const objectStoreName = "data";
+@@ -57,12 +56,24 @@ export class IndexedDBKvPrimitives implements KvPrimitives {
+   async batchSet(entries: KV[]): Promise<void> {
+     idbStats.writes += entries.length;
+     const tx = this.db.transaction(objectStoreName, "readwrite");
+-    await Promise.all([
+-      ...entries.map(({ key, value }) =>
+-        tx.store.put(value, this.buildKey(key)),
+-      ),
+-      tx.done,
+-    ]);
++    // A request error aborts its transaction by default. Observe the
++    // transaction once instead of creating two listeners and a Promise for
++    // every row of a large initial index.
++    const store = unwrap(tx.store);
++    try {
++      for (const { key, value } of entries)
++        store.put(value, this.buildKey(key));
++    } catch (error) {
++      // Synchronous key / structured-clone failures also roll back the batch.
++      tx.abort();
++      try {
++        await tx.done;
++      } catch {
++        /* expected abort; report the cause below */
++      }
++      throw error;
++    }
++    await tx.done;
+   }
+
+   async batchDelete(keys: KvKey[]): Promise<void> {
+@@ -79,12 +90,27 @@ export class IndexedDBKvPrimitives implements KvPrimitives {
+     idbStats.scans++;
+     const tx = this.db.transaction(objectStoreName, "readonly");
+     prefix = prefix || [];
+-    for await (const entry of tx.store.iterate(
+-      IDBKeyRange.bound(
+-        this.buildKey([...prefix, ""]),
+-        this.buildKey([...prefix, "\uffff"]),
+-      ),
+-    )) {
++    const lower = this.buildKey([...prefix, ""]);
++    const upper = this.buildKey([...prefix, "\uffff"]);
++    let range = IDBKeyRange.bound(lower, upper);
++    // Index rows are small. Read bounded batches from one snapshot instead
++    // of scheduling a browser task per cursor row. Keep large blobs lazy.
++    if (prefix[0] === "idx" || prefix[0] === "ridx") {
++      const size = 128;
++      for (;;) {
++        const [keys, values] = await Promise.all([
++          tx.store.getAllKeys(range, size),
++          tx.store.getAll(range, size),
++        ]);
++        for (let i = 0; i < keys.length; i++) {
++          idbStats.rowsScanned++;
++          yield { key: this.extractKey(keys[i]), value: values[i] };
++        }
++        if (keys.length < size || keys[size - 1] === upper) return;
++        range = IDBKeyRange.bound(keys[size - 1], upper, true);
++      }
++    }
++    for await (const entry of tx.store.iterate(range)) {
+       idbStats.rowsScanned++;
+       yield { key: this.extractKey(entry.key), value: entry.value };
+     }
+diff --git a/client/data/mq.datastore.test.ts b/client/data/mq.datastore.test.ts
+index 2800bed6adfa196aa5b2ea74236f5de56651d2ce..99be1e4c451833b406dee5a98dde56816cd96ddb 100644
+--- a/client/data/mq.datastore.test.ts
++++ b/client/data/mq.datastore.test.ts
+@@ -1,12 +1,11 @@
++import type { EventHookT } from "@silverbulletmd/silverbullet/type/manifest";
+ import { expect, test, vi } from "vitest";
+-import { DataStoreMQ } from "./mq.datastore.ts";
+-import { MemoryKvPrimitives } from "./memory_kv_primitives.ts";
+-import { DataStore } from "./datastore.ts";
+-
+ import type { MQMessage } from "../../plug-api/types/datastore.ts";
+ import { EventHook } from "../plugos/hooks/event.ts";
+ import { System } from "../plugos/system.ts";
+-import type { EventHookT } from "@silverbulletmd/silverbullet/type/manifest";
++import { DataStore } from "./datastore.ts";
++import { MemoryKvPrimitives } from "./memory_kv_primitives.ts";
++import { DataStoreMQ } from "./mq.datastore.ts";
+
+ test("DataStore MQ", async () => {
+   vi.useFakeTimers();
+@@ -326,3 +325,70 @@ test("an abandoned in-flight batch still times out once its worker stops renewin
+   await mq.requeueTimeouts(20);
+   expect((await mq.getQueueStats("dead")).queued).toEqual(1);
+ });
++
++test("a navigation lookup stays bounded and leaves the queue intact", async () => {
++  const mq = new DataStoreMQ(
++    new DataStore(new MemoryKvPrimitives()),
++    new EventHook(),
++  );
++  await mq.batchSend(
++    "indexQueue",
++    Array.from({ length: 100 }, (_, i) => ({ path: `${i}.md` })),
++  );
++  await mq.poll("indexQueue", 8);
++  const matches = vi.fn(() => false);
++  const stop = new AbortController();
++  // A large backlog must not be scanned to completion or mistaken for an
++  // acknowledgement of the saved file.
++  expect(
++    await mq.mayHavePendingMessage("indexQueue", matches, stop.signal),
++  ).toBe(true);
++  expect(matches).toHaveBeenCalledTimes(64);
++  stop.abort();
++  expect(
++    await mq.mayHavePendingMessage("indexQueue", matches, stop.signal),
++  ).toBe(false);
++  expect(matches).toHaveBeenCalledTimes(64);
++  expect(await mq.getQueueStats("indexQueue")).toEqual({
++    queued: 92,
++    processing: 8,
++    dlq: 0,
++  });
++});
++
++test("acknowledging a batch during a lease read cannot recreate the batch", async () => {
++  const kv = new MemoryKvPrimitives();
++  const ds = new DataStore(kv);
++  const mq = new DataStoreMQ(ds, new EventHook());
++  await mq.batchSend("indexQueue", ["a.md", "b.md"]);
++  const [a, b] = await mq.poll("indexQueue", 2);
++  const read = Promise.withResolvers<void>();
++  const resume = Promise.withResolvers<void>();
++  const get = kv.batchGet.bind(kv);
++  vi.spyOn(kv, "batchGet").mockImplementationOnce(async (keys) => {
++    const rows = await get(keys);
++    read.resolve();
++    await resume.promise;
++    return rows;
++  });
++  const renewal = mq.renewLease("indexQueue", [a.id, b.id]);
++  await read.promise;
++  const ack = mq.batchAck("indexQueue", [a.id, b.id]);
++  resume.resolve();
++  await Promise.all([renewal, ack]);
++  expect(await mq.fetchProcessingMessages()).toEqual([]);
++  await mq.requeueTimeouts(-1);
++  expect(await mq.poll("indexQueue", 2)).toEqual([]);
++});
++
++test("a failed renewal propagates and does not stall later acknowledgements", async () => {
++  const kv = new MemoryKvPrimitives();
++  const mq = new DataStoreMQ(new DataStore(kv), new EventHook());
++  await mq.send("q", "test");
++  const [message] = await mq.poll("q", 1);
++  vi.spyOn(kv, "batchSet").mockRejectedValueOnce(new Error("storage error"));
++  await expect(mq.renewLease("q", [message.id])).rejects.toThrow("storage error");
++  await mq.ack("q", message.id);
++  await mq.renewLease("q", [message.id]);
++  expect(await mq.isQueueEmpty("q")).toBe(true);
++});
+diff --git a/client/data/mq.datastore.ts b/client/data/mq.datastore.ts
+index 627feb6b3dd61d5b1863e7739a7b2bf2189b59cf..f5e9a78fe01fd8cc6013b0ed25d9fd9b745f5699 100644
+--- a/client/data/mq.datastore.ts
++++ b/client/data/mq.datastore.ts
+@@ -1,6 +1,4 @@
+-import type { DataStore } from "./datastore.ts";
+-import { parseExpressionString } from "../space_lua/parse.ts";
+-import { LuaEnv } from "../space_lua/runtime.ts";
++import { race, sleep } from "@silverbulletmd/silverbullet/lib/async";
+ import type {
+   KV,
+   KvKey,
+@@ -8,8 +6,10 @@ import type {
+   MQStats,
+   MQSubscribeOptions,
+ } from "../../plug-api/types/datastore.ts";
+-import { race, sleep } from "@silverbulletmd/silverbullet/lib/async";
+ import type { EventHook } from "../plugos/hooks/event.ts";
++import { parseExpressionString } from "../space_lua/parse.ts";
++import { LuaEnv } from "../space_lua/runtime.ts";
++import type { DataStore } from "./datastore.ts";
+
+ export type ProcessingMessage = MQMessage & {
+   ts: number;
+@@ -125,6 +125,23 @@ export class DataStoreMQ {
+     public eventHook: EventHook,
+   ) {}
+
++  // Order processing-state changes within this consumer. A renewal reads
++  // before writing, so it must not write an already acknowledged batch back
++  // into processing. Only the storage operations run here, never the handler.
++  private leaseTail: Promise<void> = Promise.resolve();
++
++  private async updateLeases(action: () => Promise<void>): Promise<void> {
++    const previous = this.leaseTail;
++    const next = Promise.withResolvers<void>();
++    this.leaseTail = next.promise;
++    await previous;
++    try {
++      await action();
++    } finally {
++      next.resolve();
++    }
++  }
++
+   public queueWorker(
+     queue: string,
+     resolve: () => void,
+@@ -253,8 +270,8 @@ export class DataStoreMQ {
+     if (ids.length === 0) {
+       return;
+     }
+-    await this.ds.batchDelete(
+-      ids.map((id) => [...processingPrefix, queue, id]),
++    await this.updateLeases(() =>
++      this.ds.batchDelete(ids.map((id) => [...processingPrefix, queue, id])),
+     );
+   }
+
+@@ -266,22 +283,34 @@ export class DataStoreMQ {
+     if (ids.length === 0) {
+       return;
+     }
+-    const keys = ids.map((id) => [...processingPrefix, queue, id]);
+-    const existing = await this.ds.batchGet<ProcessingMessage>(keys);
+-    const now = Date.now();
+-    const updates: KV<ProcessingMessage>[] = [];
+-    existing.forEach((message, i) => {
+-      if (message) {
+-        updates.push({ key: keys[i], value: { ...message, ts: now } });
+-      }
++    await this.updateLeases(async () => {
++      const keys = ids.map((id) => [...processingPrefix, queue, id]);
++      const existing = await this.ds.batchGet<ProcessingMessage>(keys);
++      const now = Date.now();
++      const updates: KV<ProcessingMessage>[] = [];
++      existing.forEach((message, i) => {
++        if (message) {
++          updates.push({ key: keys[i], value: { ...message, ts: now } });
++        }
++      });
++      await this.ds.batchSet(updates);
+     });
+-    await this.ds.batchSet(updates);
+   }
+
+   async requeueTimeouts(
+     timeout: number,
+     maxRetries?: number,
+     disableDLQ?: boolean,
++  ) {
++    return this.updateLeases(() =>
++      this.requeueExpired(timeout, maxRetries, disableDLQ),
++    );
++  }
++
++  private async requeueExpired(
++    timeout: number,
++    maxRetries?: number,
++    disableDLQ?: boolean,
+   ) {
+     const now = Date.now();
+     const env = new LuaEnv();
+@@ -408,6 +437,29 @@ export class DataStoreMQ {
+     };
+   }
+
++  /**
++   * A bounded check for a navigation dependency. Poll moves a message into
++   * processing before removing it from queued, so check in that order. Do
++   * not deserialize a whole reindex on every navigation. When the budget
++   * runs out, conservatively report pending until the caller's deadline.
++   */
++  async mayHavePendingMessage(
++    queue: string,
++    matches: (body: MQMessage["body"]) => boolean,
++    signal: AbortSignal,
++  ): Promise<boolean> {
++    let remaining = 64;
++    for (const prefix of [queuedPrefix, processingPrefix]) {
++      for await (const { value } of this.ds.query<MQMessage>({
++        prefix: [...prefix, queue],
++      })) {
++        if (signal.aborted) return false;
++        if (matches(value.body) || --remaining === 0) return true;
++      }
++    }
++    return false;
++  }
++
+   public async isQueueEmpty(queue: string): Promise<boolean> {
+     const stats = await this.getQueueStats(queue);
+     return stats.queued === 0 && stats.processing === 0;
+diff --git a/client/data/object_index.test.ts b/client/data/object_index.test.ts
+index 202a3dd399f4f7aed17be817e03689df75ef58b0..294982a8c97baff5a3322aa44e9b1a6c9a1d33af 100644
+--- a/client/data/object_index.test.ts
++++ b/client/data/object_index.test.ts
+@@ -71,6 +71,26 @@ async function queryPages(objectIndex: ObjectIndex): Promise<any[]> {
+   return objectIndex.queryLuaObjects(new LuaEnv(), "page", {});
+ }
+
++test("page metadata and index readiness share a single snapshot", async () => {
++  const { objectIndex, kv } = makeCountingObjectIndex();
++  const page = "Lab/A";
++  const key = ["$indexVersion"];
++  await objectIndex.indexObjects(page, [pageObject(page)]);
++  expect(await objectIndex.getPageMetaSnapshot(page)).toBeUndefined();
++  await kv.batchSet([{ key, value: 0 }]);
++  expect(await objectIndex.getPageMetaSnapshot(page)).toBeUndefined();
++  await kv.batchSet([{ key, value: Number.MAX_SAFE_INTEGER }]);
++  const read = vi.spyOn(kv, "batchGet");
++  expect((await objectIndex.getPageMetaSnapshot(page))?.meta?.name).toBe(page);
++  expect(read).toHaveBeenCalledExactlyOnceWith([
++    key,
++    ["idx", "page", page, page],
++  ]);
++  expect(await objectIndex.getPageMetaSnapshot("Lab/B")).toEqual({
++    meta: null,
++  });
++});
++
+ describe("ObjectIndex scan memoization", () => {
+   test("repeated queries within the memo window scan the store once", async () => {
+     const { objectIndex, indexScans } = makeCountingObjectIndex();
+@@ -505,6 +525,24 @@ describe("index:ready", () => {
+   };
+   const tick = () => new Promise((r) => setTimeout(r, 0));
+
++  test("a concurrent drain can finish while a listing awaits the queue", async () => {
++    const { mq, eventHook } = makeFreshSetup();
++    const fired = countReady(eventHook);
++    await tick();
++    let resume!: (empty: boolean) => void;
++    const waiting = new Promise<boolean>((resolve) => {
++      resume = resolve;
++    });
++    const probe = vi.spyOn(mq, "isQueueEmpty").mockReturnValueOnce(waiting);
++    const listing = eventHook.dispatchEventStrict("file:listed", []);
++    await tick();
++    expect(probe).toHaveBeenCalled();
++    await eventHook.dispatchEventStrict("mq:emptyQueue:indexQueue");
++    resume(true);
++    await listing;
++    expect(fired()).toBe(1);
++  });
++
+   test("fires once a fresh client's initial index completes, not again at boot", async () => {
+     const { objectIndex, eventHook } = makeFreshSetup();
+     const fired = countReady(eventHook);
+@@ -920,3 +958,103 @@ describe("ObjectIndex tag page decorations", () => {
+     expect(await queued()).toEqual([{ path: "Alpha.md" }]);
+   });
+ });
++
++describe("navigation index wait", () => {
++  function fixture() {
++    const ds = new DataStore(new MemoryKvPrimitives());
++    const events = new EventHook();
++    const mq = new DataStoreMQ(ds, events);
++    const index = new ObjectIndex(ds, new Config(), events, mq);
++    return { index, mq };
++  }
++
++  test("cancelling a navigation stops polling without acknowledging the file", async () => {
++    const { index, mq } = fixture();
++    await mq.send("indexQueue", "Pending.md");
++    const controller = new AbortController();
++    const lookup = vi.spyOn(mq, "mayHavePendingMessage");
++    vi.useFakeTimers();
++    try {
++      const waiting = index.awaitIndexQueueDrain(
++        "Pending.md",
++        controller.signal,
++      );
++      await vi.advanceTimersByTimeAsync(250);
++      expect(lookup).toHaveBeenCalledTimes(2);
++      const rejected = expect(waiting).rejects.toMatchObject({
++        name: "AbortError",
++      });
++      controller.abort();
++      await rejected;
++      await vi.advanceTimersByTimeAsync(2500);
++      expect(lookup).toHaveBeenCalledTimes(2);
++      expect((await mq.getQueueStats("indexQueue")).queued).toBe(1);
++    } finally {
++      vi.useRealTimers();
++    }
++  });
++
++  test("explicit full drains still include unrelated files", async () => {
++    const { index, mq } = fixture();
++    await mq.send("indexQueue", "Other.md");
++    const [other] = await mq.poll("indexQueue", 1);
++    vi.useFakeTimers();
++    try {
++      let done = false;
++      const waiting = index.awaitIndexQueueDrain().then(() => {
++        done = true;
++      });
++      await vi.advanceTimersByTimeAsync(250);
++      expect(done).toBe(false);
++      await mq.ack("indexQueue", other.id);
++      await vi.advanceTimersByTimeAsync(250);
++      await waiting;
++      expect(done).toBe(true);
++    } finally {
++      vi.useRealTimers();
++    }
++  });
++
++  test("unrelated queued and processing files do not delay navigation", async () => {
++    const { index, mq } = fixture();
++    await mq.send("indexQueue", { path: "Other/Same.md" });
++    await mq.poll("indexQueue", 1);
++    await mq.send("indexQueue", "Other.md");
++    await mq.send("otherQueue", "Same.md");
++    await index.awaitIndexQueueDrain("Same.md", new AbortController().signal);
++    expect(await mq.getQueueStats("indexQueue")).toEqual({
++      processing: 1,
++      queued: 1,
++      dlq: 0,
++    });
++  }, 1500);
++
++  test.each(["Same.md", { path: "Same.md", cleared: true }])(
++    "a saved file waits through claim and acknowledgement: %o",
++    async (body) => {
++      const { index, mq } = fixture();
++      await mq.send("indexQueue", body);
++      await mq.send("indexQueue", "Other.md");
++      vi.useFakeTimers();
++      try {
++        let complete = false;
++        const done = index
++          .awaitIndexQueueDrain("Same.md", new AbortController().signal)
++          .then(() => {
++            complete = true;
++          });
++        await vi.advanceTimersByTimeAsync(250);
++        expect(complete).toBe(false);
++        const [claimed] = await mq.poll("indexQueue", 1);
++        await vi.advanceTimersByTimeAsync(250);
++        expect(complete).toBe(false);
++        await mq.ack("indexQueue", claimed.id);
++        await vi.advanceTimersByTimeAsync(250);
++        expect(complete).toBe(true);
++        await done;
++      } finally {
++        vi.useRealTimers();
++      }
++    },
++  );
++});
+diff --git a/client/data/object_index.ts b/client/data/object_index.ts
+index 0d2c5db524779aae9e1c2f269da0fff8d2829fad..cdd5b20644edb972838f2a72d7f33896eeb502eb 100644
+--- a/client/data/object_index.ts
++++ b/client/data/object_index.ts
+@@ -1,3 +1,4 @@
++import { sleep } from "@silverbulletmd/silverbullet/lib/async";
+ import { libraryPageLua } from "@silverbulletmd/silverbullet/lib/library_pages";
+ import type {
+   IndexQueueBody,
+@@ -7,6 +8,7 @@ import type {
+ import type {
+   FileMeta,
+   ObjectValue,
++  PageMeta,
+ } from "@silverbulletmd/silverbullet/type/index";
+ import { relationToLink } from "../../plugs/index/link.ts";
+ import type { Config } from "../config.ts";
+@@ -111,7 +113,8 @@ export class ObjectIndex {
+     // re-check the other rather than waiting for one that has been spent.
+     const finishIfDrained = async () => {
+       if (finishInitialIndex && (await this.mq.isQueueEmpty("indexQueue"))) {
+-        await finishInitialIndex();
++        // A concurrent drain may have completed and disarmed it during the await.
++        await finishInitialIndex?.();
+       }
+     };
+
+@@ -469,6 +472,19 @@ export class ObjectIndex {
+     return new ArrayQueryCollection(entries);
+   }
+
++  // Read readiness and metadata in one IndexedDB snapshot. A second
++  // transaction could queue behind a reindex or see a different generation.
++  async getPageMetaSnapshot(
++    page: string,
++  ): Promise<{ meta: PageMeta | null } | undefined> {
++    const [version, meta] = await this.ds.batchGet<number | PageMeta>([
++      indexVersionKey,
++      [indexKey, "page", this.cleanKey(page, page), page],
++    ]);
++    if (typeof version !== "number" || version < desiredIndexVersion) return;
++    return { meta: typeof meta === "object" ? meta : null };
++  }
++
+   async getObjectByRef(page: string, tag: string, ref: string) {
+     if (tag === "link") {
+       // Look up the corresponding relation and project it. Relation
+@@ -651,8 +667,22 @@ export class ObjectIndex {
+     return (await this.getCurrentIndexVersion()) !== undefined;
+   }
+
+-  async awaitIndexQueueDrain(): Promise<void> {
+-    await this.mq.awaitEmptyQueue("indexQueue");
++  // Only navigation can narrow the wait. Full reindex and explicit queue
++  // drains still require the entire queue to be empty.
++  async awaitIndexQueueDrain(
++    path?: string,
++    signal?: AbortSignal,
++  ): Promise<void> {
++    if (path === undefined || !signal)
++      return this.mq.awaitEmptyQueue("indexQueue");
++    const matches = (body: IndexQueueBody) =>
++      (typeof body === "string" ? body : body.path) === path;
++    while (
++      !signal.aborted &&
++      (await this.mq.mayHavePendingMessage("indexQueue", matches, signal))
++    ) {
++      await sleep(200, signal);
++    }
+   }
+
+   /**
+diff --git a/client/editor_commands.ts b/client/editor_commands.ts
+index 032dbc4fe67ea72967a31d81944db7405a5f3b32..09357f4ccacbd60a06a39cc3e6b0edbe98b50232 100644
+--- a/client/editor_commands.ts
++++ b/client/editor_commands.ts
+@@ -65,6 +65,7 @@ import {
+   reloadDirective,
+ } from "./codemirror/widgets/directive_actions.ts";
+ import { directiveAt } from "./codemirror/widgets/directive_at.ts";
++import { showTimingReport } from "./lib/timing_report.ts";
+ import { evaluateExpression } from "./markdown_renderer/compose_client.ts";
+ import type { CommandHook } from "./plugos/hooks/command.ts";
+ import { broadcastReload } from "./sandbox/widget_sandbox_iframe.ts";
+@@ -168,6 +169,10 @@ export function registerEditorCommands(
+   hook: CommandHook,
+ ): void {
+   const view = () => client.editorView;
++  hook.registerCommand({
++    name: "System: Performance Report",
++    run: async () => showTimingReport(),
++  });
+
+   hook.registerCommand({
+     name: "Editor: Insert Newline",
+diff --git a/client/lib/timing_report.test.ts b/client/lib/timing_report.test.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..ada365e20d0774108458f58d1d76d68715a3a4eb
+--- /dev/null
++++ b/client/lib/timing_report.test.ts
+@@ -0,0 +1,18 @@
++import { expect, test } from "vitest";
++import { timingReport } from "./timing_report.ts";
++
++test("allowlists only numbers, fixed states and the requested timings", () => {
++  const mark = { name: "private", detail: "secret", startTime: 23.9 };
++  const p = {
++    getEntriesByType: () => [{ ...mark, responseStart: 9.3, requestStart: 2 }],
++    getEntriesByName: (k: string) => (k === "sb:index-cached" ? [mark] : []),
++  } as unknown as Performance;
++  const report = timingReport(p);
++  expect(report).toMatchObject({
++    indexMode: "warm",
++    indexReadyMs: 24,
++    inputToFrameMs: null,
++    ttfbMs: 7,
++  });
++  expect(JSON.stringify(report)).not.toMatch(/private|secret/);
++});
+diff --git a/client/lib/timing_report.ts b/client/lib/timing_report.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..d0910eac262d82f8c697fe274dd16aeb2be623d8
+--- /dev/null
++++ b/client/lib/timing_report.ts
+@@ -0,0 +1,78 @@
++// Only numerical timings and fixed labels may leave this tab. Never serialize
++// PerformanceEntry objects: names can contain URLs and private page titles.
++import { recordMark, recordMeasure } from "./perf.ts";
++
++export function captureFirstEdit(root: HTMLElement) {
++  root.addEventListener(
++    "beforeinput",
++    function start(e) {
++      if (!(e.target instanceof Element) || !e.target.closest(".cm-content"))
++        return;
++      root.removeEventListener("beforeinput", start, true);
++      const t = performance.now();
++      recordMark("sb:first-input");
++      requestAnimationFrame(() =>
++        requestAnimationFrame(() =>
++          recordMeasure("sb:input-paint", t, performance.now()),
++        ),
++      );
++    },
++    true,
++  );
++}
++
++export function timingReport(p: Performance = performance) {
++  const nav = p.getEntriesByType("navigation")[0] as
++    | PerformanceNavigationTiming
++    | undefined;
++  const ms = (n?: number) =>
++    n !== undefined && Number.isFinite(n) && n >= 0 ? Math.round(n) : null;
++  const mark = (key: string) =>
++    ms(p.getEntriesByName("sb:" + key, "mark")[0]?.startTime);
++  return {
++    schema: 1,
++    indexMode:
++      mark("index-cached") !== null
++        ? "warm"
++        : mark("index-ready") !== null
++          ? "cold"
++          : "pending",
++    ttfbMs: nav ? ms(nav.responseStart - nav.requestStart) : null,
++    bootMs: mark("boot-start"),
++    scriptsReadyMs: mark("scripts-loaded"),
++    systemReadyMs: mark("system-ready"),
++    widgetsReadyMs: mark("widgets-ready"),
++    indexReadyMs: mark("index-cached") ?? mark("index-ready"),
++    firstInputMs: mark("first-input"),
++    inputToFrameMs: ms(
++      p.getEntriesByName("sb:input-paint", "measure")[0]?.duration,
++    ),
++  };
++}
++
++export function showTimingReport() {
++  const d = document.createElement("dialog");
++  const title = document.createElement("strong");
++  title.textContent = "效能診斷 · Performance (ms)";
++  const help = document.createElement("p");
++  help.textContent =
++    "時間從本頁載入起算。null 表示尚無資料。資料只保留在本頁。";
++  const data = document.createElement("pre");
++  data.style.overflow = "auto";
++  const update = () => {
++    data.textContent = JSON.stringify(timingReport(), null, 2);
++  };
++  const refresh = document.createElement("button");
++  refresh.textContent = "重新讀取";
++  refresh.onclick = update;
++  const close = document.createElement("button");
++  close.textContent = "關閉";
++  close.onclick = () => d.close();
++  d.style.cssText =
++    "max-width:min(90vw,32rem);color:CanvasText;background:Canvas;border:1px solid GrayText;border-radius:12px;padding:18px";
++  d.append(title, help, data, refresh, close);
++  d.addEventListener("close", () => d.remove(), { once: true });
++  document.body.append(d);
++  update();
++  d.showModal();
++}
+diff --git a/client/service_worker/proxy_router.test.ts b/client/service_worker/proxy_router.test.ts
+index 0bf1a1504740b9be14894a6565d27057f8e25f32..aca57fe17584e8afa420dd0044059c814aa31b05 100644
+--- a/client/service_worker/proxy_router.test.ts
++++ b/client/service_worker/proxy_router.test.ts
+@@ -692,3 +692,112 @@ test("PUT of a non-synced file without meta headers leaves the snapshot clean",
+     fetchSpy.mockRestore();
+   }
+ });
++
++test.each(["Other.md", "Library/DashboardData/tasks.json"])(
++  "initial sync must not return stale %s after an origin save",
++  async (name) => {
++    const router = routerWithFile(
++      "text/markdown",
++      new TextEncoder().encode("previous"),
++    );
++    const requestFileSync = vi.fn();
++    router.syncEngine = {
++      requestFileSync,
++      isSyncCandidate: () => true,
++      stop() {},
++    } as any;
++    const headers = { "X-Sync-Mode": "true" };
++    const network = vi
++      .spyOn(globalThis, "fetch")
++      .mockImplementation(async (input) => {
++        const request = input as Request;
++        if (request.method === "PUT")
++          return new Response("OK", {
++            status: request.url.endsWith("Denied.md") ? 403 : 200,
++          });
++        return new Response("new text");
++      });
++    try {
++      const read = async (name: string) =>
++        (await onFetchLocalRead(router, name, { headers })).text();
++      expect(await read(name)).toBe("previous");
++      expect(
++        (
++          await onFetchLocalRead(router, name, {
++            method: "PUT",
++            headers,
++            body: "new text",
++          })
++        ).status,
++      ).toBe(200);
++      expect(await read(name)).toBe("new text");
++      expect(requestFileSync).toHaveBeenCalledWith(name, { type: "any" });
++      expect(await read("Sibling.md")).toBe("previous");
++      expect(
++        (
++          await onFetchLocalRead(router, "Denied.md", {
++            method: "PUT",
++            headers,
++            body: "ignored",
++          })
++        ).status,
++      ).toBe(403);
++      expect(await read("Denied.md")).toBe("previous");
++      expect(network).toHaveBeenCalledTimes(3);
++      const local = router.localSpacePrimitives;
++      router.reset();
++      router.localSpacePrimitives = local;
++      router.syncEngine = {} as any;
++      expect(await read(name)).toBe("previous");
++    } finally {
++      network.mockRestore();
++    }
++  },
++);
++
++test("a subsequent local offline edit takes priority over an early forwarded save", async () => {
++  const router = routerWithFile("text/markdown");
++  const store = new DataStoreSpacePrimitives(new MemoryKvPrimitives());
++  const path = "Other.md";
++  await store.writeFile(path, new TextEncoder().encode("original"));
++  router.localSpacePrimitives = store;
++  router.syncEngine = {
++    isSyncCandidate: () => true,
++    requestFileSync: vi.fn(),
++  } as any;
++  const headers = { "X-Sync-Mode": "true" };
++  const network = vi
++    .spyOn(globalThis, "fetch")
++    .mockImplementation(async () => new Response("origin"));
++  try {
++    expect(
++      (
++        await onFetchLocalRead(router, path, {
++          method: "PUT",
++          headers,
++          body: "origin",
++        })
++      ).ok,
++    ).toBe(true);
++    expect(
++      await (await onFetchLocalRead(router, path, { headers })).text(),
++    ).toBe("origin");
++    router.online = false;
++    expect(
++      (
++        await onFetchLocalRead(router, path, {
++          method: "PUT",
++          headers,
++          body: "newer offline draft",
++        })
++      ).ok,
++    ).toBe(true);
++    router.online = true;
++    expect(
++      await (await onFetchLocalRead(router, path, { headers })).text(),
++    ).toBe("newer offline draft");
++    expect(network).toHaveBeenCalledTimes(2);
++  } finally {
++    network.mockRestore();
++  }
++});
+diff --git a/client/service_worker/proxy_router.ts b/client/service_worker/proxy_router.ts
+index 554d9e318e06314ba7fbadc8fc482e10545dc3d9..a997f2b45b45aef88fb5925e20b4d6adff7607fc 100644
+--- a/client/service_worker/proxy_router.ts
++++ b/client/service_worker/proxy_router.ts
+@@ -156,6 +156,9 @@ export class ProxyRouter extends EventEmitter<ProxyRouterEvents> {
+   // requests are served from local IndexedDB instead of being proxied. On SW
+   // restart this is recovered from the persisted sync snapshot (see configure()).
+   private fullSyncConfirmed = false;
++  // In the first sync online saves go straight to the server. Its local
++  // replica may still be one revision behind when the editor reloads.
++  private initialWrites = new Set<string>();
+
+   // Assumed online until checkOnline() determines otherwise. In airplane mode
+   // the ping fails instantly; when the server is down but network is available
+@@ -190,6 +193,7 @@ export class ProxyRouter extends EventEmitter<ProxyRouterEvents> {
+    * Called as soon the service worker is configured, and the service worker is ready to start serving requests.
+    */
+   configure(syncEngine: SyncEngine) {
++    this.initialWrites.clear();
+     this.localSpacePrimitives = syncEngine.local;
+     this.syncEngine = syncEngine;
+
+@@ -208,6 +212,8 @@ export class ProxyRouter extends EventEmitter<ProxyRouterEvents> {
+
+     syncEngine.on({
+       spaceSyncComplete: () => {
++        if (this.syncEngine !== syncEngine) return;
++        this.initialWrites.clear();
+         if (!this.fullSyncConfirmed) {
+           this.fullSyncConfirmed = true;
+           console.log(
+@@ -224,6 +230,7 @@ export class ProxyRouter extends EventEmitter<ProxyRouterEvents> {
+   reset() {
+     this.localSpacePrimitives = undefined;
+     this.fullSyncConfirmed = false;
++    this.initialWrites.clear();
+     console.log("Shutting down proxy router and linked components");
+     if (this.syncEngine) {
+       this.syncEngine.stop();
+@@ -349,6 +356,7 @@ export class ProxyRouter extends EventEmitter<ProxyRouterEvents> {
+               )
+             ) {
+               const path = decodePageURI(pathname.slice(fsEndpoint.length + 1));
++              if (this.initialWrites.has(path)) return await fetch(request);
+               try {
+                 if (request.headers.has("x-get-meta")) {
+                   const meta =
+@@ -365,7 +373,27 @@ export class ProxyRouter extends EventEmitter<ProxyRouterEvents> {
+               }
+             }
+             try {
+-              return await fetch(request);
++              const engine = this.syncEngine;
++              const response = await fetch(request);
++              if (
++                this.syncEngine === engine &&
++                response.ok &&
++                !response.redirected &&
++                pathname.startsWith(`${fsEndpoint}/`) &&
++                !pathname.endsWith("/") &&
++                (request.method === "PUT" || request.method === "DELETE")
++              ) {
++                const path = decodePageURI(
++                  pathname.slice(fsEndpoint.length + 1),
++                );
++                if (!this.fullSyncConfirmed) this.initialWrites.add(path);
++                // Markdown and other synced files (including task JSON) can
++                // already have a stale local replica during the first sync.
++                if (path.endsWith(".md") || engine.isSyncCandidate(path)) {
++                  engine.requestFileSync(path, { type: "any" });
++                }
++              }
++              return response;
+             } catch (e: any) {
+               if (e.message === "Offline" || isNetworkError(e)) {
+                 console.info(
+@@ -590,6 +618,7 @@ export class ProxyRouter extends EventEmitter<ProxyRouterEvents> {
+           // Note: there are going to be many cases where no meta is supplied in the request, this is ok, in that case this argument will be undefined
+           headersToFileMeta(path, request.headers),
+         );
++        this.initialWrites.delete(path);
+         this.syncEngine.requestFileSync(path, { type: "local" });
+
+         return new Response("OK", {
+@@ -617,6 +646,7 @@ export class ProxyRouter extends EventEmitter<ProxyRouterEvents> {
+         return fetch(request);
+       }
+       await this.localSpacePrimitives.deleteFile(path);
++      this.initialWrites.delete(path);
+       return new Response("OK", {
+         status: 200,
+       });
+diff --git a/plugs/index/index.plug.yaml b/plugs/index/index.plug.yaml
+index 5e46a321412a4d96f92552d49bcde2322eace049..f7acfa915d6bb7bbab56ca87a6dba153c24f1974 100644
+--- a/plugs/index/index.plug.yaml
++++ b/plugs/index/index.plug.yaml
+@@ -221,40 +221,31 @@ functions:
+   refreshWidgets:
+     path: widget.ts:refreshWidgets
+
+-  lintYAML:
+-    path: lint.ts:lintYAML
++  lintDocument:
++    path: lint_document.ts:lintDocument
+     events:
+       - editor:lint
+
++  lintYAML:
++    path: lint.ts:lintYAML
++
+   lintLua:
+     path: lint.ts:lintLua
+-    events:
+-      - editor:lint
+
+   lintInactiveBlocks:
+     path: lint.ts:lintInactiveBlocks
+-    events:
+-      - editor:lint
+
+   lintThemeFonts:
+     path: lint.ts:lintThemeFonts
+-    events:
+-      - editor:lint
+
+   lintObjects:
+     path: lint.ts:lintObjects
+-    events:
+-      - editor:lint
+
+   lintRefTags:
+     path: lint.ts:lintRefTags
+-    events:
+-      - editor:lint
+
+   lintAnchors:
+     path: lint.ts:lintAnchors
+-    events:
+-      - editor:lint
+
+   requalifyAfterSave:
+     path: requalify.ts:requalifyAfterSave
+@@ -274,8 +265,6 @@ functions:
+   # X-Ray editor lens
+   xrayInfo:
+     path: xray.ts:xrayInfo
+-    events:
+-      - editor:lint
+
+   toggleXRayMode:
+     path: xray.ts:toggleXRayMode
+diff --git a/plugs/index/lint_document.test.ts b/plugs/index/lint_document.test.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..49450e4019bbf6e0cbf36335c4a325e797b117a5
+--- /dev/null
++++ b/plugs/index/lint_document.test.ts
+@@ -0,0 +1,74 @@
++import type { LintEvent } from "@silverbulletmd/silverbullet/type/client";
++import { expect, test, vi } from "vitest";
++import { parseMarkdown } from "../../client/markdown_parser/parser.ts";
++import { clientStoreSyscalls } from "../../client/plugos/syscalls/clientStore.ts";
++import { createMockSystem } from "../../plug-api/system_mock.ts";
++import * as checks from "./lint.ts";
++import { lintDocument } from "./lint_document.ts";
++import { xrayInfo } from "./xray.ts";
++
++test("single worker dispatch keeps legacy diagnostic content and ordering", async () => {
++  const { system, ds } = createMockSystem();
++  system.registerSyscalls([], clientStoreSyscalls(ds));
++  const functions = [
++    checks.lintYAML,
++    checks.lintLua,
++    checks.lintInactiveBlocks,
++    checks.lintThemeFonts,
++    checks.lintObjects,
++    checks.lintRefTags,
++    checks.lintAnchors,
++    xrayInfo,
++  ];
++  for (const text of [
++    "---\ninvalid: [hello\n---\n# Example\n",
++    "# Title\n\n#tag\n\ncontent\n\n# Section\n\n* [ ] task\n",
++    "```#person\ninvalid: [one\n```",
++    "# Title\n\nOrdinary **long note**.\n".repeat(1000),
++  ]) {
++    const data = {
++      name: "Example",
++      pageMeta: {
++        name: "Example",
++        ref: "Example",
++        tag: "page",
++        lastModified: "",
++        created: "",
++      },
++      text,
++      tree: parseMarkdown(text),
++    } as LintEvent;
++    const saved = structuredClone(data);
++    const old = await Promise.allSettled(
++      functions.map(async (f) => f(structuredClone(data))),
++    );
++    const expected = old.flatMap((x) =>
++      x.status === "fulfilled" ? x.value : [],
++    );
++    if (text.includes("invalid:")) expect(expected.length).toBeGreaterThan(0);
++    expect(await lintDocument(data)).toEqual(expected);
++    expect(data).toEqual(saved);
++  }
++});
++test("one failed check still returns other diagnostics without logging note content", async () => {
++  const log = vi.spyOn(console, "error").mockImplementation(() => {});
++  const fail = vi
++    .spyOn(checks, "lintLua")
++    .mockRejectedValue(new Error("synthetic detail"));
++  try {
++    const { system, ds } = createMockSystem();
++    system.registerSyscalls([], clientStoreSyscalls(ds));
++    const text = "---\nbad: [\n---\n";
++    const result = await lintDocument({
++      name: "Test",
++      text,
++      tree: parseMarkdown(text),
++    } as LintEvent);
++    expect(result.length).toBeGreaterThan(0);
++    expect(log).toHaveBeenCalledWith("Index lint check failed", "lintLua");
++    expect(JSON.stringify(log.mock.calls)).not.toContain("synthetic detail");
++  } finally {
++    fail.mockRestore();
++    log.mockRestore();
++  }
++});
+diff --git a/plugs/index/lint_document.ts b/plugs/index/lint_document.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..5f2c485523923ab6526afc48e2130d66c2695606
+--- /dev/null
++++ b/plugs/index/lint_document.ts
+@@ -0,0 +1,42 @@
++import type {
++  LintDiagnostic,
++  LintEvent,
++} from "@silverbulletmd/silverbullet/type/client";
++import {
++  lintAnchors,
++  lintInactiveBlocks,
++  lintLua,
++  lintObjects,
++  lintRefTags,
++  lintThemeFonts,
++  lintYAML,
++} from "./lint.ts";
++import { xrayInfo } from "./xray.ts";
++
++// A single event crosses the worker boundary. Keep the previous result
++// order and isolate indexers, which may annotate the page or its tree.
++export async function lintDocument(
++  event: LintEvent,
++): Promise<LintDiagnostic[]> {
++  const checks = {
++    lintYAML,
++    lintLua,
++    lintInactiveBlocks,
++    lintThemeFonts,
++    lintObjects,
++    lintRefTags,
++    lintAnchors,
++    xrayInfo,
++  };
++  const entries = Object.entries(checks);
++  const results = await Promise.allSettled(
++    // Frontmatter adds mutable parent links to the parse tree. Preserve
++    // each listener's private input, but clone it off the editor thread.
++    entries.map(async ([, run]) => run(structuredClone(event))),
++  );
++  return results.flatMap((result, i) => {
++    if (result.status === "fulfilled") return result.value;
++    console.error("Index lint check failed", entries[i][0]);
++    return [];
++  });
++}
