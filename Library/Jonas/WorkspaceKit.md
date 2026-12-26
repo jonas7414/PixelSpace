@@ -267,7 +267,7 @@ event.listen{name="service-worker:file-sync-complete",run=function() if state=="
 event.listen{name="service-worker:space-sync-complete",run=function() change("done") end}
 event.listen{name="service-worker:sync-error",run=function() change("error") end}
 local function openDatabase(projectsOnly)
-  local ok,tools=pcall(js.importFromSpace,"Library/Jonas/database-studio.js?v=2.6.30-preview2")
+  local ok,tools=pcall(js.importFromSpace,"Library/Jonas/database-studio.js?v=2.6.31-preview2")
   if not ok or not tools or not tools.open then
     editor.flashNotification(tr("無法載入資料庫，請重新整理。","Could not load Database Studio."),"warning")
     return

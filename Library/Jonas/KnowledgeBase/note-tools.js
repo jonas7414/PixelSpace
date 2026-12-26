@@ -11,24 +11,59 @@ export function targetPath(source,name) {
   return [...parts,name].join('/')
 }
 
-function inFence(text) {
-  let fence=''
-  for (const line of text.split('\n')) {
-    const match=/^ {0,3}([\x60]{3,}|~{3,})(.*)$/.exec(line)
-    if (!match) continue
-    if (!fence) fence=match[1]
-    else if (match[1].startsWith(fence) && !match[2].trim()) fence=''
-  }
-  return !!fence
+// Use the editor's Markdown grammar, including extensions. A link replacing
+// a fragment of a token can invalidate the containing page, even after undo.
+const wholeNodes=new Set(['WikiLink','Link','Image','InlineCode','CodeBlock','FencedCode','Autolink','URL','Escape','TemplateDirective'])
+function intact(node,from,to) {
+  if(node.to<=from || node.from>=to)return true
+  if(node.type==='FrontMatter')return false
+  if(node.type==='FencedCode' && node.children?.filter(n=>n.type==='CodeMark').length!==2)return false
+  if(wholeNodes.has(node.type) && (from>node.from || to<node.to))return false
+  return !node.children || node.children.every(child=>intact(child,from,to))
 }
 
-export function extraction(text,from,to,source) {
+export function extraction(text,from,to,source,tree) {
   if (!Number.isInteger(from) || !Number.isInteger(to) || from<0 || to<=from || to>text.length) return null
+  if (tree?.type!=='Document' || tree.from!==0 || tree.to!==text.length || !tree.children?.length)return null
+  if (/[\uDC00-\uDFFF]/.test(text.charAt(from)+text.charAt(to)))return null
   const selected=text.slice(from,to)
-  if (!selected.trim() || inFence(text.slice(0,from)) || inFence(text.slice(0,to))) return null
-  // Keep the newline at the old position so a heading or list below stays separate.
+  if (!selected.trim() || !intact(tree,from,to))return null
   const tail=selected.match(/\n+$/)?.[0]||''
   return {from,to:to-tail.length,body:selected.slice(0,selected.length-tail.length)+'\n\n← [['+source+']]\n'}
+}
+
+// SilverBullet 3.0.1 normally serves .fs from IndexedDB. As in export.js,
+// q=0 requests the network route without accepting an event stream. Never
+// retry an uncertain create through space.writePage (unconditional overwrite).
+async function origin(page,body) {
+  const url=new URL('.fs/'+page.split('/').map(encodeURIComponent).join('/')+'.md',document.baseURI)
+  if(url.origin!==location.origin)throw Error('Invalid space origin')
+  const headers={Accept:'application/octet-stream, text/event-stream;q=0','X-Sync-Mode':'true'}
+  const options={headers,mode:'same-origin',credentials:'same-origin',redirect:'error',cache:'no-store',signal:AbortSignal.timeout(15000)}
+  if(body!==undefined){
+    headers['Content-Type']='application/octet-stream'
+    headers['If-None-Match']='*'
+    options.method='PUT'
+    options.body=new TextEncoder().encode(body)
+  }
+  return fetch(url,options)
+}
+
+async function matchesOrigin(page,text) {
+  const r=await origin(page)
+  if(r.status!==200 || r.headers.get('X-Permission')!=='rw' ||
+      !r.headers.has('X-SilverBullet-Revision') || r.headers.get('Content-Type')!=='application/octet-stream')return false
+  const data=new TextDecoder('utf-8',{fatal:true,ignoreBOM:true}).decode(await r.arrayBuffer())
+  return text===undefined || data===text
+}
+
+async function createOnly(target,body,system) {
+  const r=await origin(target,body)
+  if(r.status===412 || r.status===409)return 'exists'
+  if(r.status===403)return 'denied'
+  if(r.status!==200 || !r.headers.has('X-SilverBullet-Revision') || !(await matchesOrigin(target,body)))return 'unconfirmed'
+  await system.localSyscall('sync.performFileSync',[target+'.md'])
+  return 'ok'
 }
 
 function scope(client) {
@@ -39,7 +74,8 @@ function scope(client) {
   const canWrite=()=>active() && !client.isReadOnlyMode() && !view.state.readOnly &&
     !client.ui.viewState.unsavedChanges && client.ui.viewState.isOnline!==false && navigator.onLine!==false
   const valid=()=>canWrite() && view.state.doc===doc
-  return {page,view,doc,active,valid,call,space,client}
+  return {page,view,doc,active,valid,call,space,client,matchesOrigin,
+    createOnly:(target,body)=>createOnly(target,body,system)}
 }
 
 export async function copyAndVerify(ctx,name,body,approved,replace) {
@@ -54,12 +90,16 @@ export async function copyAndVerify(ctx,name,body,approved,replace) {
         await call('fileExists',target+'.md')!==false) return 'exists'
     const original=doc.toString()
     if (replace && (await call('readPage',page))!==original) return 'changed'
+    if (!(await ctx.matchesOrigin(page,replace?original:undefined)))return 'changed'
     if (!valid() || !approved()) return 'changed'
     // Never retry a write, or delete a copy whose final state is unknown.
-    if (await call('writePage',target,body)===false || !ctx.active() ||
+    const result=await ctx.createOnly(target,body)
+    if(result!=='ok')return result
+    if (!ctx.active() ||
         await call('readPage',target)!==body) return 'unconfirmed'
     if (replace) {
       if (!valid() || !approved() || (await call('readPage',page))!==original ||
+          !(await ctx.matchesOrigin(page,original)) ||
           !valid() || !approved()) return 'copyOnly'
       view.dispatch({changes:{from:replace.from,to:replace.to,insert:'[['+target+']]'},userEvent:'input'})
     }
@@ -81,7 +121,7 @@ function button(label,action) {
   return b
 }
 
-export function show(client,mode,english=false) {
+export async function show(client,mode,english=false) {
   const tr=(zh,en)=>english?en:zh
   const ctx=scope(client)
   const {view,page,doc,call}=ctx
@@ -90,10 +130,20 @@ export function show(client,mode,english=false) {
   const warn=msg=>client.ui.flashNotification(msg,'warning')
   if (!targetPath(page,'Note') || client.getIndexRef().path===page+'.md')
     return warn(tr('請在一般筆記使用。','Open a regular note.'))
-  const {from,to}=view.state.selection.main
-  const selection=history?null:extraction(doc.toString(),from,to,page)
-  if (!history && (!selection || view.state.selection.ranges.length!==1))
-    return warn(tr('請先選取一段文字，程式碼和圖表請選取完整區塊。','Select text. Include both fences for code or diagrams.'))
+  const ranges=view.state.selection
+  const {from,to}=ranges.main
+  let selection
+  if(!history){
+    if(from===to || ranges.ranges.length!==1)return warn(tr('請選取一段文字。','Select one passage.'))
+    const text=doc.toString()
+    let tree
+    try {tree=await client.clientSystem.localSyscall('markdown.parseMarkdown',[text])}
+    catch {return warn(tr('無法檢查段落格式，請重試。','Could not check Markdown. Try again.'))}
+    if(!ctx.active())return
+    if(view.state.doc!==doc || !ranges.eq(view.state.selection))return warn(tr('選取範圍已變更，請重新選取。','Selection changed. Select again.'))
+    selection=extraction(text,from,to,page,tree)
+    if(!selection)return warn(tr('請避開頁首屬性，並完整選取連結、圖片或程式碼區塊。','Skip page properties and select whole links, images or code blocks.'))
+  }
   const dialog=element('dialog',undefined,'psw-dialog psw-note-tools sb-nav-native')
   dialog.setAttribute('aria-label',title)
   const heading=element('div',undefined,'psw-row')
@@ -134,6 +184,7 @@ export function show(client,mode,english=false) {
         return
       }
       status.textContent=({
+        denied:tr('目前沒有建立筆記的權限。','Permission to create a note was denied.'),
         name:tr('請更改名稱。','Choose another name.'),
         exists:tr('同名檔案已存在，請更改名稱。','Name taken. Choose another name.'),
         changed:tr('頁面已變更、唯讀、離線或尚未儲存，請重新開啟。','Changed, read-only, offline or unsaved. Reopen to retry.'),

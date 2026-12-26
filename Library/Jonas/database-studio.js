@@ -327,7 +327,9 @@ export function open(client,en=false,navigate,projectsOnly=false,previewOnly=fal
     ensure(path===root+next.name+schema,bad)
     const paths=(await store.names()).filter(p=>p.startsWith(root+next.name+'/R-')&&/^R-[a-f0-9-]+$/.test(p.split('/').at(-1)))
     const pause=previewOnly && paths.length>200 && !all
-    const preview=reset&&next.kind!=='project'&&paths.length>50?async first=>{
+    // Load All already has a preview. Keep it visible while re-reading
+    // every row and the schema, without rebuilding the same table twice.
+    const preview=reset&&!all&&next.kind!=='project'&&paths.length>50?async first=>{
       // Keep the preview read-only. Do not commit a half-filled working set
       // if the rest of the load fails or the dialog is closed.
       const hint=el('small','',tr('前 50 筆 · 正在載入其餘資料…','First 50 · Loading remaining records…'))
