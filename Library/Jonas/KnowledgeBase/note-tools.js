@@ -176,7 +176,7 @@ export function show(client,mode,english=false) {
     select.setAttribute('aria-label',tr('選擇版本','Revision'))
     for (const {rev,timestamp,message} of data.revisions) {
       if (!/^[a-f0-9]{7,64}$/i.test(rev)) throw Error('Invalid revision')
-      select.add(new Option(new Date(timestamp*1000).toLocaleString()+' · '+message.split('\n')[0],rev))
+      select.add(new Option(new Date(timestamp).toLocaleString(english?'en':'zh-TW')+' · '+rev.slice(0,7)+' · '+message.split('\n')[0],rev))
     }
     const detail=element('div',undefined,'psw-note-pane')
     async function compare(){
