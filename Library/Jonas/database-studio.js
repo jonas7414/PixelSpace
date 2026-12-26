@@ -84,6 +84,25 @@ export function project(db,rows,v){
     return compare(a.path,b.path)
   })
 }
+// Only the unfiltered default table is ordered by path. A saved sort,
+// filtered view or project summary needs all rows for a correct first page.
+export async function readRows(store,db,paths,preview){
+  const ordered=paths.slice().sort(compare)
+  const records=[]
+  for(let i=0;i<ordered.length;){
+    const first=preview&&i<50
+    const end=Math.min(ordered.length,i+8,first?50:Infinity)
+    const batch=await Promise.all(ordered.slice(i,end).map(async path=>{
+      const row=await store.read(path)
+      if(!row)return null
+      try{return {path,text:row.text,...parseRow(db,row.text)}}catch{return null}
+    }))
+    records.push(...batch.filter(Boolean))
+    i=end
+    if(first&&i===50&&i<ordered.length&&records.length===50)await preview(records.slice())
+  }
+  return records
+}
 function adapter(client){
   const space=client.space
   async function read(path){
@@ -299,14 +318,24 @@ export function open(client,en=false,navigate,projectsOnly=false){
     const next=decode(file.text)
     ensure(path===root+next.name+schema,bad)
     const paths=(await store.names()).filter(p=>p.startsWith(root+next.name+'/R-')&&/^R-[a-f0-9-]+$/.test(p.split('/').at(-1)))
-    const records=[]
-    for(let i=0;i<paths.length;i+=8){
-      await Promise.all(paths.slice(i,i+8).map(async p=>{
-        const row=await store.read(p)
-        if(!row)return
-        try{records.push({path:p,text:row.text,...parseRow(next,row.text)})}catch{}
-      }))
-    }
+    const preview=reset&&next.kind!=='project'&&paths.length>50?async first=>{
+      // Keep the preview read-only. Do not commit a half-filled working set
+      // if the rest of the load fails or the dialog is closed.
+      const hint=el('small','',tr('前 50 筆 · 正在載入其餘資料…','First 50 · Loading remaining records…'))
+      const t=el('table'),h=t.createTHead().insertRow(),tbody=t.createTBody()
+      for(const f of next.fields)h.append(el('th','',f.label))
+      for(const r of first){
+        const line=tbody.insertRow()
+        for(const f of next.fields)line.insertCell().textContent=String(r.data[f.key])
+      }
+      body.replaceChildren(hint,group('jds-scroll',t))
+      await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)))
+    }:null
+    const previous=Array.from(body.childNodes)
+    let records
+    try{records=await readRows(store,next,paths,preview)}
+    catch(error){body.replaceChildren(...previous);throw error}
+    if(!modal.open)return
     skip=paths.length-records.length
     db=next;meta={path,text:file.text};rows=records
     if(reset){v=startView();quick=''}

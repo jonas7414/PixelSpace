@@ -166,7 +166,7 @@ function corgiSpace.dashboardNode(nativeHome,forceListing)
         if view and view.open then view.open("jonas.corgispace.companion") else editor.flashNotification("此版本未提供側欄 API，仍可使用首頁柯基。") end
       end),
       button("style",tr("設定","Settings"), function() corgiSpace.openSettings() end),
-      button("trash",tr("刪除筆記或資料夾","Delete note or folder"), function() corgiSpace.deleteItem() end),
+      button("trash",tr("回收桶","Trash"), function() corgiSpace.recycleBin() end),
       corgiSpace.aiControls and corgiSpace.aiControls(true) or nil
     },
     corgiSpace.layout(dom.div {

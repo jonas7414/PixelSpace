@@ -269,7 +269,8 @@ export async function mount(client,root,english=false) {
       card.append(row,items)
       groups.append(card)
     }
-    root.replaceChildren(top,status,groups)
+    const help=node('small','pt-help',tr('專案待辦獨立儲存，勾選不會修改筆記內的清單。','Project tasks are separate from checklists in notes.'))
+    root.replaceChildren(top,help,status,groups)
   }
   await load(true)
 }

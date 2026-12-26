@@ -174,7 +174,8 @@ async function exercise(ctx,url,space,pack){
             await dialog.waitFor()
             if(title==='限時分享')await dialog.getByText('尚無分享',{exact:true}).waitFor()
             else await dialog.locator('select[name="format"]').waitFor()
-            await dialog.getByRole('button',{name:'關閉',exact:true}).click()
+            if(title==='限時分享' && width===375)await p.keyboard.press('Escape')
+            else await dialog.getByRole('button',{name:'關閉',exact:true}).click()
             await dialog.waitFor({state:'hidden'})
           }
           assert(!await p.evaluate(()=>window.unexpectedShareAction))

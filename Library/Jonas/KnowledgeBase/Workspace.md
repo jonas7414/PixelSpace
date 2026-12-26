@@ -591,7 +591,7 @@ local function grams(text)
   end
   return tokens
 end
-local function scan(folder,queryText,duplicates)
+local function scan(folder,queryText,duplicates,full)
   local pool,hits,seen={},{},{}
   local keys=grams(queryText)
   local index=app.indexName()
@@ -605,7 +605,7 @@ local function scan(folder,queryText,duplicates)
     return a.lastModified>b.lastModified
   end)
   local read=0
-  for i=1,math.min(#pool,80) do
+  for i=1,full and #pool or math.min(#pool,80) do
     local path=pool[i].name
     local ok,body=pcall(space.readPage,path:sub(1,-4))
     if ok and type(body)=="string" and body:match("%S") and not body:find("space%-lua") and not body:find("apiKey") then
@@ -633,7 +633,7 @@ local function scan(folder,queryText,duplicates)
       return a.score>b.score
     end)
   end
-  return hits,read
+  return hits,read,#pool
 end
 
 local function report(title,text,refs)
@@ -663,12 +663,38 @@ local function ask(task,input,refs)
   if not reply then return flash("未取得回答，請檢查 AI 插件或模型設定。") end
   report("AI 建議 · 未更動筆記",reply,refs)
 end
+-- Inventory only. The report never edits or removes a file.
+function app.inventoryReview()
+  local list,names={},{}
+  local home=app.indexName()
+  for _,f in ipairs(space.listFiles()) do
+    local path=f.name
+    if eligible(path,home) and not ("/"..path:lower()):find("/templates?/")
+      and not ("/"..path):find("/模板/") then
+      local name=path:match("([^/]+)%.md$")
+      local parent=path:match("([^/]+)/[^/]+$")
+      if name and name~=parent and name~="目錄" then
+        if f.size==0 then table.insert(list,tr("空白檔  ","Empty  ")..path) end
+        local key=name:lower()
+        if names[key] then table.insert(list,tr("同名  ","Same name  ")..names[key].." / "..path)
+        else names[key]=path end
+      end
+    end
+  end
+  table.sort(list)
+  report(tr("檔案檢查 · 唯讀","File review · Read only"),
+    #list>0 and table.concat(list,"\n") or tr("沒有符合的筆記。","No matches."),{})
+end
+
 function app.knowledge()
   local pick=editor.filterBox(tr("知識工具","Knowledge tools"),{
-    {name=tr("相關筆記 · 本機","Related notes (local)"),value="related"},{name=tr("檢查完全重複 · 本機","Find duplicates (local)"),value="duplicates"},
+    {name=tr("相關筆記 · 最近 80 篇","Related notes · latest 80"),value="related"},{name=tr("完全重複 · 最近 80 篇","Exact duplicates · latest 80"),value="duplicates"},
+    {name=tr("完全重複 · 全部合格筆記","Exact duplicates · all eligible notes"),value="allDuplicates"},
+    {name=tr("空白檔與同名筆記 · 唯讀","Empty files and same names · read only"),value="inventory"},
     {name=tr("資料夾問答","Ask a folder"),value="ask"},{name=tr("建議分類與標籤","Suggest categories and tags"),value="tags"},{name=tr("AI 使用量","AI usage"),value="usage"}})
   if not pick then return end
   local kind=pick.value
+  if kind=="inventory" then return app.inventoryReview() end
   if kind=="usage" then
     local u=usage()
     return report("本裝置 · 本 Space","知識工具與選取文字 AI 共 "..u.calls.." 次，失敗 "..u.failed.." 次。\n送出正文長度 "..u.sent.."，回覆長度 "..u.received.."（非 token 或帳單）。",{})
@@ -700,7 +726,7 @@ function app.knowledge()
     question=editor.prompt("輸入問題，請包含筆記關鍵字","")
     if not question or not question:match("%S") then return end
   elseif kind=="related" then question=(page:match("[^/]+$") or page).." "..editor.getText():sub(1,900) end
-  local hits,n=scan(folder,question,kind=="duplicates")
+  local hits,n,total=scan(folder,question,kind=="duplicates" or kind=="allDuplicates",kind=="allDuplicates")
   local refs,lines={},{}
   for i=1,math.min(#hits,kind=="ask" and 4 or 12) do
     local hit=hits[i]
@@ -713,9 +739,16 @@ function app.knowledge()
   if kind=="ask" and #hits>0 then
     return ask("僅根據提供的片段回答，逐項標示來源編號，證據不足要說明。",question.."\n\n"..table.concat(lines,"\n\n"),refs)
   end
-  report("已檢查 "..n.." 篇 · 符合 "..#hits.." 筆",#hits==0 and "沒有符合的筆記。" or table.concat(lines,"\n"),refs)
+  local scope=tr("已讀 ","Read ")..n.." / "..total..tr(" 篇候選 · 符合 "," eligible · matches ")..#hits
+  local note=tr("範圍限本 Space，單篇最多 128 KiB，排除設定、空白與程式內容。","Current space, up to 128 KiB per file. Config, blank and script notes excluded.")
+  if #hits>12 then note=note..tr(" 僅列前 12 筆。"," Showing first 12.") end
+  report(scope,note.."\n"..table.concat(lines,"\n"),refs)
 end
 
+-- A mobile resize or a saved task can replace page-top. Once the board
+-- was visible, mount its replacement even if its new position is off screen.
+-- Retain only a visibility flag for this script instance, never task data.
+local boardSeen=false
 local function projects()
   local host=dom.div{class="ps-projects",contenteditable="false",dom.h2{tr("待辦事項","Tasks")}}
   if js and js.importFromSpace and js.window and js.window.client then
@@ -734,6 +767,7 @@ local function projects()
       end
       if ok and tools and tools.mount then
         ok=pcall(function() tools.mount(js.window.client,host,app.english) end)
+        if ok then boardSeen=true end
         if not ok then
           host.appendChild(dom.small{tr("待辦工具初始化失敗，請重新整理頁面。","Task initialization failed. Reload the page.")})
         end
@@ -747,7 +781,13 @@ local function projects()
       end
       loading=false
     end
-    if jonasWorkspaceKit then jonasWorkspaceKit.lazy(host,load) else js.window.requestAnimationFrame(load) end
+    if jonasWorkspaceKit and not boardSeen then
+      jonasWorkspaceKit.lazy(host,load)
+    else
+      -- page-top may still be assembling the DOM at the next frame.
+      -- The board reads its own data and only explicit edits can write.
+      js.window.requestAnimationFrame(load)
+    end
   end
   return host
 end
@@ -755,6 +795,11 @@ local titles={projects=tr("待辦事項","Tasks"),folders=tr("資料夾","Folder
 local defaults={"projects","folders","recent","heat","timer"}
 local function layoutPrefs()
   local stored=clientStore.get(prefix.."layout")
+  -- A saved layout takes precedence on every viewport.
+  if not (type(stored)=="table" and type(stored.order)=="table") and
+    js and js.window and type(js.window.innerWidth)=="number" and js.window.innerWidth<=430 then
+    return {order={"recent","folders","projects","heat","timer"},hidden={}}
+  end
   local prefs={order={},hidden={}}
   local seen={}
   if type(stored)=="table" and type(stored.order)=="table" then
@@ -1026,7 +1071,7 @@ function app.tabs(signal)
   return strip
 end
 -- One page-docked renderer per library. Keep inline widgets only for old notes.
-app.version="2.6.29"
+app.version="2.6.30"
 
 -- Keep a single progress row outside the page-top slot that SilverBullet
 -- replaces during sync. Only the currently connected anchor may render.

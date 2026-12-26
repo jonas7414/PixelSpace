@@ -796,7 +796,21 @@ export async function openShare(client,page,source,html,pele,english=false,links
   }
   $('header button').onclick=()=>{if(!busy)dialog.close()}
   dialog.oncancel=e=>{if(busy)e.preventDefault()}
-  dialog.onclose=()=>{revision++;serial++;dialog.remove()}
+  const origin=document.activeElement
+  function shareEscape(event){
+    if(event.key!=='Escape'||event.isComposing||!dialog.open||!dialog.contains(document.activeElement))return
+    event.preventDefault()
+    event.stopPropagation()
+    if(!busy)dialog.close()
+  }
+  window.addEventListener('keydown',shareEscape,true)
+  dialog.onclose=()=>{
+    window.removeEventListener('keydown',shareEscape,true)
+    revision++;serial++;dialog.remove()
+    if(client.currentName()!==page)return
+    if(origin?.isConnected&&origin.getClientRects().length)origin.focus({preventScroll:true})
+    else client.editorView.focus()
+  }
   images.onchange=preview
   result.querySelector('button').onclick=async()=>{
     try {await navigator.clipboard.writeText(link.value);status.textContent=tr('已複製連結','Copied')}

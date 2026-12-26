@@ -173,6 +173,20 @@ do
     return {response="answer [1]"}
   end
   action="duplicates"; app.knowledge(); assert(#dialog[3]==2 and requests==0)
+  local previous=docs
+  docs={}
+  for i=1,98 do docs[string.format("A/%03d.md",i)]="different "..i end
+  docs["Z/old1.md"]="same contents"; docs["Z/old2.md"]="same contents"
+  action="duplicates"; app.knowledge(); assert(#dialog[3]==0)
+  action="allDuplicates"; app.knowledge(); assert(#dialog[3]==2 and requests==0)
+  docs["A/blank.md"]=""; docs["B/blank.md"]="not blank"
+  docs["Templates/test.md"]=""; docs["Library/test.md"]=""; docs["CONFIG.md"]=""
+  action="inventory"; app.knowledge()
+  local summary=dialog[2][1]
+  assert(summary:find("A/blank.md",1,true) and summary:find("B/blank.md",1,true))
+  assert(not summary:find("test.md",1,true) and not summary:find("CONFIG",1,true))
+  assert(docs["A/blank.md"]=="" and docs["B/blank.md"]=="not blank" and requests==0)
+  docs=previous
   local oldText=editor.getText
   editor.getText=function() return "driver" end
   action="related"; app.knowledge(); assert(#dialog[3]==1 and dialog[3][1].title=="Notes/Sub/b.md")
@@ -196,6 +210,30 @@ do
   local function layout()
     return app.layout("folders","recent",{{lastModified=date},{lastModified=date},{}})
   end
+  local oldWidth=js.window.innerWidth
+  js.window.innerWidth=390
+  local narrow=layout()
+  assert(narrow[2]=="recent" and narrow[3]=="folders" and narrow[4].class=="ps-projects")
+  do
+    local prevKit,prevImport,prevFrame,prevClient=jonasWorkspaceKit,js.importFromSpace,js.window.requestAnimationFrame,js.window.client
+    local observed,mounted,callbacks=0,{},{}
+    jonasWorkspaceKit={
+      lazy=function(_,load) observed=observed+1; load() end,
+      button=function() return {} end,badge=function() return {} end
+    }
+    js.window.client={}
+    js.importFromSpace=function()
+      return {mount=function(_,host) table.insert(mounted,host) end}
+    end
+    js.window.requestAnimationFrame=function(fn) table.insert(callbacks,fn) end
+    local first=layout()[4]
+    local replacement=layout()[4]
+    for _,run in ipairs(callbacks) do run() end
+    assert(observed==1 and #mounted==2 and mounted[1]==first and mounted[2]==replacement)
+    jonasWorkspaceKit,js.importFromSpace,js.window.requestAnimationFrame,js.window.client=prevKit,prevImport,prevFrame,prevClient
+    print("PASS: mobile board remount without another intersection")
+  end
+  js.window.innerWidth=1366
   local home=layout()
   assert(home[2].class=="ps-projects" and home[3]=="folders" and home[4]=="recent")
   local heat=home[5][3]
@@ -206,6 +244,9 @@ do
   dialog[3][3].onclick()
   home=layout()
   assert(home[2]=="folders" and #home==5)
+  js.window.innerWidth=390
+  assert(layout()[2]=="folders")
+  js.window.innerWidth=oldWidth
   app.customize(); dialog[3][1].onclick(); dialog[3][2].onclick()
   assert(layout()[2]=="folders" and #layout()==5)
   app.customize(); dialog[3][1].onclick(); dialog[3][3].onclick()

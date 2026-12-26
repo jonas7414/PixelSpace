@@ -778,7 +778,7 @@ local function mount()
       end
       -- Clipboard parsing must be ready for the browser's paste event.
       local imagesReady=pcall(function()
-        clipboard.tools=js.importFromSpace(themePath.."image-tools.js?v=measure3-"..(corgiSpace.version or "2.6.29"))
+        clipboard.tools=js.importFromSpace(themePath.."image-tools.js?v=measure3-"..(corgiSpace.version or "2.6.30"))
       end)
       if ctrl.signal.aborted then return end
       if not imagesReady then warn(tr("無法載入圖片與圖表工具。","Could not load image and chart tools.")) end
@@ -794,7 +794,7 @@ local function mount()
           if not loaded and not ctrl.signal.aborted then warn(tr("Groovy 上色載入失敗。","Could not load Groovy highlighting.")) end
         end
         local loaded=pcall(function()
-          local blocks=js.importFromSpace(themePath.."block-drag.js?v=idle2-"..(corgiSpace.version or "2.6.29"))
+          local blocks=js.importFromSpace(themePath.."block-drag.js?v=idle2-"..(corgiSpace.version or "2.6.30"))
           if not ctrl.signal.aborted then blocks.mount(win.client,ctrl.signal,corgiSpace.english) end
         end)
         if not loaded and not ctrl.signal.aborted then warn(tr("區塊拖曳工具載入失敗。","Could not load block handles.")) end

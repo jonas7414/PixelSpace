@@ -89,7 +89,7 @@ export async function checkProjects(p,root,pack,out) {
   await p.evaluate(()=>{const v=client.editorView;v.dispatch({changes:{from:v.state.doc.length,insert:'\n\n'},selection:{anchor:v.state.doc.length+2}});v.focus()})
   await p.keyboard.type('/checklist',{delay:80})
   await p.locator('.cm-tooltip-autocomplete .cm-completionLabel').filter({hasText:'待辦清單'}).first().click()
-  await p.waitForFunction(()=>client.editorView.state.doc.toString().split('[ ]').length===5)
+  await p.waitForFunction(count=>client.editorView.state.doc.toString().split('[ ]').length===count+3,original.split('[ ]').length)
   await p.keyboard.insertText('只在筆記')
   await p.waitForFunction(()=>!client.ui.viewState.unsavedChanges)
   assert.ok(fs.readFileSync(note,'utf8').includes('只在筆記'))

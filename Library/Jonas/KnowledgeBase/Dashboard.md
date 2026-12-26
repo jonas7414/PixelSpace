@@ -182,7 +182,7 @@ function jonasKB.dashboardNode(nativeHome,forceListing)
         action("folder",tr("資料夾","Folders"), function() editor.invokeCommand("Navigate: Tree") end),
         action("find",tr("指令搜尋","Commands"), function() editor.openCommandPalette() end),
         action("theme",tr("切換深淺色","Toggle theme"), function() editor.invokeCommand("Theme: Toggle Light/Dark") end),
-        action("trash",tr("刪除筆記或資料夾","Delete note or folder"), function() jonasKB.deleteItem() end),
+        action("trash",tr("回收桶","Trash"), function() jonasKB.recycleBin() end),
         action("sidebar",tr("功能欄","Sidebar"), function() if view and view.open then view.open("jonas.pixelspace.westie") else editor.flashNotification("此版本不支援側欄。","warning") end end),
         jonasKB.aiControls and jonasKB.aiControls(true) or nil
       }

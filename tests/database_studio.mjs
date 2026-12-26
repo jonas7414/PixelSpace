@@ -5,3 +5,15 @@ const projects="export function projectRegression(){\n  for(const en of [false,t
 const code='const navigator={};\n'+source+'\n'+suite+'\n'+projects
 const {regression,projectRegression}=await import('data:text/javascript;base64,'+Buffer.from(code).toString('base64'))
 console.log('Database Studio',await regression(), 'Project Studio', projectRegression())
+
+const dbTest=await import('data:text/javascript;base64,'+Buffer.from(source+'\nexport {fields,serialize,defaults}').toString('base64'))
+const schema={format:'studio/1',name:'Preview',fields:dbTest.fields(true),views:[]}
+const paths=Array.from({length:500},(_,i)=>'Demo/R-'+String(499-i).padStart(3,'0'))
+let reads=0,first,when
+const loaded=await dbTest.readRows({async read(path){
+  reads++
+  return {text:dbTest.serialize(schema,{db_title:path,db_status:'Done',db_date:''},'body')}
+}},schema,paths,rows=>{when=reads;first=rows.map(r=>r.path)})
+const sorted=dbTest.project(schema,loaded,dbTest.defaults())
+if(when!==50||reads!==500||first.length!==50||first.some((path,i)=>path!==sorted[i].path))throw Error('progressive table mismatch')
+console.log('500 records, first 50 after 50 reads, baseline order PASS')
