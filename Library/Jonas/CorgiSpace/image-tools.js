@@ -140,10 +140,12 @@ export function mount(client, host, signal, english=false, getPele) {
   }
   function refresh() {
     frame = 0
+    const widgets = view.contentDOM.querySelectorAll('.sb-inline-content img,.psx-mermaid')
+    if (!widgets.length && !markers.size) return
     const bounds = host.getBoundingClientRect()
     const top = Math.max(0,bounds.top,host.querySelector('.ps-writing')?.getBoundingClientRect().bottom || 0)
     const seen = new Set()
-    for (const image of view.contentDOM.querySelectorAll('.sb-inline-content img,.psx-mermaid')) {
+    for (const image of widgets) {
       const chart=image.classList.contains('psx-mermaid')
       const r = image.getBoundingClientRect()
       if (r.bottom < top+30 || r.top > innerHeight-30 || !(chart?flowTarget(view,image):target(view,image))) continue

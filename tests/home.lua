@@ -198,7 +198,7 @@ do
     v.classList={add=function(name) assert(name=="psw-home-preview") end}
     return v
   end
-  timeout()
+  observe() -- attached page-top must not wait for a click or timeout
   dom.div=div
   assert(layout(replacement) and not row.isConnected)
   replacement.isConnected=false

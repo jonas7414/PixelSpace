@@ -276,15 +276,23 @@ function app.progress(col,host,signal)
     end,180)
   end,{signal=signal})
   local el=col.querySelector(".cm-scroller")
-  if not el or not el.addEventListener or not el.scrollHeight then return end
+  if not el or not el.addEventListener then return end
   local bar=dom.div{class="psx-progress"}
   local function update()
+    if signal.aborted or not bar.isConnected then return end
     local total=el.scrollHeight-el.clientHeight
     bar.style.width=tostring(total>0 and math.min(100,100*el.scrollTop/total) or 100).."%"
   end
   host.appendChild(bar)
   el.addEventListener("scroll",update,{signal=signal})
-  update()
+  -- Measure only after the editor and toolbar have been laid out.
+  if js.window.ResizeObserver then
+    local observer=js.new(js.window.ResizeObserver,update)
+    observer.observe(el)
+    signal.addEventListener("abort",function() observer.disconnect() end,{once=true})
+  else
+    js.window.requestAnimationFrame(update)
+  end
 end
 if slashCommand and slashCommand.define then
   -- Keep native aliases and contexts. On an empty line insert text and caret together.

@@ -47,6 +47,8 @@ do
   local scroller=node{scrollHeight=600,clientHeight=200,scrollTop=100}
   local host=node()
   app.progress({querySelector=function() return scroller end},host,{})
+  assert(host[1].style.width==nil,"must not force layout during mount")
+  frame()
   assert(tonumber(host[1].style.width:match("[%d.]+"))==25)
   print("PASS: shared core formatting, slash callbacks, diagram source, reorder conflict, outline, resize and progress")
 end

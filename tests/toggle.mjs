@@ -21,6 +21,7 @@ for(const s of Object.values(spaces)){
  const theme=s===first?'KnowledgeBase':'CorgiSpace',root=dir+'/'+s.folder+'/'
  fs.mkdirSync(root+'Library/Jonas',{recursive:true})
  fs.cpSync('Library/Jonas/'+theme,root+'Library/Jonas/'+theme,{recursive:true})
+ fs.copyFileSync('Library/Jonas/save-status.js',root+'Library/Jonas/save-status.js')
  fs.writeFileSync(root+'Other.md',source)
  fs.writeFileSync(root+'index.md','Synthetic only')
  fs.writeFileSync(root+'Library/Config.md',fence+'space-lua\n-- boot: true\nconfig.set("theme","Library/Jonas/'+theme+'/Light")\n'+fence)

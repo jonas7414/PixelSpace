@@ -22,6 +22,7 @@ for(const s of Object.values(spaces)){
  const theme=s===first?'KnowledgeBase':'CorgiSpace',root=dir+'/'+s.folder+'/'
  fs.mkdirSync(root+'Library/Jonas',{recursive:true})
  fs.cpSync('Library/Jonas/'+theme,root+'Library/Jonas/'+theme,{recursive:true})
+ fs.copyFileSync('Library/Jonas/save-status.js',root+'Library/Jonas/save-status.js')
  fs.writeFileSync(root+'Other.md',source)
  fs.writeFileSync(root+'index.md','Synthetic only')
  fs.writeFileSync(root+'Library/Config.md',fence+'space-lua\n-- boot: true\nconfig.set("theme","Library/Jonas/'+theme+'/Light")\n'+fence)
@@ -48,6 +49,18 @@ for(const base of ['/a/','/b/']){
  },n)
  await replace('43')
  await p.waitForFunction(()=>[...CSS.highlights.get('ps-groovy-number')].some(r=>r.toString()==='43'))
+ // Repeated mutations in a long note should leave only current tokens.
+ await p.evaluate(()=>{
+   const v=client.editorView
+   v.dispatch({changes:{from:v.state.doc.length,insert:'\n\nLong paragraph.\n'.repeat(2300)}})
+ })
+ await replace('44')
+ await replace('45')
+ await p.waitForFunction(()=>[...(CSS.highlights.get('ps-groovy-number')||[])].some(r=>r.toString()==='45'))
+ assert.deepEqual(await tokens('number'),['45'])
+ await p.evaluate(length=>client.editorView.dispatch({changes:{
+   from:length,to:client.editorView.state.doc.length,insert:''
+ }}),source.length)
  await replace('42')
  assert.equal((await p.evaluate(()=>client.editorView.state.doc.toString())).trim(),source)
  await p.locator('.psw-tab-actions button').click()

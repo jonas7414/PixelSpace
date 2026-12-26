@@ -61,7 +61,7 @@ export function mount(client,signal,english=false){
   layer.append(marker)
   document.body.append(layer)
   const handles=new Map()
-  let doc,items=[],pending,frame,drag,scrollFrame
+  let doc,items=[],pending,frame,drag,scrollFrame,typing,changed
   // Keep keyboard and touch targets available while showing only one grip.
   let active,pointer
   function reveal(button){
@@ -119,17 +119,22 @@ export function mount(client,signal,english=false){
       reveal()
       if(page!==client.currentName()||view!==client.editorView||client.isReadOnlyMode())return
       const current=view.state.doc
-      if(pending===current)return
+      // Scroll, layout and widget observers can all fire between keystrokes.
+      // Never start a second parse, or let those events bypass input batching.
+      if(pending || typing || view.composing)return
       pending=current
       try{
         const tree=await client.clientSystem.localSyscall('markdown.parseMarkdown',[current.toString()])
-        if(signal.aborted||current!==view.state.doc||pending!==current)return
+        if(signal.aborted||view.composing||current!==view.state.doc||pending!==current)return
         items=blocks(current,tree)
         doc=current
       }catch{
         if(!signal.aborted)client.ui.flashNotification(tr('無法解析筆記區塊。','Could not parse note blocks.'),'warning')
         return
-      }finally{if(pending===current)pending=null}
+      }finally{
+        pending=null
+        if(current!==view.state.doc&&!signal.aborted)queueEdit()
+      }
     }
     if(!valid()||items.length<2||!view.contentDOM.isConnected)return
     const box=view.scrollDOM.getBoundingClientRect(),content=view.contentDOM.getBoundingClientRect()
@@ -245,14 +250,26 @@ export function mount(client,signal,english=false){
   window.addEventListener('blur',()=>{pointer=null;cancel();reveal()},{signal})
   document.addEventListener('keydown',e=>{if(e.key==='Escape')cancel()},{signal,capture:true})
   // Avoid a second full Markdown parse on every keystroke during typing.
-  let typing
+  function queueEdit(){
+    const current=view.state.doc
+    if(changed===current&&typing)return
+    changed=current
+    clearTimeout(typing)
+    // Debounce parsing only, never text entry, saving or cursor movement.
+    typing=setTimeout(()=>{typing=undefined;schedule()},current.length>32768?350:120)
+  }
   const mutation=new MutationObserver(()=>{
     if(drag&&!valid())cancel()
-    if(doc&&doc!==view.state.doc&&!pending){
-      clearTimeout(typing)
-      typing=setTimeout(schedule,120)
+    if((doc||pending)&&!valid()){
+      if(handles.size){
+        for(const b of handles.values())b.remove()
+        handles.clear()
+        reveal()
+      }
+      queueEdit()
     }else schedule()
   }),resize=new ResizeObserver(schedule)
+  view.contentDOM.addEventListener('compositionend',queueEdit,{signal})
   mutation.observe(view.contentDOM,{childList:true,subtree:true,characterData:true})
   resize.observe(view.contentDOM)
   resize.observe(view.scrollDOM)
@@ -303,13 +320,14 @@ function mountToggles(client,view,signal,tr){
   function update(){
     frame=0
     const seen=new Set()
-    const box=view.scrollDOM.getBoundingClientRect()
+    let box
     if(valid())for(const el of view.contentDOM.querySelectorAll('.cm-line.sb-line-li')){
       if(!el.textContent.includes('▸'))continue
       const line=view.state.doc.lineAt(view.posAtDOM(el)),match=prefix.exec(line.text)
       if(!match)continue
       const at=view.coordsAtPos(line.from+match[1].length+2,1)
       if(!at)continue
+      box??=view.scrollDOM.getBoundingClientRect()
       seen.add(el)
       let button=buttons.get(el)
       if(!button){

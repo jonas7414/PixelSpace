@@ -4,6 +4,7 @@ tags: meta/library
 description: Cool slate-blue pixel-minimal CorgiSpace themes, animated corgi companion and note dashboard for SilverBullet 3.x.
 files:
 - database-studio.js
+- save-status.js
 - WorkspaceKit.md
 - EditorStudio.md
 - CorgiSpace/pele-1.13.0.js

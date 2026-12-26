@@ -434,33 +434,39 @@ local function dropdown(id,label,title,groups,extra)
   local panel=dom.div{id=target,class="ps-write-menu",popover="auto",role="group",["aria-label"]=title}
   local trigger=dom.button{type="button",title=title,["aria-label"]=title,popovertarget=target,
     onmousedown=function(e) e.preventDefault() end,dom.text(label)}
+  -- Build each panel once, only if it is opened during this page visit.
+  local function populate()
+    if not groups then return end
+    for _,group in ipairs(groups) do
+      panel.appendChild(dom.small{group[1]})
+      for i=2,#group do
+        local entry=group[i]
+        panel.appendChild(button(entry[2],entry[2],function()
+          panel.hidePopover()
+          apply(entry[1])
+        end))
+      end
+    end
+    if extra then extra(panel) end
+    groups=nil
+    extra=nil
+  end
   panel.addEventListener("beforetoggle",function(e)
     if e.newState~="open" then return end
+    populate()
     local rect=trigger.getBoundingClientRect()
     local win=js.window
     panel.style.left=tostring(math.max(6,math.min(rect.left,win.innerWidth-240))).."px"
     panel.style.top=tostring(rect.bottom+5).."px"
     panel.style.maxHeight=tostring(math.max(80,win.innerHeight-rect.bottom-16)).."px"
   end)
-  for _,group in ipairs(groups) do
-    panel.appendChild(dom.small{group[1]})
-    for i=2,#group do
-      local entry=group[i]
-      panel.appendChild(button(entry[2],entry[2],function()
-        panel.hidePopover()
-        apply(entry[1])
-      end))
-    end
-  end
-  if extra then extra(panel) end
   return dom.div{class="ps-write-group ps-write-"..id,trigger,panel}
 end
 
-local function controls(p,compact,set)
+local function controls(p,compact,set,hasAI)
   local items={}
   local function add(item) table.insert(items,item) end
   local function tool(text,title,kind) add(button(text,title,function() apply(kind) end)) end
-  local function divider() add(dom.span{class="ps-write-divider",["aria-hidden"]="true"}) end
   local function fold() set("folded",not p.folded) end
   local colors={{"blue",tr("藍字","Blue")},{"red",tr("紅字","Red")},{"mint",tr("薄荷底","Mint background")},{"amber",tr("琥珀底","Amber background")}}
   local ai={{"rewrite",tr("改寫","Rewrite")},{"summary",tr("摘要","Summarize")},{"translate",tr("翻成繁中","Translate to Traditional Chinese")},{"explain",tr("解釋程式碼","Explain code")}}
@@ -470,7 +476,6 @@ local function controls(p,compact,set)
       {tr("文字","Text"),{"h0",tr("正文","Body text")},{"quote",tr("引用","Quote")},{"h1",tr("標題 1","Heading 1")},{"h2",tr("標題 2","Heading 2")},{"h3",tr("標題 3","Heading 3")},{"h4",tr("標題 4","Heading 4")},{"h5",tr("標題 5","Heading 5")},{"h6",tr("標題 6","Heading 6")}},
       {tr("清單","Lists"),{"bullet",tr("項目符號","Bullets")},{"number",tr("編號","Numbered list")},{"task",tr("待辦事項","Tasks")},{"fold",tr("摺疊區塊","Toggle block")},{"indent",tr("縮排","Indent")},{"outdent",tr("取消縮排","Outdent")}}
     }))
-    divider()
   end
   if not compact then
     local title=tr("編輯工具","Editor Studio")
@@ -485,17 +490,16 @@ local function controls(p,compact,set)
   tool("A",tr("螢光標記","Highlight"),"highlight"); tool("</>","行內程式碼","code"); tool("↗","插入連結","link")
   if compact then
     add(menu(tr("色彩","Colors"),colors,nil,apply))
-    if system.listCommands()["AI: Open Assistant"] then add(menu("AI",ai,nil,apply)) end
+    if hasAI then add(menu("AI",ai,nil,apply)) end
     return items
   end
-  divider()
   add(dropdown("insert",tr("插入","Insert"),tr("插入","Insert"),{
     {tr("內容","Content"),{"image",tr("圖片","Image")},{"table",tr("表格","Table")},{"block",tr("程式碼區塊","Code block")},{"rule",tr("分隔線","Divider")}},
     {tr("圖表","Charts"),{"diagram",tr("流程圖","Flowchart")},{"gantt",tr("甘特圖","Gantt chart")},{"mindmap",tr("心智圖","Mind map")},{"sequence",tr("時序圖","Sequence diagram")},{"svg",tr("SVG 向量圖","SVG diagram")},{"html-diagram",tr("HTML + CSS 圖","HTML + CSS diagram")}},
     {tr("提示框","Callouts"),{"note",tr("資訊","Note")},{"warning",tr("警告","Warning")},{"error",tr("錯誤","Error")},{"success",tr("成功","Success")},{"important",tr("重點","Important")}},
     {tr("編輯表格","Edit table"),{"row",tr("新增列","Add row")},{"col",tr("新增欄","Add column")},{"dropRow",tr("移除末列","Remove last row")},{"dropCol",tr("移除末欄","Remove last column")}}
   }))
-  if system.listCommands()["AI: Open Assistant"] then
+  if hasAI then
     add(dropdown("ai","AI",tr("AI 文字工具","AI writing tools"),{{tr("選取文字","Selected text"),table.unpack(ai)}}))
   end
   add(dom.span{class="ps-write-space"})
@@ -535,7 +539,10 @@ local function controls(p,compact,set)
       panel.appendChild(b)
     end
     panel.appendChild(dom.small{class="ps-narrow",tr("常用操作","Quick actions")})
-    option("undo","復原","ps-narrow"); option("redo","重做","ps-narrow")
+    option("bold",tr("粗體","Bold"),"ps-tight")
+    option("italic",tr("斜體","Italic"),"ps-tight")
+    option("link",tr("插入連結","Insert link"),"ps-tight")
+    option("undo",tr("復原","Undo"),"ps-narrow"); option("redo",tr("重做","Redo"),"ps-narrow")
     option("strike",tr("刪除線","Strikethrough"),"ps-narrow"); option("highlight",tr("螢光標記","Highlight"),"ps-narrow")
     option("code","行內程式碼","ps-narrow")
     panel.appendChild(dom.small{tr("色彩","Colors")})
@@ -571,11 +578,19 @@ end
 local function updateSave(kind,e)
   local status=saveStatus
   if not status or not status.node.isConnected then return end
-  if not kind and status.nextRefresh and os.time()<status.nextRefresh then return end
+  if kind=="modified" and status.dirty then return end
   local client=js.window.client
   if client.currentName()~=status.page then return end
-  if e and type(e.data)=="string" and e.data~=status.page then return end
+  local name=e and e.data
+  if type(name)=="table" then name=(name[2] and name[2].name) or name[1] end
+  if type(name)=="string" and name~=status.page then return end
+  local sync=status.track and status.track(kind or "tick")
+  if not sync and js.window.navigator then
+    sync=js.window.navigator.onLine==false and "offline" or "local"
+  end
   local now=os.time()
+  if not kind and status.nextRefresh and now<status.nextRefresh and sync==status.sync then return end
+  status.sync=sync
   if kind=="modified" then
     status.dirty=true
   elseif kind=="saving" then
@@ -584,6 +599,7 @@ local function updateSave(kind,e)
   elseif kind=="saved" then
     status.started=nil
     status.at=diskTime(client) or now
+    status.offlineWrite=js.window.navigator and js.window.navigator.onLine==false
   end
   local state,text
   if status.started and now-status.started>=10 then
@@ -597,12 +613,19 @@ local function updateSave(kind,e)
   elseif kind~="saved" and client.ui.viewState.unsavedChanges then
     state,text="dirty",tr("待儲存","Pending save")
   elseif status.at then
-    state,text="saved",elapsed(math.max(0,now-status.at))
+    local age=elapsed(math.max(0,now-status.at))
+    if sync=="offline" then state,text=sync,tr("離線 · 本機","Offline · local")
+    elseif sync=="conflict" then state,text=sync,tr("同步衝突","Sync conflict")
+    elseif sync=="error" then state,text=sync,tr("同步失敗","Sync failed")
+    elseif sync=="unknown" then state,text=sync,tr("同步未確認","Sync unconfirmed")
+    elseif sync=="synced" then state,text=sync,tr("已同步 · ","Synced · ")..age
+    elseif sync=="local" then state,text=sync,tr("本機 · ","Local · ")..age
+    else state,text="saved",age end
   else
     state,text="new",tr("尚未儲存","Unsaved")
   end
   status.nextRefresh=nil
-  if state=="saved" and status.at then
+  if (state=="saved" or state=="local" or state=="synced") and status.at then
     local age=now-status.at
     local step=age>=86400 and 86400 or age>=3600 and 3600 or age>=60 and 60 or 1
     status.nextRefresh=now+step-age%step
@@ -611,21 +634,70 @@ local function updateSave(kind,e)
   status.state,status.text=state,text
   status.node.setAttribute("data-state",state)
   status.label.textContent=text
+  local recovery=state=="error" or state=="conflict" or state=="unknown"
+  if recovery and status.copy.hidden then
+    status.copy.hidden=false
+    status.node.appendChild(status.copy)
+  elseif not recovery and not status.copy.hidden then
+    status.copy.hidden=true
+    status.copy.remove()
+  end
   local title=state=="saved" and tr("上次儲存：","Last saved ")..text or text
+  if state=="local" or state=="offline" then
+    title=tr("已儲存至本機，尚未確認伺服器版本","Saved locally. Server revision unconfirmed.")
+  end
   if status.at then title=title.." · "..os.date("%Y-%m-%d %H:%M:%S",status.at) end
   status.node.setAttribute("title",title)
   status.node.setAttribute("aria-label",title)
 end
 
-local function mountSave(host)
+local function mountSave(host,signal)
   local client=js.window.client
   if not client or not client.ui or not client.ui.viewState or not host.querySelector then return end
   local label=dom.span{}
-  local node=dom.span{class="ps-save-status",role="img",glyph("已儲存",""),glyph("待儲存",""),label}
+  local copy=dom.button{type="button",class="ps-copy-draft",hidden=true,tr("複製草稿","Copy draft")}
+  local node=dom.span{class="ps-save-status",role="group",glyph("已儲存",""),glyph("待儲存",""),label}
   local actions=host.querySelector(".psw-tab-actions")
   if actions then actions.prepend(node) else host.prepend(node) end
-  saveStatus={node=node,label=label,page=client.currentName(),at=diskTime(client)}
+  saveStatus={node=node,label=label,copy=copy,page=client.currentName(),at=diskTime(client)}
+  -- Listen before the optional revision monitor loads. An offline edit can
+  -- start as soon as the editor appears, even if module imports are pending.
+  local status=saveStatus
+  -- No copies are persisted by the theme. Only copy on a user gesture.
+  copy.onclick=function()
+    if copy.hidden or saveStatus~=status or client.currentName()~=status.page then return end
+    local text=editor.getText()
+    if saveStatus~=status or client.currentName()~=status.page then return end
+    if pcall(function() js.window.navigator.clipboard.writeText(text) end) then
+      editor.flashNotification(tr("已複製草稿。","Draft copied."),"info")
+    else
+      warn(tr("無法複製，請手動選取文字。","Could not copy. Select the text manually."))
+    end
+  end
+  local win=js.window
+  if win.navigator and win.addEventListener then
+    local function refresh()
+      if saveStatus==status then updateSave("sync") end
+    end
+    win.addEventListener("offline",refresh,{signal=signal})
+    win.addEventListener("online",function()
+      refresh()
+      if saveStatus~=status or not status.offlineWrite or status.sync=="conflict"
+          or status.dirty or status.started or client.ui.viewState.unsavedChanges
+          or client.currentName()~=status.page or not client.currentPath or not sync or not sync.performFileSync
+          or not win.navigator.serviceWorker or not win.navigator.serviceWorker.controller
+          or (client.isReadOnlyMode and client.isReadOnlyMode()) then return end
+      -- Ask the native engine to reconcile just this file. Completion is
+      -- not a server acknowledgement and never changes the badge to synced.
+      status.offlineWrite=false
+      local ok=pcall(sync.performFileSync,client.currentPath())
+      if not ok and saveStatus==status then
+        warn(tr("無法優先同步，請確認網路與儲存狀態。","Could not prioritize sync. Check connection and save status."))
+      end
+    end,{signal=signal})
+  end
   updateSave()
+  return status
 end
 
 -- Keep the toolbar outside the virtualized document, above its own scroller.
@@ -638,11 +710,14 @@ local function mount()
   local doc=win.document
   local col=doc.getElementById("sb-editor")
   if not col then return end
-  if dispose then dispose(); dispose=nil end
-  local previous=doc.getElementById(owner.."-writing")
-  if previous then previous.dispatchEvent(js.new(win.Event,"ps-retire")) end
+  local function retirePrevious()
+    if dispose then dispose(); dispose=nil end
+    local previous=doc.getElementById(owner.."-writing")
+    if previous then previous.dispatchEvent(js.new(win.Event,"ps-retire")) end
+  end
   local active=doc.documentElement.getAttribute("data-sb-theme") or ""
-  if active:sub(1,#themePath)~=themePath or not allowed() then return end
+  if active:sub(1,#themePath)~=themePath or not allowed() then retirePrevious(); return end
+  local page=editor.getCurrentPage()
   local p=preferences()
   local function set(key,value)
     local saved=preferences()
@@ -671,44 +746,70 @@ local function mount()
     local ok,tabs=pcall(corgiSpace.tabs,ctrl.signal)
     if ok and tabs then host.appendChild(tabs) end
   end
+  local hasAI=(p.top or p.floating) and system.listCommands()["AI: Open Assistant"]
   if p.top then
-    host.appendChild(dom.div{class="ps-write-row",role="toolbar",["aria-label"]=tr("筆記編輯工具","Note editor tools"),table.unpack(controls(p,false,set))})
+    host.appendChild(dom.div{class="ps-write-row",role="toolbar",["aria-label"]=tr("筆記編輯工具","Note editor tools"),table.unpack(controls(p,false,set,hasAI))})
   end
-  if p.floating then
-    for _,node in ipairs(controls(p,true,set)) do pop.appendChild(node) end
-  end
-  if ticket~=generation or not col.isConnected then return end
+  -- Keep the old row in layout across asynchronous store reads. Swap the
+  -- entire toolbar in one turn so CodeMirror never measures a missing row.
+  if ticket~=generation or not col.isConnected or editor.getCurrentPage()~=page then ctrl.abort(); return end
+  retirePrevious()
   dispose=retire
   col.setAttribute("data-ps-writing",owner)
   if p.font~="auto" then col.style.setProperty("--ps-typeface",fonts[p.font]) end
   if p.size then col.style.setProperty("--ps-text-size",tostring(p.size).."px") end
   col.prepend(host)
-  mountSave(host)
+  local badge=mountSave(host,ctrl.signal)
   local clipboard={}
   mountTransfers(col,host,ctrl.signal,clipboard)
   if js.importFromSpace and win.client and win.client.editorView then
     win.requestAnimationFrame(function()
       if ctrl.signal.aborted then return end
-      if win.CSS and win.CSS.highlights then
-        local loaded=pcall(function()
-          local syntax=js.importFromSpace(themePath.."export.js?v=toggle1")
-          if not ctrl.signal.aborted then syntax.mountGroovy(win.client.editorView,ctrl.signal) end
+      if badge and win.client.currentPath then
+        local ok=pcall(function()
+          local monitor=js.importFromSpace("Library/Jonas/save-status.js?v=1")
+          if ctrl.signal.aborted or saveStatus~=badge then return end
+          badge.track=monitor.watchRevision(win.client,ctrl.signal,function()
+            if badge==saveStatus then updateSave("sync") end
+          end)
+          updateSave("sync")
         end)
-        if not loaded and not ctrl.signal.aborted then warn(tr("Groovy 上色載入失敗。","Could not load Groovy highlighting.")) end
+        if not ok and not ctrl.signal.aborted then warn(tr("無法確認同步狀態。","Cannot verify sync status.")) end
       end
-      local loaded=pcall(function()
-        local blocks=js.importFromSpace(themePath.."block-drag.js?v=toggle1-"..(corgiSpace.version or "2.6.29"))
-        if not ctrl.signal.aborted then blocks.mount(win.client,ctrl.signal,corgiSpace.english) end
+      -- Clipboard parsing must be ready for the browser's paste event.
+      local imagesReady=pcall(function()
+        clipboard.tools=js.importFromSpace(themePath.."image-tools.js?v=measure3-"..(corgiSpace.version or "2.6.29"))
       end)
-      if not loaded and not ctrl.signal.aborted then warn(tr("區塊拖曳工具載入失敗。","Could not load block handles.")) end
-      local ok=pcall(function()
-        local tools=js.importFromSpace(themePath.."image-tools.js?v=diagram2-"..(corgiSpace.version or "2.6.29"))
-        clipboard.tools=tools
-        if not ctrl.signal.aborted then tools.mount(win.client,col,ctrl.signal,corgiSpace.english,function()
-          return corgiSpace.flowEngine()
-        end) end
-      end)
-      if not ok and not ctrl.signal.aborted then warn("無法載入圖片與圖表工具，請檢查主題檔案。") end
+      if ctrl.signal.aborted then return end
+      if not imagesReady then warn(tr("無法載入圖片與圖表工具。","Could not load image and chart tools.")) end
+      -- Keep nonessential decoration off the first paint. The timeout bounds
+      -- starvation in a busy tab. Retired toolbars must never mount helpers.
+      local function mountExtras()
+        if ctrl.signal.aborted then return end
+        if win.CSS and win.CSS.highlights then
+          local loaded=pcall(function()
+            local syntax=js.importFromSpace(themePath.."export.js?v=groovy2")
+            if not ctrl.signal.aborted then syntax.mountGroovy(win.client.editorView,ctrl.signal) end
+          end)
+          if not loaded and not ctrl.signal.aborted then warn(tr("Groovy 上色載入失敗。","Could not load Groovy highlighting.")) end
+        end
+        local loaded=pcall(function()
+          local blocks=js.importFromSpace(themePath.."block-drag.js?v=idle2-"..(corgiSpace.version or "2.6.29"))
+          if not ctrl.signal.aborted then blocks.mount(win.client,ctrl.signal,corgiSpace.english) end
+        end)
+        if not loaded and not ctrl.signal.aborted then warn(tr("區塊拖曳工具載入失敗。","Could not load block handles.")) end
+        if not ctrl.signal.aborted and clipboard.tools then
+          local ok=pcall(clipboard.tools.mount,win.client,col,ctrl.signal,corgiSpace.english,function()
+            return corgiSpace.flowEngine()
+          end)
+          if not ok and not ctrl.signal.aborted then warn(tr("無法啟用圖片與圖表工具。","Could not start image and chart tools.")) end
+        end
+      end
+      -- Large documents already have background parsing pending. Start
+      -- observing the view immediately, so subsequent edits are batched.
+      if win.requestIdleCallback and win.client.editorView.state.doc.length<=32768 then
+        win.requestIdleCallback(mountExtras,{timeout=250})
+      else mountExtras() end
     end)
   end
   if corgiSpace.progress then corgiSpace.progress(col,host,ctrl.signal) end
@@ -720,6 +821,7 @@ local function mount()
   end,{capture=true,signal=ctrl.signal})
   if not p.floating then return end
   doc.body.appendChild(pop)
+  local selectionBuilt=false
   local function position()
     if ctrl.signal.aborted then return end
     if not host.isConnected then retire(); return end
@@ -737,6 +839,10 @@ local function mount()
     local top=math.max(bounds.top+host.offsetHeight,0)
     local bottom=math.min(bounds.bottom,win.innerHeight)
     if rect.bottom<=top or rect.top>=bottom or rect.height==0 then pop.hidden=true; return end
+    if not selectionBuilt then
+      selectionBuilt=true
+      for _,node in ipairs(controls(p,true,set,hasAI)) do pop.appendChild(node) end
+    end
     pop.style.maxWidth=tostring(math.max(0,math.min(bounds.width,win.innerWidth)-16)).."px"
     pop.hidden=false
     local h=pop.offsetHeight
@@ -780,8 +886,14 @@ function corgiSpace.writingOptions()
 end
 
 if event and event.listen then
+  local scheduled=false
   local function refresh()
-    if js and js.window then js.window.requestAnimationFrame(mount) end
+    if not js or not js.window or scheduled then return end
+    scheduled=true
+    js.window.requestAnimationFrame(function()
+      scheduled=false
+      mount()
+    end)
   end
   local function attachToolbar()
     if not js or not js.window then return end
@@ -917,10 +1029,12 @@ dialog.ps-chart-sort section {height:auto;max-height:38dvh}
   white-space:nowrap; cursor:default; user-select:none;
 }
 .ps-writing > .ps-save-status { min-height:28px; margin-left:auto; }
+.ps-save-status .ps-copy-draft[hidden] { display:none; }
+.ps-save-status .ps-copy-draft { font:inherit; cursor:pointer; text-decoration:underline; }
 .ps-save-status svg { width:15px; height:15px; fill:none; stroke:currentColor; stroke-linecap:round; stroke-linejoin:round; stroke-width:1.8; }
-.ps-save-status[data-state="saved"] svg:first-child { color:var(--ui-accent-color); }
-.ps-save-status[data-state="saved"] svg:nth-child(2),.ps-save-status:not([data-state="saved"]) svg:first-child { display:none; }
-.ps-save-status[data-state="unknown"] { color:var(--ui-accent-color); font-weight:650; }
+.ps-save-status:is([data-state="saved"],[data-state="synced"]) svg:first-child { color:var(--ui-accent-color); }
+.ps-save-status:is([data-state="saved"],[data-state="synced"]) svg:nth-child(2),.ps-save-status:not([data-state="saved"],[data-state="synced"]) svg:first-child { display:none; }
+.ps-save-status:is([data-state="unknown"],[data-state="offline"],[data-state="error"],[data-state="conflict"]) { color:var(--ui-accent-color); font-weight:650; }
 .ps-writing { position:relative; flex:none; display:flex; flex-wrap:wrap; min-width:0; container-type:inline-size; background:var(--root-background-color); }
 .ps-write-row {
   display:flex; align-items:center; gap:2px; overflow-x:auto; overscroll-behavior-inline:contain;
@@ -958,7 +1072,7 @@ dialog.ps-chart-sort section {height:auto;max-height:38dvh}
 body:has(.ps-write-menu:popover-open) .ps-write-pop { display:none; }
 .ps-write-more > button[title] { font-size:0; }
 .ps-write-more > button::before { content:""; display:inline-block; width:3px; height:3px; border-radius:50%; background:currentColor; box-shadow:-5px 0,5px 0; }
-.ps-write-divider { flex:none; height:16px; width:1px; margin-inline:5px; background:var(--ui-surface-border-color); }
+.ps-write-paragraph, .ps-write-insert { margin-inline-end:4px; }
 .ps-write-space { flex:1; }
 .ps-write-group { flex:none; }
 .ps-write-group:not(.ps-write-more) > button::after {
@@ -976,11 +1090,21 @@ body:has(.ps-write-menu:popover-open) .ps-write-pop { display:none; }
 .ps-write-menu :is(button,select) { text-align:start; width:100%; min-width:0; white-space:normal; height:auto; }
 .ps-write-menu select { background:var(--panel-background-color); }
 .ps-write-menu option { color:var(--root-color); background:var(--root-background-color); }
-.ps-write-menu .ps-narrow { display:none; }
+.ps-write-menu :is(.ps-narrow,.ps-tight) { display:none; }
 @container (max-width:550px) {
   .ps-writing .ps-write-row { padding-inline:4px; gap:0; }
-  .ps-write-row > button:is(:is([title="復原"],[title="Undo"]),:is([title="重做"],[title="Redo"]),:is([title="刪除線"],[title="Strikethrough"]),:is([title="螢光標記"],[title="Highlight"]),:is([title="行內程式碼"],[title="Inline code"])),.ps-write-divider { display:none; }
+  .ps-write-row > button:is(:is([title="復原"],[title="Undo"]),:is([title="重做"],[title="Redo"]),:is([title="刪除線"],[title="Strikethrough"]),:is([title="螢光標記"],[title="Highlight"]),:is([title="行內程式碼"],[title="Inline code"])) { display:none; }
   .ps-write-menu .ps-narrow { display:block; }
+}
+/* Keep the four menus and Studio in reach. Hidden actions remain in More. */
+@container (max-width:430px) {
+  .ps-writing > .ps-write-row > button:not(.jes-trigger):not(:only-child) { display:none; }
+  .ps-write-menu .ps-tight { display:block; }
+  .ps-write-paragraph, .ps-write-insert { margin-inline-end:0; }
+  .ps-write-group > button { padding-inline:5px; }
+}
+@container (max-width:340px) {
+  .ps-writing .ps-write-group > button::after { display:none; }
 }
 .ps-writing-options button { background:var(--panel-background-color); border:1px solid var(--ui-surface-border-color); }
 .ps-write-pop { position:fixed; z-index:50; max-width:calc(100vw - 16px); border:1px solid var(--ui-surface-border-color); border-radius:9px; box-shadow:0 6px 20px #0002; }

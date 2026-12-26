@@ -914,7 +914,7 @@ local function react(state)
   local win=js.window
   local root=win.document.documentElement
   if resetPet then win.clearTimeout(resetPet) end
-  root.setAttribute("data-pixelspace-action",state)
+  if root.getAttribute("data-pixelspace-action")~=state then root.setAttribute("data-pixelspace-action",state) end
   resetPet=win.setTimeout(function()
     root.removeAttribute("data-pixelspace-action")
     resetPet=nil
@@ -1163,11 +1163,11 @@ function app.pendingHome(nativeHome)
   local state=startLoading(page)
   local pending,timer,busy
   local function show()
-    if busy or (state and state.preview) or not pending.isConnected or editor.getCurrentPage()~=page then return end
+    if busy or (state and (loading~=state or state.preview or state.show~=show)) or not pending.isConnected or editor.getCurrentPage()~=page then return end
     busy=true
     if timer then win.clearTimeout(timer); timer=nil end
     local dashboard=app.dashboardNode(nativeHome,true)
-    if pending.isConnected and editor.getCurrentPage()==page then
+    if pending.isConnected and editor.getCurrentPage()==page and (not state or (loading==state and state.show==show)) then
       if state and nativeHome and loading==state then
         state.preview=dashboard
         dashboard.classList.add("psw-home-preview")
@@ -1179,11 +1179,15 @@ function app.pendingHome(nativeHome)
   end
   if state then
     pending=dom.div{class="psw-home-anchor"}
+    -- Start as soon as the current anchor is mounted. The observer also
+    -- catches a replacement slot if the first anchor was already detached.
     state.show=show
+    state.requested=true
   else
     pending=dom.div{class="psw-row psw-home-loading",
       dom.span{role="status",tr("正在建立首頁索引…","Indexing dashboard…")},btn(tr("立即顯示","Show now"),show)}
     timer=win.setTimeout(show,10000)
+    if win.requestAnimationFrame then win.requestAnimationFrame(show) end
   end
   return pending
 end

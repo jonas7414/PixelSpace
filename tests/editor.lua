@@ -82,10 +82,15 @@ frame()
 assert(pop.hidden==false and pop.style.left=="8px" and pop.style.top=="102px")
 selection.isCollapsed=true; document.selectionchange(); frame(); assert(pop.hidden)
 selection.isCollapsed=false; selection.focusNode={}; document.selectionchange(); frame(); assert(pop.hidden)
+local function openMenu(group)
+  group[1].getBoundingClientRect=function() return {left=310,bottom=110} end
+  group[2].beforetoggle({newState="open"})
+end
 local function control(title)
  local function find(node)
    if type(node)~="table" then return end
    if node.title==title then return node end
+   if node[2] and type(node[2])=="table" and node[2].popover=="auto" then openMenu(node) end
    for _,v in ipairs(node) do
      local hit=find(v)
      if hit then return hit end
@@ -97,6 +102,11 @@ local menus={}
 for _,group in ipairs(row()) do
   if group.tag=="div" and group[2] and group[2].popover=="auto" then
     assert(group[1].popovertarget==group[2].id)
+    assert(#group[2]==0,"menu built during navigation")
+    openMenu(group)
+    local count=#group[2]
+    openMenu(group)
+    assert(count>0 and #group[2]==count,"duplicate menu entries")
     menus[group[1].title]=group[2]
   end
 end
@@ -150,6 +160,8 @@ do
   events["editor:pageSaving"]()
   check("saving","儲存中")
   events["editor:pageSaved"]({data="Other"})
+  events["editor:pageSaved"]({data={page,{name="Other"}}})
+  check("saving","儲存中")
   now=now+11;check("unknown","儲存未確認")
   events["editor:pageSaving"]()
   events["editor:pageModified"]()
@@ -159,10 +171,47 @@ do
   manager.lastKnownDiskModified=now*1000
   events["editor:pageSaved"]()
   check("saved","剛剛")
+  assert(badge[4].hidden)
+  badge[4].onclick()
+  assert(not copied)
   manager.lastKnownDiskModified=nil
   events["editor:pageLoaded"]();frame()
   host=ids[hostId]; badge=host[#host]
   check("new","尚未儲存")
+  local oldSync=sync
+  local requests=0
+  sync={performFileSync=function(path)
+    assert(path==page..".md")
+    requests=requests+1
+  end}
+  local win=js.window
+  win.navigator={onLine=false,serviceWorker={controller={}}}
+  win.client.currentPath=function() return page..".md" end
+  events["editor:pageLoaded"]();frame()
+  host=ids[hostId];badge=host[#host]
+  events["editor:pageSaved"]()
+  check("offline","離線 · 本機")
+  win.navigator.onLine=true
+  win.client.ui.viewState.unsavedChanges=true
+  win.online()
+  assert(requests==0)
+  win.client.ui.viewState.unsavedChanges=false
+  win.client.isReadOnlyMode=function() return true end
+  win.online()
+  assert(requests==0)
+  win.client.isReadOnlyMode=nil
+  win.online();win.online()
+  assert(requests==1)
+  check("local","本機 · 剛剛")
+  win.navigator.onLine=false
+  events["editor:pageSaved"]()
+  local reconnect=win.online
+  events["editor:pageLoaded"]();frame()
+  win.navigator.onLine=true
+  reconnect();win.online()
+  assert(requests==1)
+  win.navigator=nil
+  sync=oldSync
   js.window.client=nil
   dom.div,os.time=oldDiv,clock
   print("PASS: save status timing, unknown write, newer edit, wrong page and missing timestamp")

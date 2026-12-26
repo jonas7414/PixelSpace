@@ -1161,7 +1161,7 @@ export function colorGroovy(article){
 // Highlight visible ranges without rewriting CodeMirror's editable DOM.
 export function mountGroovy(view,signal){
   if(!globalThis.Highlight||!CSS.highlights||signal.aborted)return
-  let frame,doc,spans=[]
+  let frame,doc,typing,queued,spans=[]
   const active=new Map()
   function clear(){
     for(const [name,h] of active)if(CSS.highlights.get(name)===h)CSS.highlights.delete(name)
@@ -1208,10 +1208,35 @@ export function mountGroovy(view,signal){
     }
     for(const [name,h] of active)CSS.highlights.set(name,h)
   }
-  const schedule=()=>{if(!frame)frame=requestAnimationFrame(refresh)}
+  const schedule=()=>{
+    const next=view.state.doc
+    // Avoid serializing a long document on each input mutation just to
+    // discover whether it contains a Groovy fence. Keep scrolling responsive.
+    if(doc && doc!==next && next.length>32768){
+      if(queued===next)return
+      clear()
+      clearTimeout(typing)
+      cancelAnimationFrame(frame)
+      frame=0
+      queued=next
+      typing=setTimeout(()=>{
+        queued=undefined
+        if(!signal.aborted)frame=requestAnimationFrame(refresh)
+      },350)
+      return
+    }
+    clearTimeout(typing)
+    queued=undefined
+    if(!frame)frame=requestAnimationFrame(refresh)
+  }
   const observer=new MutationObserver(schedule)
   observer.observe(view.contentDOM,{childList:true,characterData:true,subtree:true})
-  signal.addEventListener('abort',()=>{observer.disconnect();cancelAnimationFrame(frame);clear()},{once:true})
+  signal.addEventListener('abort',()=>{
+    observer.disconnect()
+    clearTimeout(typing)
+    cancelAnimationFrame(frame)
+    clear()
+  },{once:true})
   schedule()
 }
 

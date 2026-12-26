@@ -21,8 +21,18 @@ def block(p, kind):
 manifest = front(lib.with_suffix(".md"))
 assert manifest["name"] == "Library/Jonas/CorgiSpace"
 assert manifest["tags"] == "meta/library"
-assert {f"CorgiSpace/{p.name}" for p in lib.glob("*.md")} | {"CorgiSpace/block-drag.js","CorgiSpace/flow-editor.js","CorgiSpace/projects.js","CorgiSpace/export.js","CorgiSpace/image-tools.js","CorgiSpace/pele-1.13.0.js"} == set(manifest["files"])
-assert all((lib.parent / f).is_file() for f in manifest["files"])
+# An install requires the shared Studio assets and the matching mobile theme.
+for package, mobile in (("CorgiSpace", "CorgiSpaceMobile.md"), ("KnowledgeBase", "PixelSpaceMobile.md")):
+    folder = lib.parent / package
+    listed = front(folder.with_suffix(".md"))["files"]
+    shared = {mobile, "save-status.js", "database-studio.js", "WorkspaceKit.md", "EditorStudio.md"}
+    expected = shared | {f"{package}/{p.name}" for p in folder.iterdir() if p.suffix in {".md", ".js"}}
+    assert len(listed) == len(set(listed)), f"Duplicate file in {package}"
+    assert set(listed) == expected, (package, expected ^ set(listed))
+    assert all((lib.parent / f).is_file() for f in listed)
+    for required in ("Editor.md", "Studio.md", "Dashboard.md", "Workspace.md", "block-drag.js",
+                     "flow-editor.js", "projects.js", "export.js", "image-tools.js", "pele-1.13.0.js"):
+        assert f"{package}/{required}" in listed, (package, required)
 themes = {}
 for mode, other in [("Dark", "Light"), ("Light", "Dark")]:
     file = lib / f"{mode}.md"
