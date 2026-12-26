@@ -17,7 +17,7 @@ export async function checkProjects(p,root,pack,out) {
   async function submit(name,text,dest) {
     await button(name).click()
     await dialog.locator('input').first().fill(text)
-    if (dest) await dialog.locator('select').selectOption({label:dest})
+    if (dest) await dialog.getByLabel('所屬專案').selectOption({label:dest})
     await dialog.locator('input').first().press('Enter')
     await dialog.waitFor({state:'hidden',timeout:5000})
   }

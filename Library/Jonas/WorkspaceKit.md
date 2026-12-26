@@ -267,7 +267,7 @@ event.listen{name="service-worker:file-sync-complete",run=function() if state=="
 event.listen{name="service-worker:space-sync-complete",run=function() change("done") end}
 event.listen{name="service-worker:sync-error",run=function() change("error") end}
 local function openDatabase(projectsOnly)
-  local ok,tools=pcall(js.importFromSpace,"Library/Jonas/database-studio.js?v=2.6.31-pages1")
+  local ok,tools=pcall(js.importFromSpace,"Library/Jonas/database-studio.js?v=2.6.32-pages2")
   if not ok or not tools or not tools.open then
     editor.flashNotification(tr("無法載入資料庫，請重新整理。","Could not load Database Studio."),"warning")
     return
@@ -301,7 +301,7 @@ local function hub(health)
   tools.openHub(win.client,tr("中","en")=="en",health,include,pagesWithTag)
 end
 local function desk(mode)
-  local ok,tools=pcall(js.importFromSpace,"Library/Jonas/study-desk.js?v=1")
+  local ok,tools=pcall(js.importFromSpace,"Library/Jonas/study-desk.js?v=2")
   if not ok or not tools or not tools.openDesk then
     editor.flashNotification(tr("請確認已安裝參考工具。","Check Study Desk installation."),"warning")
     return
@@ -310,6 +310,10 @@ local function desk(mode)
 end
 function kit.reference() desk("reference") end
 function kit.research() desk("research") end
+function kit.clip() desk("clip") end
+function kit.attachments() desk("attachments") end
+command.define{name="Workspace: Web clip",run=kit.clip}
+command.define{name="Workspace: Search attachments",run=kit.attachments}
 function kit.archive() desk("archive") end
 command.define{name="Workspace: Reference pane",run=kit.reference}
 command.define{name="Workspace: Research notes",run=kit.research}

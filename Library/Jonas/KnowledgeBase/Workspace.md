@@ -141,7 +141,7 @@ local function enhance(article)
           else pre.setAttribute("data-jsd-wrap","") end
         end),
         btn(tr("放大","Expand"),function()
-          local ok,tools=pcall(js.importFromSpace,"Library/Jonas/study-desk.js?v=1")
+          local ok,tools=pcall(js.importFromSpace,"Library/Jonas/study-desk.js?v=2")
           if ok and tools and tools.codeView then tools.codeView(raw,lang,app.english)
           else flash(tr("程式碼工具未載入。","Code tools unavailable.")) end
         end)})
@@ -262,7 +262,7 @@ if event and event.listen then
     if not saved or not e then return end
     local name=type(e.data)=="table" and e.data[2] and e.data[2].name or e.data
     if name~=saved.page then return end
-    local tools=js.importFromSpace("Library/Jonas/KnowledgeBase/export.js?v=2.6.31")
+    local tools=js.importFromSpace("Library/Jonas/KnowledgeBase/export.js?v=2.6.32")
     tools.syncSaved(js.window.client,saved.page,saved.text,function()
       return shareRender(saved.page,saved.text)
     end,app.english)
@@ -276,7 +276,7 @@ function app.shareNote()
   end
   local source=editor.getText()
   local ok=pcall(function()
-    local tools=js.importFromSpace("Library/Jonas/KnowledgeBase/export.js?v=2.6.31")
+    local tools=js.importFromSpace("Library/Jonas/KnowledgeBase/export.js?v=2.6.32")
     local canShare,data=pcall(shareRender,page,source)
     if not canShare then data={} end
     if page~=editor.getCurrentPage() or source~=editor.getText() then return flash(tr("筆記已變更，請重試。","Note changed. Try again.")) end
@@ -307,7 +307,7 @@ function app.exportNote()
   local ok=pcall(function()
     local source=editor.getText()
     local base="Library/Jonas/KnowledgeBase/"
-    local tools=js.importFromSpace(base.."export.js?v=2.6.31")
+    local tools=js.importFromSpace(base.."export.js?v=2.6.32")
     local html=markdown.markdownToHtml(exportMarkdown(source,page))
     local pele=nil
     if html:find('data-lang="mermaid"',1,true) then pele=app.flowEngine() end
@@ -329,16 +329,16 @@ function app.readMode(other)
     content.appendChild(markdown.renderToDom(text))
     local groovy=nil
     if content.querySelector('pre[data-lang="groovy" i],pre[data-lang="jenkinsfile" i],pre[data-lang="gradle" i]') then
-      local ok,mod=pcall(js.importFromSpace,"Library/Jonas/KnowledgeBase/export.js?v=2.6.31")
+      local ok,mod=pcall(js.importFromSpace,"Library/Jonas/KnowledgeBase/export.js?v=2.6.32")
       if ok then groovy=mod; groovy.readGroovy(content) end
     end
     if content.textContent:find("▸ ",1,true) then
-      js.importFromSpace("Library/Jonas/KnowledgeBase/export.js?v=2.6.31").readToggles(content)
+      js.importFromSpace("Library/Jonas/KnowledgeBase/export.js?v=2.6.32").readToggles(content)
     end
     enhance(content)
     if content.querySelector('pre[data-lang="svg"],pre[data-lang="html-diagram"]') then
       local ok=pcall(function()
-        js.importFromSpace("Library/Jonas/KnowledgeBase/export.js?v=2.6.31").readFigures(content,tr("中","en")=="en")
+        js.importFromSpace("Library/Jonas/KnowledgeBase/export.js?v=2.6.32").readFigures(content,tr("中","en")=="en")
       end)
       if not ok then flash(tr("圖形載入失敗，保留原始碼。","Diagram unavailable.")) end
     end
@@ -867,7 +867,7 @@ local boardSeen=false
 local function projects()
   local host=dom.div{class="ps-projects",contenteditable="false",dom.h2{tr("待辦事項","Tasks")}}
   if js and js.importFromSpace and js.window and js.window.client then
-    local path="Library/Jonas/KnowledgeBase/projects.js?v="..app.version.."-2"
+    local path="Library/Jonas/KnowledgeBase/projects.js?v="..app.version.."-3"
     local loading=false
     local function load()
       if loading then return end
@@ -1477,6 +1477,8 @@ function app.tabs(signal)
     if jonasWorkspaceKit then
       item(tr("參考側欄 · 筆記與 PDF","Reference pane · Notes & PDF"),jonasWorkspaceKit.reference)
       item(tr("多篇問答","Research notes"),jonasWorkspaceKit.research)
+      item(tr("附件搜尋","Search attachments"),jonasWorkspaceKit.attachments)
+      if writableSpace() then item(tr("網頁剪藏","Web clip"),jonasWorkspaceKit.clip) end
       if writableSpace() then item(tr("批次歸檔","Archive folder"),jonasWorkspaceKit.archive) end
     end
     item(tr("並排閱讀","Split reading"),app.compare)
@@ -1502,7 +1504,7 @@ function app.tabs(signal)
   return strip
 end
 -- One page-docked renderer per library. Keep inline widgets only for old notes.
-app.version="2.6.31"
+app.version="2.6.32"
 
 -- Keep a single progress row outside the page-top slot that SilverBullet
 -- replaces during sync. Only the currently connected anchor may render.
@@ -1889,7 +1891,7 @@ dialog.ps-export.ps-share {width:min(570px,94vw)}
 .ps-paper .gr-type, .psw-article .gr-type {color:var(--editor-code-typename-color,#286757)}
 .ps-paper[data-mode=dark] .gr-type {color:var(--editor-code-typename-color,#81d9bf)}
 /* shared paper end */
-.ps-share-list>div,.ps-share-result:not([hidden]) {display:flex;gap:6px;justify-content:space-between;align-items:center;margin:8px 0;flex-wrap:wrap}
+.ps-share-list>div:not([hidden]),.ps-share-result:not([hidden]) {display:flex;gap:6px;justify-content:space-between;align-items:center;margin:8px 0;flex-wrap:wrap}
 .ps-share-list {max-height:18dvh;overflow:auto;font-size:13px}
 .ps-share footer {margin-bottom:12px}
 .ps-share button[type=submit] {background:var(--ui-accent-color);color:var(--ui-accent-contrast-color)}

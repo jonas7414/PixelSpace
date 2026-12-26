@@ -97,6 +97,31 @@ export function archivePlan(files,from,to,home){
     return {path:f.name,dest,size:f.size,stamp:f.lastModified}
   }).sort((a,b)=>a.path.localeCompare(b.path))
 }
+export function insideFence(before){
+  let fence=''
+  for(const line of before.split('\n')){
+    const m=/^\s*(\x60{3,}|~{3,})(.*)$/.exec(line)
+    if(!m)continue
+    if(!fence)fence=m[1]
+    else if(!m[2].trim()&&m[1].startsWith(fence))fence=''
+  }
+  return !!fence
+}
+export function makeClip(title,source,text){
+  const u=new URL(source)
+  if(!['http:','https:'].includes(u.protocol)||u.username||u.password||!title.trim()||!text.trim()||
+    title.length>180||source.length>2048||text.length>32000||/[\r\n]/.test(title))throw Error('clip')
+  u.search=u.hash=''
+  const content=title.trim()+'\n'+u.href+'\n\n'+text.trim()
+  if(!clean(content)||/[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]/.test(content))throw Error('unsafe')
+  const fence='\x60'.repeat(1+Math.max(2,...Array.from(content.matchAll(/\x60+/g),m=>m[0].length)))
+  return '\n'+fence+'text\n'+content+'\n'+fence+'\n'
+}
+export async function verifiedText(bytes,entry){
+  if(typeof entry?.text!=='string'||!clean(entry.text))return ''
+  const hash=new Uint8Array(await crypto.subtle.digest('SHA-256',bytes))
+  return Array.from(hash,b=>b.toString(16).padStart(2,'0')).join('')===entry.sha256?entry.text:''
+}
 export function openDesk(client,en,mode,home){
   const tr=(zh,eng)=>en?eng:zh
   const call=(key,...args)=>client.clientSystem.localSyscall(key,args)
@@ -109,7 +134,7 @@ export function openDesk(client,en,mode,home){
   if(previous){previous.querySelector('input')?.focus();return}
   const panel=node(side?'aside':'dialog',null,'jsd')
   panel.id=id
-  const title={reference:tr('參考側欄','Reference'),research:tr('多篇問答','Research'),archive:tr('批次歸檔','Archive folder')}[mode]
+  const title={clip:tr('網頁剪藏','Web clip'),attachments:tr('附件搜尋','Search attachments'),reference:tr('參考側欄','Reference'),research:tr('多篇問答','Research'),archive:tr('批次歸檔','Archive folder')}[mode]
   panel.setAttribute('aria-label',title)
   const status=node('small')
   status.setAttribute('role','status')
@@ -162,8 +187,89 @@ export function openDesk(client,en,mode,home){
     await call('editor.open',{path:name+'.md',details:{type:'position',pos}})
   }
   async function init(){
-    const all=mode==='archive'?[]:await files()
+    const all=['archive','clip'].includes(mode)?[]:await files()
     if(!live())return
+    if(mode==='clip'){
+      const page=client.currentName(),view=client.editorView,state=view.state
+      const name=field(tr('剪藏標題','Clip title')),source=field(tr('來源網址','Source URL'),'url')
+      const text=node('textarea'),preview=node('pre')
+      text.rows=7;text.style.width='100%';preview.style.whiteSpace='pre-wrap'
+      text.placeholder=tr('貼上網頁純文字','Paste plain text')
+      const update=()=>{
+        try{preview.textContent=makeClip(name.value,source.value,text.value);insert.disabled=false;warn('')}
+        catch{preview.textContent='';insert.disabled=true;warn(tr('請填寫標題、HTTP(S) 網址及安全純文字。網址會移除查詢與片段。','Enter title, HTTP(S) URL and safe text. Query and fragment are removed.'))}
+      }
+      const insert=button(tr('插入剪藏','Insert clip'),()=>{
+        try{
+          if(!live()||client.isReadOnlyMode()||!safePath(page)||page!==client.currentName()||client.editorView!==view||
+            !view.state.doc.eq(state.doc)||!state.selection.main.empty||state.selection.ranges.length!==1||
+            !document.querySelector('.ps-save-status'))throw Error('changed')
+          const pos=state.selection.main.head
+          if(insideFence(state.doc.sliceString(0,pos)))return warn(tr('請將游標移到程式碼區塊外。','Move outside the code block.'))
+          const value=makeClip(name.value,source.value,text.value)
+          if(value!==preview.textContent)throw Error('stale')
+          view.dispatch({changes:{from:state.selection.main.head,insert:value},userEvent:'input'})
+          done();view.focus()
+        }catch{warn(tr('請在可編輯筆記中取消選取，再重新開啟。','Reopen in an editable note with a single caret.'))}
+      })
+      for(const input of [name,source,text])input.oninput=update
+      body.append(row(name,source),text,preview,insert);update();return
+    }
+    if(mode==='attachments'){
+      const query=field(tr('檔名或內容','Filename or content')),index=field(tr('本機 OCR 索引','Local OCR index'),'file')
+      index.accept='.json'
+      const list=node('div')
+      const search=button(tr('搜尋附件','Search files'),async()=>{
+        const key=fold(query.value.trim()),ticket=++version
+        list.replaceChildren()
+        if(!key)return warn(tr('請輸入關鍵字','Enter a keyword'))
+        let skipped=0,scanned=0,total=0
+        const current=()=>live()&&ticket===version
+        try{
+          const file=index.files[0],entries=new Map()
+          if(file){
+            if(file.size>8388608)throw Error('size')
+            const data=JSON.parse(await file.text())
+            if(data.scope!==new URL(origin).pathname||data.format!=='ocr/1'||!Array.isArray(data.files))throw Error('scope')
+            for(const item of data.files)entries.set(item.path,item)
+          }
+          warn(tr('搜尋中…','Searching…'))
+          for(const f of all){
+            if(!current())return
+            if(!safePath(f.name)||!/\.(txt|csv|tsv|pdf|png|jpe?g)$/i.test(f.name))continue
+            const plain=/\.(txt|csv|tsv)$/i.test(f.name)
+            let content=''
+            if(plain||entries.has(f.name)){
+              if(!(f.size<=(plain?1048576:8388608))||scanned>=100||total+f.size>33554432)skipped++
+              else{
+                scanned++;total+=f.size
+                try{
+                  const data=await call('space.readDocument',f.name)
+                  if(!current())return
+                  if(plain)content=new TextDecoder('utf-8',{fatal:true}).decode(data)
+                  else content=await verifiedText(data,entries.get(f.name))
+                  if(!content||!clean(content)){skipped++;content=''}
+                }catch{skipped++}
+              }
+            }
+            if(!current())return
+            const at=fold(content).indexOf(key)
+            if(at>=0||fold(f.name).includes(key)){
+              const hit=node('article')
+              hit.append(node('strong',f.name))
+              if(at>=0)hit.append(node('p',content.slice(Math.max(0,at-45),at+105)))
+              list.append(hit)
+              if(list.childElementCount>=100)return warn(tr('只顯示前 100 筆','Showing first 100 matches'))
+            }
+          }
+          if(current())warn(list.childElementCount+tr(' 筆 · 略過內容 ',' matches · skipped ')+skipped)
+        }catch{if(current())failed()}
+      })
+      query.oninput=index.onchange=()=>{version++;list.replaceChildren();warn('')}
+      query.onkeydown=e=>{if(e.key==='Enter'&&!e.isComposing)search.click()}
+      body.append(row(query,search),node('small',tr('文字與 CSV 可直接搜尋。PDF 與圖片內文需選取本機索引。','Text and CSV are searchable. Select a local index for PDF and images.')),index,list)
+      return
+    }
     if(mode==='archive'){
       const from=field(tr('來源資料夾','Source folder')),to=field(tr('目標資料夾','Destination folder'))
       const list=node('div',null,'jsd-list')

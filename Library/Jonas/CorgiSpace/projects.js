@@ -15,6 +15,7 @@ function validNote(value) {
 }
 export function visibleTask(task,filter,day) {
   if (filter==='today') return task.due===day
+  if (filter==='week') return task.due>=day && Date.parse(task.due)-Date.parse(day)<7*86400000
   if (filter==='late') return !task.done && task.due<day
   return true
 }
@@ -23,14 +24,29 @@ export function visibleTask(task,filter,day) {
 export function setDone(board,groupIndex,index,done,day=localDay()) {
   const updated=structuredClone(board)
   const group=updated.projects[groupIndex],task=group.tasks[index]
-  if (done && !task.done && task.weekly && !task.scheduled) {
+  if (done && !task.done && (task.weekly || task.repeat) && !task.scheduled) {
     const date=new Date(task.due+'T12:00:00')
     const late=Math.max(0,Date.parse(day)-Date.parse(task.due))
-    date.setDate(date.getDate()+7*(1+Math.floor(late/604800000)))
+    const anchor=task.anchor||date.getDate()
+    if(task.repeat==='month'){
+      const now=new Date(day+'T12:00:00')
+      const gap=(now.getFullYear()-date.getFullYear())*12+now.getMonth()-date.getMonth()
+      date.setDate(1)
+      date.setMonth(date.getMonth()+Math.max(1,gap))
+      const clamp=()=>date.setDate(Math.min(anchor,new Date(date.getFullYear(),date.getMonth()+1,0).getDate()))
+      clamp()
+      if(localDay(date)<=day){date.setMonth(date.getMonth()+1,1);clamp()}
+    }else{
+      const step=task.weekly?7:1
+      date.setDate(date.getDate()+step*(1+Math.floor(late/(step*86400000))))
+    }
     const due=localDay(date)
     if (!validDay(due)) throw Error('Invalid next date')
     task.scheduled=due
-    const next={label:task.label,done:false,weekly:true,due}
+    const next={label:task.label,done:false,due}
+    if(task.weekly)next.weekly=true
+    else next.repeat=task.repeat
+    if(task.repeat==='month')next.anchor=anchor
     if (task.note) next.note=task.note
     group.tasks.splice(index+1,0,next)
   }
@@ -50,6 +66,8 @@ export function parseBoard(text) {
     names.add(group.name.toLowerCase())
     if (!group.tasks.every(task=>valid(task?.label,500) && typeof task.done==='boolean' &&
       (task.due===undefined || validDay(task.due)) && (task.note===undefined || validNote(task.note)) &&
+      (task.repeat===undefined || (!task.weekly && ['day','month'].includes(task.repeat) && validDay(task.due))) &&
+      (task.anchor===undefined || (task.repeat==='month' && Number.isInteger(task.anchor) && task.anchor>=1 && task.anchor<=31)) &&
       (task.weekly===undefined || (task.weekly===true && validDay(task.due))) &&
       (task.scheduled===undefined || validDay(task.scheduled)))) return null
   }
@@ -201,17 +219,21 @@ export async function mount(client,root,english=false,filter='all',hideDone=fals
     const actions=node('div','pt-actions')
     const destination=node('select')
     form.append(node('strong','',project?label:display(group)+' · '+label),input)
-    const due=node('input'),weekly=node('input'),note=node('input')
+    const due=node('input'),weekly=node('select'),note=node('input')
     if (!project) {
       due.type='date'
       due.value=task?.due || (filter==='today'?localDay():'')
-      weekly.type='checkbox'
-      weekly.checked=!!task?.weekly
+      for(const [id,title] of [['',tr('不重複','Once')],['day',tr('每日','Daily')],['week',tr('每週','Weekly')],['month',tr('每月','Monthly')]]){
+        const option=node('option','',title)
+        option.value=id
+        weekly.append(option)
+      }
+      weekly.value=task?.weekly?'week':task?.repeat||''
       weekly.disabled=!!task?.scheduled
       note.value=task?.note || ''
       note.maxLength=512
       note.placeholder=tr('例如 開發筆記/流程','Example: Notes/Design')
-      for (const [text,control] of [[tr('到期日','Due date'),due],[tr('每週重複','Repeat weekly'),weekly],[tr('連結筆記','Linked note'),note]]) {
+      for (const [text,control] of [[tr('到期日','Due date'),due],[tr('重複週期','Repeat'),weekly],[tr('連結筆記','Linked note'),note]]) {
         const option=node('label','pt-option',text)
         control.setAttribute('aria-label',text)
         option.append(control)
@@ -270,7 +292,7 @@ export async function mount(client,root,english=false,filter='all',hideDone=fals
         }
       } else groups[index].tasks.push({label:value,done:false})
       if (!deleting && !project) {
-        if ((due.value && !validDay(due.value)) || (weekly.checked && !due.value)) {
+        if ((due.value && !validDay(due.value)) || (weekly.value && !due.value)) {
           error.textContent=tr('請指定有效到期日。','Choose a valid due date.')
           return
         }
@@ -283,8 +305,11 @@ export async function mount(client,root,english=false,filter='all',hideDone=fals
         const item=items[task && target===index?taskIndex:items.length-1]
         if (due.value) item.due=due.value
         else delete item.due
-        if (weekly.checked) item.weekly=true
-        else delete item.weekly
+        if(weekly.value!=='month'||due.value!==task?.due)delete item.anchor
+        delete item.repeat
+        delete item.weekly
+        if(weekly.value==='week')item.weekly=true
+        else if(weekly.value)item.repeat=weekly.value
         if (linked) item.note=linked
         else delete item.note
       }
@@ -312,7 +337,7 @@ export async function mount(client,root,english=false,filter='all',hideDone=fals
     top.append(node('h2','',tr('待辦事項','Tasks')),node('span','pt-count',tasks.filter(t=>!t.done).length+tr(' 項未完成',' open')))
     const tools=node('div','pt-actions')
     const day=localDay()
-    for (const [key,name] of [['all',tr('全部','All')],['today',tr('今日','Today')],['late',tr('逾期','Overdue')]]) {
+    for (const [key,name] of [['all',tr('全部','All')],['today',tr('今日','Today')],['week',tr('未來七天','Next 7 days')],['late',tr('逾期','Overdue')]]) {
       const count=tasks.filter(t=>!t.done && visibleTask(t,key,day)).length
       const chip=button(name+' '+count,name,()=>{filter=key;remember();render()})
       chip.setAttribute('aria-pressed',String(filter===key))
@@ -369,7 +394,7 @@ export async function mount(client,root,english=false,filter='all',hideDone=fals
         if (task.due) {
           const late=visibleTask(task,'late',day)
           const prefix=late?tr('逾期 · ','Overdue · '):task.due===day?tr('今日 · ','Today · '):''
-          text.append(node('small',late?'pt-date pt-overdue':'pt-date',prefix+task.due+(task.weekly?tr(' · 每週',' · Weekly'):'')))
+          text.append(node('small',late?'pt-date pt-overdue':'pt-date',prefix+task.due+(task.weekly?tr(' · 每週',' · Weekly'):task.repeat==='day'?tr(' · 每日',' · Daily'):task.repeat==='month'?tr(' · 每月',' · Monthly'):'')))
         }
         check.setAttribute('aria-label',task.label)
         label.append(check,text)

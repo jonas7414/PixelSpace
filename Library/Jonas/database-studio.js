@@ -1,6 +1,6 @@
 // Database Studio — ordinary Markdown records, no external services.
 const root='Databases/', schema='/Database', modes=['table','board','calendar','gallery']
-const types=['text','number','select','date','check']
+const types=['text','number','select','date','check','url','tags']
 const validName=s=>typeof s==='string'&&/^[\p{L}\p{N}_ -]{1,55}$/u.test(s)&&s===s.trim()&&!!s
 const plain=s=>typeof s==='string'&&s.length<=2000&&!/[\u0000-\u001f]/.test(s)
 const ensure=(ok,msg)=>{if(!ok)throw Error(msg)}
@@ -13,6 +13,16 @@ function value(f,v) {
   if(v==='')return ''
   if(f.type==='number'){ensure((typeof v==='string'&&v.trim()!==''||typeof v==='number')&&Number.isFinite(Number(v)),'請輸入數字 · Invalid number');return Number(v)}
   ensure(plain(v),bad)
+  if(f.type==='url'){
+    let url
+    try{url=new URL(v)}catch{}
+    ensure(/^https?:\/\/[^\s\\]+$/i.test(v)&&url&&!url.username&&!url.password,'請填寫 HTTP(S) 網址 · Invalid URL')
+  }
+  if(f.type==='tags'){
+    const tags=[...new Set(v.split(/[,，]/).map(x=>x.trim()).filter(Boolean))]
+    ensure(tags.length<=30&&tags.every(x=>x.length<=60),'標籤過長或過多 · Too many or long tags')
+    return tags.join(', ')
+  }
   if(f.type==='date')ensure(/^\d{4}-\d\d-\d\d$/.test(v)&&Number.isFinite(Date.parse(v))&&new Date(v).toISOString().slice(0,10)===v,'日期無效 · Invalid date')
   if(f.type==='select')ensure(f.options.includes(v),bad)
   return v
@@ -169,11 +179,29 @@ function select(items,current,label){
   n.value=current
   return n
 }
+export function summaries(records,key){
+  let count=0,sum=0
+  for(const {data} of records)if(Number.isFinite(data[key])){count++;sum+=data[key]}
+  return count?{sum,mean:sum/count}:null
+}
+export function milestones(db,records){
+  const groups=new Map()
+  for(const {data} of records){
+    const name=data.db_milestone||''
+    if(!groups.has(name))groups.set(name,{name,total:0,done:0,next:''})
+    const g=groups.get(name)
+    g.total++
+    if(data.db_status===db.fields[1].options[2])g.done++
+    else if(data.db_date&&(!g.next||data.db_date<g.next))g.next=data.db_date
+  }
+  return [...groups.values()].sort((a,b)=>(a.next||'Z').localeCompare(b.next||'Z'))
+}
 function projectSchema(name,en){
   const base=fields(en)
   base[0].label=en?'Task':'任務'
   base[2].label=en?'Due date':'截止日期'
   base.push({key:'db_priority',type:'select',label:en?'Priority':'優先度',options:en?['High','Medium','Low']:['高','中','低']})
+  base.push({key:'db_milestone',type:'text',label:en?'Milestone':'里程碑'})
   return {format:'studio/1',kind:'project',name,fields:base,views:[]}
 }
 const localDay=(now=new Date())=>iso(now.getFullYear(),now.getMonth()+1,now.getDate())
@@ -401,7 +429,7 @@ export function open(client,en=false,navigate,projectsOnly=false,previewOnly=fal
   }
   function newField(){
     const name=input('text','',tr('欄位名稱','Field name'))
-    const kind=select(types.map((t,i)=>[t,en?t:['文字','數字','單選','日期','勾選'][i]]),'text','Type')
+    const kind=select(types.map((t,i)=>[t,en?t:['文字','數字','單選','日期','勾選','網址','多標籤'][i]]),'text','Type')
     const opts=input('text','',tr('高, 中, 低','High, Medium, Low'))
     const options=label(tr('選項，以逗號分隔','Comma-separated choices'),opts)
     options.hidden=true;kind.onchange=()=>{options.hidden=kind.value!=='select'}
@@ -414,7 +442,8 @@ export function open(client,en=false,navigate,projectsOnly=false,previewOnly=fal
     })
   }
   function control(f,data,change){
-    const n=f.type==='select'?select([['','—'],...f.options.map(o=>[o,o])],data[f.key],f.label):input(f.type==='check'?'checkbox':f.type,data[f.key],f.label)
+    const n=f.type==='select'?select([['','—'],...f.options.map(o=>[o,o])],data[f.key],f.label):input(f.type==='check'?'checkbox':f.type==='tags'?'text':f.type,data[f.key],f.label)
+    if(f.type==='tags')n.placeholder=tr('以逗號分隔','Comma separated')
     n.oninput=()=>{data[f.key]=f.type==='check'?n.checked:n.value;change()}
     return n
   }
@@ -486,6 +515,10 @@ export function open(client,en=false,navigate,projectsOnly=false,previewOnly=fal
     })
     const actions=group('jds-row',search,btn(tr('篩選與排序','Filter & sort')+' '+(v.filters.length+v.sorts.length),rules),btn(tr('＋ 欄位','＋ Field'),newField),primary(db.kind==='project'?tr('＋ 任務','＋ Task'):tr('＋ 資料','＋ Record'),()=>edit()))
     tabs.append(views,btn(tr('儲存視圖','Save view'),saveView),btn(tr('更新','Refresh'),()=>load(meta.path)))
+    const milestone=projectSchema(db.name,en).fields[4]
+    if(db.kind==='project'&&!db.fields.some(f=>f.key===milestone.key||f.label===milestone.label)){
+      actions.append(btn(tr('加入里程碑欄位','Add milestone field'),()=>update({...db,fields:[...db.fields,milestone]})))
+    }
     toolbar.replaceChildren(tabs,actions)
     body.replaceChildren(toolbar,output)
     draw()
@@ -495,6 +528,7 @@ export function open(client,en=false,navigate,projectsOnly=false,previewOnly=fal
     if(db.kind==='project'){
       const flags=taskFlags(db,r.data,localDay())
       const badges=group('jps-badges')
+      if(r.data.db_milestone)badges.append(el('span','',r.data.db_milestone))
       if(flags.done)badges.append(el('span','jps-done',tr('已完成','Done')))
       if(flags.late)badges.append(el('span','jps-late',tr('逾期','Overdue')))
       if(flags.today)badges.append(el('span','jps-today',tr('今日到期','Due today')))
@@ -545,7 +579,28 @@ export function open(client,en=false,navigate,projectsOnly=false,previewOnly=fal
     const records=project(db,rows,v).filter(r=>!isProject||!quick||taskFlags(db,r.data,today)[quick])
     const info=group('jds-row',el('small','',records.length+' / '+rows.length+tr(' 筆',' records')))
     output.replaceChildren(info)
-    if(isProject)output.prepend(overview(today))
+    for(const f of db.fields.filter(f=>f.type==='number')){
+      const stats=summaries(records,f.key)
+      if(stats)info.append(el('small','',f.label+' · '+tr('合計 ','Sum ')+stats.sum.toLocaleString()+' · '+tr('平均 ','Mean ')+stats.mean.toLocaleString()))
+    }
+    if(isProject){
+      output.prepend(overview(today))
+      const report=el('details')
+      report.append(el('summary','',tr('里程碑與近期截止日','Milestones and deadlines')))
+      for(const g of milestones(db,records)){
+        const bar=el('progress')
+        bar.max=g.total;bar.value=g.done
+        report.append(group('jds-row',el('strong','',g.name||tr('未分組','Ungrouped')),bar,el('small','',g.done+' / '+g.total+' · '+(g.next||'—'))))
+      }
+      const lines=records.map(({data:d})=>[d.db_date||'—',d.db_status,d.db_priority,d.db_milestone,d.db_title].filter(Boolean).join(' · ')).sort()
+      report.append(btn(tr('下載篩選報表','Download filtered report'),()=>{
+        const a=el('a')
+        a.href=URL.createObjectURL(new Blob([lines.join('\n')],{type:'text/plain;charset=utf-8'}))
+        a.download='project-'+today+'.txt';a.click()
+        setTimeout(()=>URL.revokeObjectURL(a.href),1000)
+      }))
+      info.after(report)
+    }
     if(skip)info.append(el('small','jds-warning',skip+tr(' 篇格式不符，已略過',' unreadable records skipped')))
     if(v.mode==='table')table(records)
     if(v.mode==='gallery')output.append(group('jds-gallery',...records.map(card)))

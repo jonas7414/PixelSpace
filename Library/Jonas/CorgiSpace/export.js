@@ -729,9 +729,24 @@ export async function openShare(client,page,source,html,pele,english=false,links
     const {links}=await api('list')
     list.replaceChildren()
     if(!links.length)list.textContent=tr('尚無分享','No active links')
-    for(const item of links){
+    const ordered=links.slice().sort((a,b)=>a.expires-b.expires)
+    const filter=document.createElement('select')
+    filter.setAttribute('aria-label',tr('分享篩選','Filter links'))
+    for(const text of [tr('全部','All'),tr('同步','Live'),tr('快照','Snapshot'),tr('一天內到期','Expires within 24h')]){
+      const option=document.createElement('option')
+      option.textContent=text
+      filter.append(option)
+    }
+    if(links.length)list.append(filter)
+    filter.onchange=()=>{
+      ordered.forEach((item,i)=>{
+        list.children[i+1].hidden=![true,item.live,!item.live,item.expires<=Date.now()/1000+86400][filter.selectedIndex]
+      })
+    }
+    for(const item of ordered){
       const row=document.createElement('div'),revoke=document.createElement('button')
       row.textContent=(item.live?tr('同步 · ','Live · '):tr('快照 · ','Snapshot · '))+tr('到期 ','Expires ')+new Date(item.expires*1000).toLocaleString()
+      if(item.expires<=Date.now()/1000+86400)row.prepend(tr('即將到期 · ','Expiring · '))
       revoke.type='button'
       revoke.textContent=tr('撤銷','Revoke')
       revoke.onclick=async()=>{
