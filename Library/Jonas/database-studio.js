@@ -109,6 +109,16 @@ export async function readRows(store,db,paths,preview,active=()=>true){
   }
   return records
 }
+// Pass a single sorted snapshot of paths. Each preview reads at most one
+// page, never commits these partial rows to the editable database.
+export async function previewPage(store,db,ordered,page,active){
+  const start=page*50
+  ensure(Number.isSafeInteger(page)&&page>=0&&start<ordered.length,bad)
+  const paths=ordered.slice(start,start+50)
+  const records=await readRows(store,db,paths,null,active)
+  if(!records)return null
+  return {records,start,end:start+paths.length,skipped:paths.length-records.length}
+}
 function adapter(client){
   const space=client.space
   async function read(path){
@@ -320,32 +330,52 @@ export function open(client,en=false,navigate,projectsOnly=false,previewOnly=fal
     body.replaceChildren(list)
   }
   const runLater=fn=>queueMicrotask(()=>run(fn))
+  function previewTable(next,records){
+      const t=el('table'),h=t.createTHead().insertRow(),tbody=t.createTBody()
+      for(const f of next.fields)h.append(el('th','',f.label))
+      for(const r of records){
+        const line=tbody.insertRow()
+        for(const f of next.fields)line.insertCell().textContent=String(r.data[f.key])
+      }
+      return t
+  }
   async function load(path,reset=false,all=false){
     const file=await store.read(path)
     ensure(file,stale)
     const next=decode(file.text)
     ensure(path===root+next.name+schema,bad)
     const paths=(await store.names()).filter(p=>p.startsWith(root+next.name+'/R-')&&/^R-[a-f0-9-]+$/.test(p.split('/').at(-1)))
-    const pause=previewOnly && paths.length>200 && !all
+    if(previewOnly&&reset&&paths.length>200&&!all&&next.kind!=='project'){
+      const ordered=paths.sort(compare)
+      const show=async page=>{
+        let result
+        loadingRows=true
+        try{
+          ensure((await store.read(path))?.text===file.text,stale)
+          result=await previewPage(store,next,ordered,page,()=>modal.open)
+        }finally{loadingRows=false}
+        if(!result||!modal.open)return
+        const {records,start,end,skipped}=result
+        const t=previewTable(next,records)
+        const prev=btn(tr('上一頁','Previous'),()=>show(page-1))
+        const following=btn(tr('下一頁','Next'),()=>show(page+1))
+        prev.disabled=start===0
+        following.disabled=end===ordered.length
+        const hint=el('small','',tr('唯讀預覽','Read-only preview')+' · '+(start+1)+'–'+end+' / '+ordered.length+
+          (skipped?' · '+tr('已略過 ','Skipped ')+skipped:''))
+        const expand=primary(tr('載入全部以搜尋與編輯','Load all to search & edit'),()=>load(path,true,true))
+        title(next.name,()=>runLater(library))
+        body.replaceChildren(group('jds-row',prev,hint,following,expand),group('jds-scroll',t))
+      }
+      return show(0)
+    }
     // Load All already has a preview. Keep it visible while re-reading
     // every row and the schema, without rebuilding the same table twice.
     const preview=reset&&!all&&next.kind!=='project'&&paths.length>50?async first=>{
       // Keep the preview read-only. Do not commit a half-filled working set
       // if the rest of the load fails or the dialog is closed.
       const hint=el('small','',tr('前 50 筆 · 正在載入其餘資料…','First 50 · Loading remaining records…'))
-      const t=el('table'),h=t.createTHead().insertRow(),tbody=t.createTBody()
-      for(const f of next.fields)h.append(el('th','',f.label))
-      for(const r of first){
-        const line=tbody.insertRow()
-        for(const f of next.fields)line.insertCell().textContent=String(r.data[f.key])
-      }
-      if(pause){
-        title(next.name,()=>runLater(library))
-        hint.textContent=tr('唯讀預覽 · 50 筆，完整載入後可搜尋與編輯','Preview · 50 rows. Load all to search and edit.')
-        const expand=primary(tr('載入全部','Load all')+' ('+paths.length+')',()=>load(path,true,true))
-        body.replaceChildren(group('jds-row',hint,expand),group('jds-scroll',t))
-        return false
-      }
+      const t=previewTable(next,first)
       body.replaceChildren(hint,group('jds-scroll',t))
       await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)))
     }:null

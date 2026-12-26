@@ -267,7 +267,7 @@ event.listen{name="service-worker:file-sync-complete",run=function() if state=="
 event.listen{name="service-worker:space-sync-complete",run=function() change("done") end}
 event.listen{name="service-worker:sync-error",run=function() change("error") end}
 local function openDatabase(projectsOnly)
-  local ok,tools=pcall(js.importFromSpace,"Library/Jonas/database-studio.js?v=2.6.31-preview2")
+  local ok,tools=pcall(js.importFromSpace,"Library/Jonas/database-studio.js?v=2.6.31-pages1")
   if not ok or not tools or not tools.open then
     editor.flashNotification(tr("無法載入資料庫，請重新整理。","Could not load Database Studio."),"warning")
     return
@@ -281,6 +281,29 @@ local function openDatabase(projectsOnly)
     end
   end,projectsOnly,preview==true)
 end
+local function hub(health)
+  local active=doc.documentElement.getAttribute("data-sb-theme") or ""
+  local app=active:find("CorgiSpace",1,true) and corgiSpace or jonasKB
+  local include=not app or not app.includeText or app.includeText()
+  local ok,tools=pcall(js.importFromSpace,"Library/Jonas/workspace-hub.js?v=1")
+  if not ok or not tools or not tools.openHub then
+    editor.flashNotification(tr("請檢查工作區工具是否完整安裝。","Check Workspace Kit installation."),"warning")
+    return
+  end
+  local function pagesWithTag(tag)
+    if type(tag)~="string" or tag=="" then return nil end
+    local pages=query[[
+      from page = index.contentPages(tag)
+      select page.name
+    ]]
+    return table.concat(pages,"\n")
+  end
+  tools.openHub(win.client,tr("中","en")=="en",health,include,pagesWithTag)
+end
+function kit.search() hub(false) end
+function kit.health() hub(true) end
+command.define{name="Workspace: Unified Search",opensInput=true,key="Ctrl-Alt-k",mac="Cmd-Alt-k",run=kit.search}
+command.define{name="Workspace: Sync and History",run=kit.health}
 function kit.database() openDatabase(false) end
 function kit.projects() openDatabase(true) end
 command.define{name="Workspace: Project Studio",run=kit.projects}
@@ -290,6 +313,14 @@ if win.client and win.client.systemReady then connect() end
 ```
 
 ```space-style
+.jwk-files.jwh { width:min(720px,94vw); }
+.jwh .jwk-row strong { font-size:15px; overflow-wrap:anywhere; }
+.jwh-results { overflow:auto; max-height:53dvh; overscroll-behavior:contain; }
+.jwh-results button { display:block; width:100%; text-align:start; overflow-wrap:anywhere; border-color:transparent; background:transparent; }
+.jwh-results button:is(.active,:focus-visible,:hover) { background:color-mix(in srgb,var(--ui-accent-color) 12%,transparent); }
+.jwh-results small { display:block; margin-top:3px; }
+.jwh-results mark { color:inherit; background:#e9ad3644; }
+.jwh button:disabled { opacity:.55; cursor:default; }
 .jwk-icon { width:18px; height:18px; stroke:currentColor; fill:none; stroke-width:1.8; stroke-linecap:round; stroke-linejoin:round; flex:none; }
 .jwk-btn:not([hidden]) { display:inline-flex; align-items:center; gap:7px; justify-content:center; }
 .jwk-btn .jwk-icon { color:var(--ui-accent-color); }

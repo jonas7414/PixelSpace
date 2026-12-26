@@ -12,6 +12,7 @@ import {chromium} from 'playwright'
 import {installHomeProbe,readHomeProbe} from './home_probe.mjs'
 import {checkBlocks} from './block_drag.mjs'
 
+const hub=process.env.HUB_TEST==='1'?await import('./workspace_hub.mjs'):null
 const host='127.0.0.1', port=Number(process.env.TEST_PORT||19739)
 const rounds=Number(process.env.P1_RECONNECTS||0)
 assert(Number.isSafeInteger(rounds)&&rounds>=0,'expected a nonnegative repeat count')
@@ -52,6 +53,11 @@ function prepare(){
     // Expose the optional toolbar command without installing an AI provider.
     write('Library/FakeAssistant.md',fence+'space-lua\ncommand.define{name="AI: Open Assistant",run=function() end}\n'+fence+'\n')
     write('index.md','<!-- '+(i?'corgispace':'pixelspace')+'-home -->\n')
+    if(hub){
+      space.revisions=i?'disabled':'managed'
+      fs.mkdirSync(path.join(root,'Databases/Example'),{recursive:true})
+      hub.addHubFixtures(write,pack,fence)
+    }
     write('Test.md','Sample '+i+'\n')
     write('Other.md','Temporary\n')
     write('Long.md','## Heading\n\nA paragraph with **bold**.\n\n- item\n\n'.repeat(2200))
@@ -100,6 +106,11 @@ async function exercise(ctx,url,space,pack){
     await old.dispose()
   }
   await open('Test')
+  if(hub){
+    await hub.checkHub(p,open,pack)
+    assert.deepEqual(errors,[])
+    return
+  }
   const disk=path.join(dir,space.folder,'Test.md')
   const write=async text=>{
     await p.evaluate(()=>{const v=client.editorView;v.dispatch({selection:{anchor:0}});v.focus()})

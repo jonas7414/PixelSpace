@@ -223,7 +223,7 @@ function app.extraEdit(kind,s,commit)
   return true
 end
 
-function app.decorate(article,text)
+function app.decorate(article,text,lazy)
   local images=article.querySelectorAll("img")
   local i=0
   for tail in text:gmatch("!%[[^%]]*%]%([^\n%)]*%)([^\n!]*)") do
@@ -260,9 +260,42 @@ function app.decorate(article,text)
     meta=line
   end
   -- Replace only after applying line numbers to the original block indices.
+  local charts={}
   for i=0,blocks.length-1 do
     local pre=blocks.item(i)
-    if pre.getAttribute("data-lang")=="mermaid" then readDiagram(pre) end
+    if pre.getAttribute("data-lang")=="mermaid" then table.insert(charts,pre) end
+  end
+  if #charts==0 then return end
+  if not lazy or not js.window.IntersectionObserver or #charts==1 then
+    for i=1,#charts do readDiagram(charts[i]) end
+    return
+  end
+  local observer,closed
+  local function mount(pre)
+    if pre.isConnected and pre.hasAttribute("data-jwk-pending") then
+      pre.removeAttribute("data-jwk-pending")
+      readDiagram(pre)
+    end
+  end
+  observer=js.new(js.window.IntersectionObserver,function(entries)
+    if closed then return end
+    for i=1,entries.length do
+      local entry=entries[i]
+      if entry.isIntersecting then
+        observer.unobserve(entry.target)
+        mount(entry.target)
+      end
+    end
+  end,{rootMargin="480px"})
+  for i=1,#charts do
+    local pre=charts[i]
+    pre.setAttribute("data-jwk-pending","")
+    observer.observe(pre)
+  end
+  return function(printing)
+    closed=true
+    observer.disconnect()
+    if printing then for i=1,#charts do mount(charts[i]) end end
   end
 end
 function app.progress(col,host,signal)

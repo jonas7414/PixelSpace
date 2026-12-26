@@ -120,11 +120,16 @@ local function enhance(article)
       local code=pre.querySelector("code") or pre
       local raw=code.textContent
       local lang=(code.className or ""):match("language%-([^%s]+)") or "code"
-      local nums={}
-      for _ in (raw:gsub("\n$","").."\n"):gmatch("\n") do table.insert(nums,tostring(#nums+1)) end
-      local gutter=dom.span{class="psw-nums",hidden="hidden",["aria-hidden"]="true",dom.text(table.concat(nums,"\n"))}
+      local gutter=dom.span{class="psw-nums",hidden="hidden",["aria-hidden"]="true"}
       pre.before(dom.div{class="psw-row psw-code",dom.strong{dom.text(lang)},
-        btn(tr("行號","Line numbers"),function() gutter.hidden=not gutter.hidden end),
+        btn(tr("行號","Line numbers"),function()
+          if not gutter.textContent or gutter.textContent=="" then
+            local nums={}
+            for _ in (raw:gsub("\n$","").."\n"):gmatch("\n") do table.insert(nums,tostring(#nums+1)) end
+            gutter.textContent=table.concat(nums,"\n")
+          end
+          gutter.hidden=not gutter.hidden
+        end),
         btn(tr("複製","Copy"),function() editor.copyToClipboard(raw) end)})
       pre.prepend(gutter)
     end
@@ -301,6 +306,10 @@ end
 function app.readMode(other)
   local doc=js.window.document
   local dialog
+  local flushers,printer={},nil
+  local function flush()
+    for _,fn in ipairs(flushers) do fn(true) end
+  end
   local function render(text)
     local content=dom.article{class="psw-article",contenteditable="false"}
     content.appendChild(markdown.renderToDom(text))
@@ -319,7 +328,10 @@ function app.readMode(other)
       end)
       if not ok then flash(tr("圖形載入失敗，保留原始碼。","Diagram unavailable.")) end
     end
-    if app.decorate then app.decorate(content,text) end
+    if app.decorate then
+      local fn=app.decorate(content,text,app.lazyCharts and app.lazyCharts())
+      if fn then table.insert(flushers,fn) end
+    end
     if groovy then groovy.colorGroovy(content) end
     return content
   end
@@ -329,10 +341,18 @@ function app.readMode(other)
     side=render(space.readPage(other:sub(1,-4)))
     side.prepend(dom.strong{dom.text(other)})
   end
-  dialog=dom.dialog{class="psw-dialog psw-reading"..(side and " psw-split" or ""),onclose=function() dialog.remove() end,
+  dialog=dom.dialog{class="psw-dialog psw-reading"..(side and " psw-split" or ""),onclose=function()
+      if printer then printer.abort() end
+      for _,fn in ipairs(flushers) do fn(false) end
+      dialog.remove()
+    end,
     dom.div{class="psw-row",dom.strong{dom.text(editor.getCurrentPage())},btn(tr("返回編輯","Back to editor"),function() dialog.close() end),
-      btn(tr("列印 / PDF","Print / PDF"),function() js.window.print() end),btn(tr("匯出本頁","Export page"),app.exportNote)},content}
+      btn(tr("列印 / PDF","Print / PDF"),function() flush(); js.window.print() end),btn(tr("匯出本頁","Export page"),app.exportNote)},content}
   if side then dialog.appendChild(side) end
+  if #flushers>0 then
+    printer=js.new(js.window.AbortController)
+    js.window.addEventListener("beforeprint",flush,{signal=printer.signal})
+  end
   doc.body.appendChild(dialog)
   dialog.showModal()
 end
@@ -612,7 +632,7 @@ preferences=function()
   end
   return {limit=limit and limit>=1 and limit<=4 and math.floor(limit) or 4,
     localOnly=saved.localOnly==true,folders=folders,
-    previewOnly=saved.previewOnly~=false,
+    previewOnly=saved.previewOnly~=false,includeText=saved.includeText~=false,lazyCharts=saved.lazyCharts~=false,
     taskView=(saved.taskView=="today" or saved.taskView=="late") and saved.taskView or "all",
     hideDone=saved.hideDone==true,hideHistory=saved.hideHistory==true,hideExtract=saved.hideExtract==true}
 end
@@ -982,9 +1002,13 @@ local function openSmart(rule)
   end
 end
 
+function app.lazyCharts() return preferences().lazyCharts end
 function app.previewTables() return preferences().previewOnly end
 
+function app.includeText() return preferences().includeText end
+
 function app.quickFind()
+  if jonasWorkspaceKit and jonasWorkspaceKit.search then return jonasWorkspaceKit.search() end
   return openSmart({name=tr("快速搜尋","Quick find"),path="",tag="",days=0})
 end
 
@@ -1146,21 +1170,42 @@ function app.settings(customize,initial)
       view.appendChild(dom.option{value=opt[1],selected=prefs.taskView==opt[1] and "selected" or nil,dom.text(opt[2])})
     end
     local hide,done=toggle(tr("隱藏已完成的待辦","Hide completed tasks"),prefs.hideDone)
-    local preview,first=toggle(tr("大型資料表先讀 50 筆","Preview 50 rows in large tables"),prefs.previewOnly)
     local split,extract=toggle(tr("選段拆頁","Extract selection"),not prefs.hideExtract)
     local versions,history=toggle(tr("版本歷程","Version history"),not prefs.hideHistory)
     panel.replaceChildren(field(tasks,view),hide,
       dom.small{dom.text(tr("日期依本機時區計算。每週待辦完成後會排入下一次。","Dates use local time. Completing a weekly task schedules the next one."))},
-      dom.h3{dom.text(tr("筆記工具","Note tools"))},split,versions,preview,
+      dom.h3{dom.text(tr("筆記工具","Note tools"))},split,versions,
       dom.div{class="psw-row",primary(tr("儲存","Save"),function()
         local current=preferences()
         current.taskView=view.value
-        current.previewOnly=first.checked==true
         current.hideDone=done.checked==true
         current.hideHistory=not history.checked
         current.hideExtract=not extract.checked
         if save(current) then status.textContent=tr("已儲存，待辦下次載入生效。","Saved. Task defaults apply at next load.") end
       end)})
+  end
+  local function modules(prefs)
+    local function option(label,on)
+      local box=dom.input{type="checkbox",checked=on and "checked" or nil}
+      return dom.label{class="psw-check",box,dom.text(label)},box
+    end
+    local searchLabel,searchBox=option(tr("全部搜尋包含全文","Include text in All searches"),prefs.includeText)
+    local lazyLabel,lazyBox=option(tr("閱讀時靠近圖表才渲染","Render charts near the viewport in reader"),prefs.lazyCharts)
+    local tableLabel,tableBox=option(tr("超過 200 筆時分頁預覽資料表","Page through tables over 200 records"),prefs.previewOnly)
+    panel.replaceChildren(searchLabel,lazyLabel,tableLabel,
+      dom.div{class="psw-row",primary(tr("儲存","Save"),function()
+        local current=preferences()
+        current.includeText=searchBox.checked==true
+        current.lazyCharts=lazyBox.checked==true
+        current.previewOnly=tableBox.checked==true
+        if save(current) then status.textContent=tr("已儲存，下次開啟生效。","Saved. Applies on next open.") end
+      end)})
+    if jonasWorkspaceKit and jonasWorkspaceKit.health then
+      local function launch(fn) dialog.close(); fn() end
+      panel.appendChild(dom.div{class="psw-row",
+        btn(tr("統一搜尋","Unified search"),function() launch(app.quickFind) end),
+        btn(tr("同步與版本","Sync & history"),function() launch(jonasWorkspaceKit.health) end)})
+    end
   end
   local function appearance()
     panel.replaceChildren(dom.div{class="psw-row",btn(tr("自訂首頁","Customize dashboard"),function()
@@ -1172,7 +1217,7 @@ function app.settings(customize,initial)
   draw=function(key)
     for k,b in pairs(tabs) do b.setAttribute("aria-pressed",k==key and "true" or "false") end
     status.textContent=""
-    if key=="workflow" then workflow(preferences()) elseif key=="ai" then ai(preferences()) elseif key=="home" then appearance() else folders(preferences()) end
+    if key=="modules" then modules(preferences()) elseif key=="workflow" then workflow(preferences()) elseif key=="ai" then ai(preferences()) elseif key=="home" then appearance() else folders(preferences()) end
   end
   local function tab(key,label)
     local b=btn(label,function() draw(key) end)
@@ -1182,6 +1227,7 @@ function app.settings(customize,initial)
   tab("folders",tr("智慧資料夾","Smart folders"))
   tab("workflow",tr("待辦與編輯","Tasks & editing"))
   tab("ai",tr("資料夾問答","Folder Q&A"))
+  tab("modules",tr("功能與效能","Features & performance"))
   tab("home",tr("首頁與語言","Home & language"))
   dialog=dom.dialog{class="psw-dialog psw-settings",["aria-label"]=title,onclose=function() dialog.remove() end,
     onkeydown=function(e)
@@ -1416,6 +1462,7 @@ function app.tabs(signal)
     item(tr("閱讀","Read"),app.readMode)
     item(tr("並排閱讀","Split reading"),app.compare)
     item(tr("快速搜尋","Quick find"),app.quickFind)
+    if jonasWorkspaceKit and jonasWorkspaceKit.health then item(tr("同步與版本","Sync & history"),jonasWorkspaceKit.health) end
     local toolsPrefs=preferences()
     if not toolsPrefs.hideExtract and writableSpace() then
       item(tr("選段拆頁","Extract selection"),function() app.noteTools("extract") end)
