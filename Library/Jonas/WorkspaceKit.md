@@ -133,6 +133,7 @@ function kit.attachments()
   local field=dom.input{type="search",placeholder=tr("搜尋檔名或路徑","Search by file or path"),["aria-label"]=title}
   local filter=dom.select{["aria-label"]=tr("篩選","Filter"),
     dom.option{value="all",tr("全部","All")},dom.option{value="images",tr("圖片","Images")},
+    dom.option{value="pdf","PDF"},dom.option{value="large",tr("10 MiB 以上","10 MiB or more")},
     dom.option{value="unused",tr("未見索引引用","No indexed links")}}
   local summary=dom.small{role="status"}
   local list=dom.div{class="jwk-list"}
@@ -147,7 +148,7 @@ function kit.attachments()
     count=finish
     more.disabled=true
     for i=start,finish do
-      if batch~=generation then return end
+      if batch~=generation or not modal.isConnected then return end
       local f=matches[i]
       local b=kit.button("file",f.name,function()
         if not space.fileExists(f.name) then editor.flashNotification(tr("找不到附件","File unavailable"),"warning"); return end
@@ -173,7 +174,7 @@ function kit.attachments()
     count=0
     local q=field.value:lower()
     for _,r in ipairs(rows) do
-      if (filter.value=="all" or (filter.value=="images" and r.image) or (filter.value=="unused" and not r.used)) and r.name:lower():find(q,1,true) then table.insert(matches,r) end
+      if (filter.value=="all" or (filter.value=="images" and r.image) or (filter.value=="pdf" and r.name:lower():sub(-4)==".pdf") or (filter.value=="large" and r.size>=10485760) or (filter.value=="unused" and not r.used)) and r.name:lower():find(q,1,true) then table.insert(matches,r) end
     end
     summary.textContent=#matches.." / "..#rows.." · "..tr("總容量 ","Total ")..bytes(total)
     if #matches==0 then list.appendChild(dom.p{tr("沒有符合的附件","No matching files")}) end
@@ -251,12 +252,12 @@ end
 event.listen{name="system:ready",run=connect}
 event.listen{name="service-worker:file-synced",run=function()
   if state~="busy" then change("busy") end
-  local stamp=win.Date.now()
+  local stamp=os.time()
   kit.lastProgress=stamp
   if not kit.watch then
     local function check()
       if jonasWorkspaceKit~=kit or state~="busy" then kit.watch=nil; return end
-      if win.Date.now()-kit.lastProgress>15000 then change("online"); kit.watch=nil
+      if os.time()-kit.lastProgress>=15 then change("online"); kit.watch=nil
       else kit.watch=win.setTimeout(check,16000) end
     end
     kit.watch=win.setTimeout(check,16000)
@@ -266,16 +267,19 @@ event.listen{name="service-worker:file-sync-complete",run=function() if state=="
 event.listen{name="service-worker:space-sync-complete",run=function() change("done") end}
 event.listen{name="service-worker:sync-error",run=function() change("error") end}
 local function openDatabase(projectsOnly)
-  local ok,tools=pcall(js.importFromSpace,"Library/Jonas/database-studio.js?v=2.6.30-sort1")
+  local ok,tools=pcall(js.importFromSpace,"Library/Jonas/database-studio.js?v=2.6.30-preview2")
   if not ok or not tools or not tools.open then
     editor.flashNotification(tr("無法載入資料庫，請重新整理。","Could not load Database Studio."),"warning")
     return
   end
+  local active=doc.documentElement.getAttribute("data-sb-theme") or ""
+  local app=active:find("CorgiSpace",1,true) and corgiSpace or jonasKB
+  local preview=app and app.previewTables and app.previewTables()
   tools.open(win.client,tr("中","en")=="en",function(path)
     if type(path)=="string" and path:match("^Databases/[^/]+/R%-[a-f0-9%-]+$") and space.fileExists(path..".md") then
       editor.navigate({path=path..".md"})
     end
-  end,projectsOnly)
+  end,projectsOnly,preview==true)
 end
 function kit.database() openDatabase(false) end
 function kit.projects() openDatabase(true) end

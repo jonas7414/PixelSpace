@@ -2,6 +2,42 @@
 const path='Library/DashboardData/tasks.json'
 const initial={format:'dashboard-tasks/1',projects:[{name:'收件匣',tasks:[]}]}
 
+export function localDay(now=new Date()) {
+  return [now.getFullYear(),String(now.getMonth()+1).padStart(2,'0'),String(now.getDate()).padStart(2,'0')].join('-')
+}
+function validDay(value) {
+  return typeof value==='string' && /^\d{4}-\d{2}-\d{2}$/.test(value) && value>='1000-01-01' &&
+    value<='9999-12-24' && localDay(new Date(value+'T12:00:00'))===value
+}
+function validNote(value) {
+  return typeof value==='string' && value.length<=512 && value.split('/').every(part=>
+    part && !/^[._]|(?:^library$|^config$|^ps-recycle$|^system$|^settings$)|[\\:\x00-\x1f]/i.test(part))
+}
+export function visibleTask(task,filter,day) {
+  if (filter==='today') return task.due===day
+  if (filter==='late') return !task.done && task.due<day
+  return true
+}
+// Calendar arithmetic avoids adding 168 hours across a DST boundary.
+// A successor belongs to its occurrence, even after it is moved or completed.
+export function setDone(board,groupIndex,index,done,day=localDay()) {
+  const updated=structuredClone(board)
+  const group=updated.projects[groupIndex],task=group.tasks[index]
+  if (done && !task.done && task.weekly && !task.scheduled) {
+    const date=new Date(task.due+'T12:00:00')
+    const late=Math.max(0,Date.parse(day)-Date.parse(task.due))
+    date.setDate(date.getDate()+7*(1+Math.floor(late/604800000)))
+    const due=localDay(date)
+    if (!validDay(due)) throw Error('Invalid next date')
+    task.scheduled=due
+    const next={label:task.label,done:false,weekly:true,due}
+    if (task.note) next.note=task.note
+    group.tasks.splice(index+1,0,next)
+  }
+  task.done=done
+  return updated
+}
+
 export function parseBoard(text) {
   let data
   try {data=JSON.parse(text)} catch {return null}
@@ -12,7 +48,10 @@ export function parseBoard(text) {
   for (const group of data.projects) {
     if (!valid(group?.name,80) || names.has(group.name.toLowerCase()) || !Array.isArray(group.tasks)) return null
     names.add(group.name.toLowerCase())
-    if (!group.tasks.every(task=>valid(task?.label,500) && typeof task.done==='boolean')) return null
+    if (!group.tasks.every(task=>valid(task?.label,500) && typeof task.done==='boolean' &&
+      (task.due===undefined || validDay(task.due)) && (task.note===undefined || validNote(task.note)) &&
+      (task.weekly===undefined || (task.weekly===true && validDay(task.due))) &&
+      (task.scheduled===undefined || validDay(task.scheduled)))) return null
   }
   return data
 }
@@ -33,15 +72,21 @@ function button(text,title,action) {
   return el
 }
 
-export async function mount(client,root,english=false) {
+// A dashboard refresh can replace the entire widget during a click.
+// Retain only the view, scoped to this live Space instance.
+const views=new WeakMap()
+const seenData=new WeakSet()
+export async function mount(client,root,english=false,filter='all',hideDone=false,openNote=null) {
   const tr=(zh,en)=>english?en:zh
   const display=g=>english && g===board.projects[0] ? "Inbox" : g.name
   const home=client.currentName()
-  let snapshot,board,busy=false,hideDone=false,readonly
+  let snapshot,board,busy=false,readonly
   const collapsed=new Set()
   // SilverBullet can replace the dashboard while its modal is open.
   // Tie the transaction to the original Space and page, not that DOM instance.
   const space=client.space
+  const defaults=filter+':'+hideDone
+  const remember=()=>views.set(space,{defaults,filter,hideDone})
   const active=()=>client.space===space && client.currentName()===home
   let reloadPending=false
   root.addEventListener('ps-projects-refresh',()=>{
@@ -65,9 +110,10 @@ export async function mount(client,root,english=false) {
   async function load(first=false) {
     if (busy) return
     busy=true
+    root.setAttribute('aria-busy','true')
     try {
       const known=client.clientSystem.allKnownFiles?.has(path)
-      const file=first && known===false ? null : await read()
+      const file=first && known===false && !seenData.has(space) ? null : await read()
       snapshot=file?.text ?? null
       readonly=client.isReadOnlyMode() || file?.meta?.perm==='ro'
       board=snapshot===null ? structuredClone(initial) : parseBoard(snapshot)
@@ -79,6 +125,7 @@ export async function mount(client,root,english=false) {
       notify(tr('讀取待辦失敗，請重新整理。','Could not load tasks. Refresh to retry.'))
       root.replaceChildren(status,refresh)
     } finally {
+      root.setAttribute('aria-busy','false')
       busy=false
       if (reloadPending) {reloadPending=false;await load()}
     }
@@ -89,14 +136,22 @@ export async function mount(client,root,english=false) {
     root.inert=true
     const next=JSON.stringify(updated,null,2)
     const write=async()=>{
+      if (!parseBoard(next)) throw Error('Invalid task update')
       const file=await read()
+      if (!active() || client.isReadOnlyMode() || file?.meta?.perm==='ro') {
+        notify(tr('頁面或權限已變更，請重新整理。','Page or permissions changed. Refresh to retry.'))
+        return false
+      }
+      // Two browsers can finish the same occurrence from identical data.
+      // Only accept a byte-identical result. Other edits still conflict.
+      if (file?.text===next) {
+        snapshot=next
+        board=parseBoard(next)
+        return true
+      }
       if ((file?.text ?? null)!==snapshot) {
         notify(tr('待辦資料已變更，請重新整理待辦後再試。','Tasks changed. Refresh before trying again.'))
         client.ui.flashNotification(status.textContent,'warning')
-        return false
-      }
-      if (!active() || client.isReadOnlyMode() || file?.meta?.perm==='ro') {
-        notify(tr('頁面或權限已變更，請重新整理。','Page or permissions changed. Refresh to retry.'))
         return false
       }
       await space.writeDocument(path,new TextEncoder().encode(next))
@@ -146,6 +201,24 @@ export async function mount(client,root,english=false) {
     const actions=node('div','pt-actions')
     const destination=node('select')
     form.append(node('strong','',project?label:display(group)+' · '+label),input)
+    const due=node('input'),weekly=node('input'),note=node('input')
+    if (!project) {
+      due.type='date'
+      due.value=task?.due || (filter==='today'?localDay():'')
+      weekly.type='checkbox'
+      weekly.checked=!!task?.weekly
+      weekly.disabled=!!task?.scheduled
+      note.value=task?.note || ''
+      note.maxLength=512
+      note.placeholder=tr('例如 開發筆記/流程','Example: Notes/Design')
+      for (const [text,control] of [[tr('到期日','Due date'),due],[tr('每週重複','Repeat weekly'),weekly],[tr('連結筆記','Linked note'),note]]) {
+        const option=node('label','pt-option',text)
+        control.setAttribute('aria-label',text)
+        option.append(control)
+        form.append(option)
+      }
+      if (task?.scheduled)form.append(node('small','',tr('下次已排定 · ','Already scheduled · ')+task.scheduled))
+    }
     if (task) {
       destination.setAttribute('aria-label',tr('所屬專案','Project'))
       board.projects.forEach((g,i)=>destination.add(new Option(display(g),String(i),false,i===index)))
@@ -196,6 +269,25 @@ export async function mount(client,root,english=false) {
           groups[target].tasks.push(item)
         }
       } else groups[index].tasks.push({label:value,done:false})
+      if (!deleting && !project) {
+        if ((due.value && !validDay(due.value)) || (weekly.checked && !due.value)) {
+          error.textContent=tr('請指定有效到期日。','Choose a valid due date.')
+          return
+        }
+        const linked=note.value.trim()
+        if (linked && !validNote(linked)) {
+          error.textContent=tr('請使用本區筆記名稱。','Enter a note name in this space.')
+          return
+        }
+        const items=groups[target].tasks
+        const item=items[task && target===index?taskIndex:items.length-1]
+        if (due.value) item.due=due.value
+        else delete item.due
+        if (weekly.checked) item.weekly=true
+        else delete item.weekly
+        if (linked) item.note=linked
+        else delete item.note
+      }
       if (!deleting) collapsed.delete(groups[target].name)
       form.inert=true
       if (await save(updated)) {
@@ -211,13 +303,23 @@ export async function mount(client,root,english=false) {
     input.focus()
   }
   function render() {
+    const last=views.get(space)
+    if (last?.defaults===defaults) {filter=last.filter;hideDone=last.hideDone}
+    if (snapshot!==null) seenData.add(space)
     notify('')
     const tasks=board.projects.flatMap(g=>g.tasks)
     const top=node('div','pt-top')
     top.append(node('h2','',tr('待辦事項','Tasks')),node('span','pt-count',tasks.filter(t=>!t.done).length+tr(' 項未完成',' open')))
     const tools=node('div','pt-actions')
+    const day=localDay()
+    for (const [key,name] of [['all',tr('全部','All')],['today',tr('今日','Today')],['late',tr('逾期','Overdue')]]) {
+      const count=tasks.filter(t=>!t.done && visibleTask(t,key,day)).length
+      const chip=button(name+' '+count,name,()=>{filter=key;remember();render()})
+      chip.setAttribute('aria-pressed',String(filter===key))
+      tools.append(chip)
+    }
     tools.append(refresh)
-    tools.append(button(hideDone?tr('顯示已完成','Show completed'):tr('隱藏已完成','Hide completed'),tr('切換已完成項目','Toggle completed tasks'),()=>{hideDone=!hideDone;render()}))
+    tools.append(button(hideDone?tr('顯示已完成','Show completed'):tr('隱藏已完成','Hide completed'),tr('切換已完成項目','Toggle completed tasks'),()=>{hideDone=!hideDone;remember();render()}))
     if (!readonly) {
       const create=button(tr('＋ 專案','+ Project'),tr('新增專案','New project'),()=>edit())
       create.className='pt-primary'
@@ -248,24 +350,36 @@ export async function mount(client,root,english=false) {
         if (group!==board.projects[0]) row.append(button('⋯',tr('編輯專案 ','Edit project ')+group.name,()=>edit(group,null,true)))
       }
       for (const task of group.tasks) {
-        if (hideDone && task.done) continue
+        if ((hideDone && task.done) || !visibleTask(task,filter,day)) continue
         const label=node('label',task.done?'pt-done':'')
         const check=node('input')
         check.type='checkbox'
         check.checked=task.done
         check.disabled=readonly
         check.onchange=async()=>{
-          const updated=structuredClone(board)
-          updated.projects[board.projects.indexOf(group)].tasks[group.tasks.indexOf(task)].done=check.checked
-          if (!await save(updated)) check.checked=task.done
+          try {
+            const updated=setDone(board,board.projects.indexOf(group),group.tasks.indexOf(task),check.checked)
+            if (!await save(updated)) check.checked=task.done
+          } catch {
+            check.checked=task.done
+            notify(tr('請確認到期日並重新整理。','Check the due date and reload.'))
+          }
         }
-        label.append(check,node('span','',task.label))
+        const text=node('span','',task.label)
+        if (task.due) {
+          const late=visibleTask(task,'late',day)
+          const prefix=late?tr('逾期 · ','Overdue · '):task.due===day?tr('今日 · ','Today · '):''
+          text.append(node('small',late?'pt-date pt-overdue':'pt-date',prefix+task.due+(task.weekly?tr(' · 每週',' · Weekly'):'')))
+        }
+        check.setAttribute('aria-label',task.label)
+        label.append(check,text)
         const entry=node('div','pt-entry')
         entry.append(label)
+        if (task.note && openNote) entry.append(button(tr('筆記','Note'),tr('開啟筆記 ','Open note ')+task.note,()=>{if(active())openNote(task.note)}))
         if (!readonly) entry.append(button('⋯',tr('編輯待辦 ','Edit task ')+task.label,()=>edit(group,task)))
         items.append(entry)
       }
-      if (!items.childElementCount) items.append(node('small','',group.tasks.length?tr('全部完成','All done'):tr('尚無待辦事項','No tasks yet')))
+      if (!items.childElementCount) items.append(node('small','',filter!=='all'?tr('無符合項目','No matches'):group.tasks.length?tr('全部完成','All done'):tr('尚無待辦事項','No tasks yet')))
       card.append(row,items)
       groups.append(card)
     }

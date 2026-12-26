@@ -16,9 +16,9 @@ export async function checkProjects(p,root,pack,out) {
   const dialog=p.locator('dialog.pt-dialog')
   async function submit(name,text,dest) {
     await button(name).click()
-    await dialog.locator('input').fill(text)
+    await dialog.locator('input').first().fill(text)
     if (dest) await dialog.locator('select').selectOption({label:dest})
-    await dialog.locator('input').press('Enter')
+    await dialog.locator('input').first().press('Enter')
     await dialog.waitFor({state:'hidden',timeout:5000})
   }
   await button('新增專案').waitFor()
@@ -26,8 +26,8 @@ export async function checkProjects(p,root,pack,out) {
   assert.ok(!(await board.innerText()).includes('筆記清單'))
   await submit('新增專案',pack)
   await button('新增專案').click()
-  await dialog.locator('input').fill(pack)
-  await dialog.locator('input').press('Enter')
+  await dialog.locator('input').first().fill(pack)
+  await dialog.locator('input').first().press('Enter')
   await dialog.getByText('已有同名專案。').waitFor()
   await dialog.getByText('取消').click()
   await submit('新增待辦至'+pack,'整理文件')

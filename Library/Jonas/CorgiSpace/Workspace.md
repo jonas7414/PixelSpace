@@ -459,6 +459,7 @@ function app.indexCard(node,path)
       onclick=function() app.pageMenu(path) end,"⋯"}}
 end
 
+local preferences
 function app.pageMenu(path)
   if not permitted(path) then return end
   local starred=locate(entries("stars"),path)
@@ -470,6 +471,9 @@ function app.pageMenu(path)
   elseif path:sub(-3)==".md" then
     table.insert(options,1,{name=writable and tr("編輯筆記","Edit note") or tr("開啟筆記","Open note"),value="edit"})
   end
+  if path==editor.getCurrentPage()..".md" and not preferences().hideHistory then
+    table.insert(options,{name=tr("版本歷程","Version history"),value="history"})
+  end
   if writable then
     table.insert(options,{name=tr("重新命名或移動","Rename or move"),value="move"})
     table.insert(options,{name=tr("複製筆記","Duplicate note"),value="duplicate"})
@@ -478,7 +482,8 @@ function app.pageMenu(path)
   local item=editor.filterBox(path,options)
   if not item then return end
   local k=item.value
-  if k=="renameFolder" then return renameFolder(path)
+  if k=="history" then return app.noteTools("history")
+  elseif k=="renameFolder" then return renameFolder(path)
   elseif k=="edit" then return jump(path)
   elseif k=="star" or k=="pin" then
     update("stars",path,k=="pin" and "pin" or "toggle")
@@ -593,7 +598,7 @@ local function grams(text)
 end
 -- Only store preferences, never excerpts or a page inventory.
 local toolsKey=prefix.."tools.v1"
-local function preferences()
+preferences=function()
   local saved=clientStore.get(toolsKey)
   if type(saved)~="table" then saved={} end
   local limit=tonumber(saved.limit)
@@ -606,7 +611,10 @@ local function preferences()
     end
   end
   return {limit=limit and limit>=1 and limit<=4 and math.floor(limit) or 4,
-    localOnly=saved.localOnly==true,folders=folders}
+    localOnly=saved.localOnly==true,folders=folders,
+    previewOnly=saved.previewOnly~=false,
+    taskView=(saved.taskView=="today" or saved.taskView=="late") and saved.taskView or "all",
+    hideDone=saved.hideDone==true,hideHistory=saved.hideHistory==true,hideExtract=saved.hideExtract==true}
 end
 
 -- Use search only for ranking. Never include returned excerpts in a prompt.
@@ -825,7 +833,7 @@ local boardSeen=false
 local function projects()
   local host=dom.div{class="ps-projects",contenteditable="false",dom.h2{tr("待辦事項","Tasks")}}
   if js and js.importFromSpace and js.window and js.window.client then
-    local path="Library/Jonas/CorgiSpace/projects.js?v="..app.version
+    local path="Library/Jonas/CorgiSpace/projects.js?v="..app.version.."-2"
     local loading=false
     local function load()
       if loading then return end
@@ -839,7 +847,10 @@ local function projects()
         ok=pcall(function() tools=js.importFromSpace(path) end)
       end
       if ok and tools and tools.mount then
-        ok=pcall(function() tools.mount(js.window.client,host,app.english) end)
+        ok=pcall(function() local prefs=preferences()
+          tools.mount(js.window.client,host,app.english,prefs.taskView,prefs.hideDone,function(name)
+            if type(name)=="string" and eligible(name..".md") then jump(name..".md") end
+          end) end)
         if ok then boardSeen=true end
         if not ok then
           host.appendChild(dom.small{tr("待辦工具初始化失敗，請重新整理頁面。","Task initialization failed. Reload the page.")})
@@ -971,6 +982,33 @@ local function openSmart(rule)
   end
 end
 
+function app.previewTables() return preferences().previewOnly end
+
+function app.quickFind()
+  return openSmart({name=tr("快速搜尋","Quick find"),path="",tag="",days=0})
+end
+
+local function fillPins(host)
+  for _,f in ipairs(preferences().folders) do
+    if f.pin==true then
+      local rule=f
+      host.appendChild(btn(rule.name,function() openSmart(rule) end))
+    end
+  end
+end
+
+function app.noteTools(mode)
+  local active=editor.getCurrentPage()..".md"
+  if not eligible(active) or (mode=="extract" and (not writableSpace() or not app.canManageNote(active))) then
+    return flash(tr("請在一般筆記中使用。","Open a regular note."))
+  end
+  local ok=pcall(function()
+    local tools=js.importFromSpace("Library/Jonas/CorgiSpace/note-tools.js?v="..app.version.."-2")
+    if editor.getCurrentPage()..".md"==active then tools.show(js.window.client,mode,app.english) end
+  end)
+  if not ok then flash(tr("無法開啟筆記工具，請重新整理。","Unable to open note tools. Reload to retry.")) end
+end
+
 function app.smartFolders()
   local rules=preferences().folders
   if #rules==0 then return app.settings(nil,"folders") end
@@ -1004,6 +1042,8 @@ function app.settings(customize,initial)
   local function save(prefs)
     local ok=pcall(clientStore.set,toolsKey,prefs)
     if not ok then status.textContent=tr("儲存失敗，請檢查本機儲存空間。","Could not save. Check local storage."); return false end
+    local host=js.window.document.querySelector(".psw-pins")
+    if host then host.replaceChildren();fillPins(host) end
     return true
   end
   local function field(label,input)
@@ -1028,8 +1068,10 @@ function app.settings(customize,initial)
     local path=input(pathLabel,rule.path,tr("留空包含所有資料夾","All folders if blank"))
     local tag=input(tagLabel,rule.tag,tr("例如 Docker，可留空","Optional, e.g. Docker"))
     local days=dom.input{type="number",min="0",max="3650",step="1",value=tostring(rule.days),["aria-label"]=daysLabel}
+    local pinLabel=tr("固定在首頁","Pin to home")
+    local pin=dom.input{type="checkbox",["aria-label"]=pinLabel,checked=rule.pin and "checked" or nil}
     local function commit()
-      local f={name=clean(name.value),path=clean(path.value):gsub("/+$",""),tag=clean(tag.value):gsub("^#",""),days=tonumber(days.value)}
+      local f={pin=pin.checked==true,name=clean(name.value),path=clean(path.value):gsub("/+$",""),tag=clean(tag.value):gsub("^#",""),days=tonumber(days.value)}
       if f.name=="" or #f.name>80 or f.name:find("%c") then status.textContent=tr("請填寫名稱，最多 80 字。","Enter a name of up to 80 characters."); return end
       if f.path~="" then f.path=f.path.."/" end
       if (f.path~="" and not eligible(f.path.."Example.md")) or (f.path=="" and clean(path.value)~="") or f.tag:find("[%s#]") then
@@ -1048,7 +1090,7 @@ function app.settings(customize,initial)
       if save(prefs) then draw("folders"); status.textContent=tr("已儲存","Saved") end
     end
     panel.replaceChildren(dom.h3{dom.text(rule.name=="" and tr("新增智慧資料夾","New smart folder") or rule.name)},
-      field(nameLabel,name),field(pathLabel,path),field(tagLabel,tag),field(daysLabel,days),
+      field(nameLabel,name),field(pathLabel,path),field(tagLabel,tag),field(daysLabel,days),dom.label{class="psw-check",pin,dom.text(pinLabel)},
       dom.small{dom.text(tr("所有條件須同時符合。包含子目錄，天數填 0 代表不限。","All conditions apply. Includes subfolders. Use 0 for any date."))},
       dom.div{class="psw-row",primary(tr("儲存","Save"),commit),btn(tr("取消","Cancel"),function() draw("folders") end)})
     name.focus()
@@ -1071,7 +1113,7 @@ function app.settings(customize,initial)
       actions.appendChild(btn(tr("開啟","Open"),function() dialog.close();openSmart(rule) end))
       actions.appendChild(btn(tr("編輯","Edit"),function() edit(rule,id) end))
       actions.appendChild(btn(tr("移除","Remove"),confirmRemove))
-      list.appendChild(dom.div{class="psw-rule",dom.div{dom.strong{dom.text(rule.name)},dom.small{dom.text(ruleSummary(rule))}},actions})
+      list.appendChild(dom.div{class="psw-rule",dom.div{dom.strong{dom.text(rule.name)},dom.small{dom.text((rule.pin and tr("首頁 · ","Pinned · ") or "")..ruleSummary(rule))}},actions})
     end
     panel.replaceChildren(dom.small{dom.text(tr("依路徑、標籤或時間整理，開啟時自動更新。原檔位置保持不變。","Group notes by folder, tag or time. Opens a live view. Files stay in place."))},list,
       dom.div{class="psw-row",primary(tr("新增智慧資料夾","New smart folder"),function() edit({name="",path="",tag="",days=7}) end)})
@@ -1093,6 +1135,33 @@ function app.settings(customize,initial)
         if save(current) then status.textContent=tr("已儲存，下次問答生效。","Saved for the next question.") end
       end)})
   end
+  local function workflow(prefs)
+    local function toggle(label,on)
+      local box=dom.input{type="checkbox",checked=on and "checked" or nil,["aria-label"]=label}
+      return dom.label{class="psw-check",box,dom.text(label)},box
+    end
+    local tasks=tr("待辦預設檢視","Default task view")
+    local view=dom.select{["aria-label"]=tasks}
+    for _,opt in ipairs({{"all",tr("全部","All")},{"today",tr("今日","Today")},{"late",tr("逾期","Overdue")}}) do
+      view.appendChild(dom.option{value=opt[1],selected=prefs.taskView==opt[1] and "selected" or nil,dom.text(opt[2])})
+    end
+    local hide,done=toggle(tr("隱藏已完成的待辦","Hide completed tasks"),prefs.hideDone)
+    local preview,first=toggle(tr("大型資料表先讀 50 筆","Preview 50 rows in large tables"),prefs.previewOnly)
+    local split,extract=toggle(tr("選段拆頁","Extract selection"),not prefs.hideExtract)
+    local versions,history=toggle(tr("版本歷程","Version history"),not prefs.hideHistory)
+    panel.replaceChildren(field(tasks,view),hide,
+      dom.small{dom.text(tr("日期依本機時區計算。每週待辦完成後會排入下一次。","Dates use local time. Completing a weekly task schedules the next one."))},
+      dom.h3{dom.text(tr("筆記工具","Note tools"))},split,versions,preview,
+      dom.div{class="psw-row",primary(tr("儲存","Save"),function()
+        local current=preferences()
+        current.taskView=view.value
+        current.previewOnly=first.checked==true
+        current.hideDone=done.checked==true
+        current.hideHistory=not history.checked
+        current.hideExtract=not extract.checked
+        if save(current) then status.textContent=tr("已儲存，待辦下次載入生效。","Saved. Task defaults apply at next load.") end
+      end)})
+  end
   local function appearance()
     panel.replaceChildren(dom.div{class="psw-row",btn(tr("自訂首頁","Customize dashboard"),function()
       dialog.close()
@@ -1103,7 +1172,7 @@ function app.settings(customize,initial)
   draw=function(key)
     for k,b in pairs(tabs) do b.setAttribute("aria-pressed",k==key and "true" or "false") end
     status.textContent=""
-    if key=="ai" then ai(preferences()) elseif key=="home" then appearance() else folders(preferences()) end
+    if key=="workflow" then workflow(preferences()) elseif key=="ai" then ai(preferences()) elseif key=="home" then appearance() else folders(preferences()) end
   end
   local function tab(key,label)
     local b=btn(label,function() draw(key) end)
@@ -1111,6 +1180,7 @@ function app.settings(customize,initial)
     tabs[key]=b
   end
   tab("folders",tr("智慧資料夾","Smart folders"))
+  tab("workflow",tr("待辦與編輯","Tasks & editing"))
   tab("ai",tr("資料夾問答","Folder Q&A"))
   tab("home",tr("首頁與語言","Home & language"))
   dialog=dom.dialog{class="psw-dialog psw-settings",["aria-label"]=title,onclose=function() dialog.remove() end,
@@ -1203,6 +1273,10 @@ function app.layout(folders,recent,rows,nativeHome)
     end)
   end
   local parts={dom.div{class="psw-row",btn(tr("自訂首頁","Customize dashboard"),customize),dom.small{dom.text("v"..app.version)},btn(tr("工作區設定","Workspace settings"),function() app.settings(customize) end),app.languageSelect and app.languageSelect() or nil}}
+  local pins=dom.div{class="psw-pins"}
+  fillPins(pins)
+  parts[1].appendChild(btn(tr("快速搜尋","Quick find"),app.quickFind))
+  parts[1].appendChild(pins)
   if jonasWorkspaceKit then
     if jonasWorkspaceKit.projects then
       parts[1].appendChild(jonasWorkspaceKit.button("projects",tr("專案","Projects"),jonasWorkspaceKit.projects))
@@ -1333,6 +1407,14 @@ function app.tabs(signal)
     item(tr("目錄","Outline"),app.outline)
     item(tr("閱讀","Read"),app.readMode)
     item(tr("並排閱讀","Split reading"),app.compare)
+    item(tr("快速搜尋","Quick find"),app.quickFind)
+    local toolsPrefs=preferences()
+    if not toolsPrefs.hideExtract and writableSpace() then
+      item(tr("選段拆頁","Extract selection"),function() app.noteTools("extract") end)
+    end
+    if not toolsPrefs.hideHistory then
+      item(tr("版本歷程","Version history"),function() app.noteTools("history") end)
+    end
     item(tr("智慧資料夾","Smart folders"),app.smartFolders)
     item(tr("工作區設定","Workspace settings"),function() app.settings() end)
     item(tr("知識工具","Knowledge tools"),app.knowledge)
@@ -1603,6 +1685,26 @@ end
 .ps-projects button,.pt-dialog button {font:500 13px/1.4 system-ui,sans-serif;border-radius:7px;padding:6px 9px;border:1px solid var(--ui-surface-border-color);background:transparent;color:var(--root-color);cursor:pointer}
 .ps-projects .pt-actions .pt-primary,.pt-dialog .pt-primary {color:white;background:#2766bf;border-color:transparent}
 .pt-count,.pt-items small {color:var(--subtle-color);font-size:13px;font-variant-numeric:tabular-nums;white-space:nowrap}
+.psw-pins {display:contents}
+.psw-pins button {overflow-wrap:anywhere;max-width:100%;color:var(--ui-accent-color)}
+.psw-dialog .psw-check {display:flex;align-items:center;gap:.65rem;cursor:pointer;font-weight:500}
+.psw-dialog .psw-check input[type=checkbox] {margin:0;width:17px;min-height:0;height:17px;accent-color:var(--ui-accent-color)}
+.psw-dialog.psw-note-tools {width:min(680px,94vw);max-height:88vh;overflow:auto}
+.psw-dialog.psw-note-tools .psw-row {justify-content:space-between}
+.psw-note-tools button {padding:8px 14px;border:1px solid var(--ui-surface-border-color);border-radius:8px;background:var(--root-background-color);color:inherit;cursor:pointer}
+.psw-note-tools .psw-primary {background:var(--root-color);color:var(--root-background-color);justify-self:end}
+.psw-note-tools .psw-primary:disabled {opacity:.5;cursor:default}
+.psw-dialog .psw-check input[type=checkbox]:checked,.pt-dialog .pt-option input[type=checkbox]:checked {background-color:#2563b6!important;border-color:#2563b6!important;accent-color:#2563b6}
+.psw-note-pane {display:grid;grid-template-columns:minmax(0,1fr);gap:12px;overflow-wrap:anywhere}
+.psw-note-pane pre {white-space:pre-wrap;overflow:auto;max-height:28vh;padding:12px;border-radius:8px;background:var(--editor-code-background-color);font:13px/1.55 monospace;color:inherit;margin:0}
+.psw-note-pane select,.psw-note-pane input {width:100%;min-width:0;box-sizing:border-box;padding:8px;background:var(--root-background-color);color:inherit;border:1px solid var(--ui-surface-border-color);border-radius:8px}
+.psw-note-pane .psw-diff {border-left:3px solid var(--ui-accent-color)}
+.ps-projects button[aria-pressed=true] {color:var(--ui-accent-color);border-color:currentColor}
+.ps-projects .pt-date {display:block;font-size:12px;opacity:.8;font-variant-numeric:tabular-nums}
+.ps-projects .pt-overdue {color:#c15338}
+.pt-dialog .pt-option {display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.pt-dialog .pt-option input {width:auto;flex:auto}
+.pt-dialog .pt-option input[type=checkbox] {flex:none;min-height:0;width:16px;height:16px}
 .pt-groups {display:grid;gap:10px;grid-template-columns:repeat(auto-fit,minmax(min(100%,310px),1fr))}
 .pt-group {padding:10px 13px;border:1px solid var(--ui-surface-border-color);background:var(--panel-background-color);border-radius:12px;min-width:0;align-self:start}
 .ps-projects .pt-toggle {padding:6px 0;border:0;flex:1;font-size:15px;overflow-wrap:anywhere}

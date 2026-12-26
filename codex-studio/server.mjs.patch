@@ -1,0 +1,109 @@
+--- a/server.mjs
++++ b/server.mjs
+@@ -36,22 +36,35 @@
+  await rpc('initialize',{clientInfo:{name:'sb_studio',version:'1.0.0'}})
+  write({method:'initialized',params:{}})
+ }
+-async function ask(prompt){
++async function ask(prompt,signal,emit){
++ signal.throwIfAborted()
+  const {thread}=await rpc('thread/start',{cwd:'/work',sandbox:'read-only',approvalPolicy:'never',ephemeral:true})
+- let answer=''
++ let answer='',turnId,finished=false,interrupted=false
++ function stop(){
++   if(!turnId||finished||interrupted)return
++   interrupted=true
++   // Keep the worker busy until the corresponding completion event.
++   rpc('turn/interrupt',{threadId:thread.id,turnId}).catch(()=>{})
++ }
++ signal.addEventListener('abort',stop,{once:true})
+  const timer=setTimeout(()=>process.exit(1),105000)
+  try{
++ signal.throwIfAborted()
+  const done=new Promise(resolve=>{finish=({method,params:p})=>{
+- if(p?.threadId!==thread.id)return
++ if(p?.threadId!==thread.id || finished)return
++ if(method==='item/agentMessage/delta' && typeof p.delta==='string' && !signal.aborted)
++   emit?.({kind:'delta',text:p.delta,item:p.itemId})
+  if(method==='item/completed'&&p.item.type==='agentMessage')answer=p.item.text
+- if(method==='turn/completed')resolve(p.turn.status)
++ if(method==='turn/completed'){finished=true;resolve(p.turn.status)}
+  }})
+- await rpc('turn/start',{threadId:thread.id,input:[{type:'text',text:prompt}]})
+- if(await done!=='completed'||!answer)throw Error()
++ const {turn}=await rpc('turn/start',{threadId:thread.id,input:[{type:'text',text:prompt}]})
++ turnId=turn.id
++ if(signal.aborted)stop()
++ if(await done!=='completed'||!answer||signal.aborted)throw Error()
+  return answer
+- }finally{clearTimeout(timer);finish=null;await rpc('thread/unsubscribe',{threadId:thread.id}).catch(()=>{})}
++ }finally{signal.removeEventListener('abort',stop);clearTimeout(timer);finish=null;await rpc('thread/unsubscribe',{threadId:thread.id}).catch(()=>{})}
+ }
+-async function worker({action,prompt}){
++async function worker({action,prompt},signal,emit){
+  if(!proc)await start()
+  if(action==='logout')await rpc('account/logout',{})
+  const {account}=await rpc('account/read',{refreshToken:false})
+@@ -60,11 +73,27 @@
+  const {userCode,verificationUrl}=await rpc('account/login/start',{type:'chatgptDeviceCode'})
+  Object.assign(out,{userCode,verificationUrl})
+  }
+- if(action==='ask'&&ready)out.answer=await ask(prompt)
++ if(action==='ask'&&ready){
++   emit?.({kind:'ready',email:out.email})
++   out.answer=await ask(prompt,signal,emit)
++ }
+  return out
+ }
+ http.createServer(async(req,res)=>{
+- function send(status,data={}){res.writeHead(status,{'Content-Type':'application/json','Cache-Control':'no-store'});res.end(JSON.stringify(data))}
++ const disconnect=new AbortController()
++ res.on('close',()=>{if(!res.writableEnded)disconnect.abort()})
++ function streamHeaders(){
++   if(!res.headersSent)res.writeHead(200,{'Content-Type':'application/x-ndjson','Cache-Control':'no-store, no-transform','X-Accel-Buffering':'no'})
++ }
++ function emit(event){
++   if(res.destroyed||res.writableEnded)return
++   streamHeaders()
++   res.write(JSON.stringify(event)+'\n')
++ }
++ function send(status,data={}){
++   if(res.destroyed||res.writableEnded)return
++   if(res.headersSent){emit(status===200?{kind:'done',data}:{kind:'error'});res.end();return}
++   res.writeHead(status,{'Content-Type':'application/json','Cache-Control':'no-store'});res.end(JSON.stringify(data))}
+  try{
+  const h=req.headers
+  if(req.method!=='POST'||h['content-type']!=='application/json')return send(403)
+@@ -73,11 +102,12 @@
+  for await(const chunk of req){raw+=chunk;if(raw.length>52000)return send(413)}
+  const body=JSON.parse(raw),{action,user,prompt}=body
+  if(!['status','login','logout','ask'].includes(action)||action==='ask'&&(typeof prompt!=='string'||!prompt.trim()||prompt.length>8000))return send(400)
++ const stream=action==='ask'&&body.stream===true
+  if(ROLE==='worker'){
+  if(req.url!=='/'||!timingSafeEqual(Buffer.from(h.authorization||''),Buffer.from(SECRET)))return send(403)
+  if(busy)return send(409)
+  busy=true
+- try{return send(200,await worker(body))}finally{busy=false}
++ try{return send(200,await worker(body,disconnect.signal,stream?emit:null))}finally{busy=false}
+  }
+  const base=routes.find(r=>r.base+'.codex-studio'===req.url)?.base
+  if(ROLE!=='router'||!base||h.origin!==ORIGIN||h['x-studio']!=='1'||!h.cookie)return send(403)
+@@ -85,8 +115,17 @@
+  if(!a.ok)return send(403)
+  const route=identify(await a.json(),user,base,routes)
+  if(!route)return send(403)
+- const r=await fetch('http://'+route.host+':8080/',{method:'POST',headers:{authorization:secrets[route.host],'content-type':'application/json'},body:JSON.stringify({action,prompt}),redirect:'error',signal:AbortSignal.timeout(115000)})
++ if(disconnect.signal.aborted)return
++ const r=await fetch('http://'+route.host+':8080/',{method:'POST',headers:{authorization:secrets[route.host],'content-type':'application/json'},body:JSON.stringify({action,prompt,stream}),redirect:'error',signal:AbortSignal.any([disconnect.signal,AbortSignal.timeout(115000)])})
+  if(!r.ok)return send(r.status)
++ if(stream&&r.headers.get('content-type')==='application/x-ndjson'){
++   emit({kind:'route',base,user})
++   for await(const chunk of r.body){
++     if(disconnect.signal.aborted)return
++     res.write(chunk)
++   }
++   return res.end()
++ }
+  return send(200,{...await r.json(),base,user})
+  }catch{return send(502)}
+ }).listen(8080)

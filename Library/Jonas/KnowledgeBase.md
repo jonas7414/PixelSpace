@@ -13,6 +13,7 @@ files:
 - KnowledgeBase/image-tools.js
 - KnowledgeBase/export.js
 - KnowledgeBase/projects.js
+- KnowledgeBase/note-tools.js
 - KnowledgeBase/Language.md
 - KnowledgeBase/Core.md
 - KnowledgeBase/Workspace.md

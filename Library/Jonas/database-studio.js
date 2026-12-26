@@ -88,10 +88,11 @@ export function project(db,rows,v){
 }
 // Only the unfiltered default table is ordered by path. A saved sort,
 // filtered view or project summary needs all rows for a correct first page.
-export async function readRows(store,db,paths,preview){
+export async function readRows(store,db,paths,preview,active=()=>true){
   const ordered=paths.slice().sort(compare)
   const records=[]
   for(let i=0;i<ordered.length;){
+    if(!active())return null
     const first=preview&&i<50
     const end=Math.min(ordered.length,i+8,first?50:Infinity)
     const batch=await Promise.all(ordered.slice(i,end).map(async path=>{
@@ -99,9 +100,12 @@ export async function readRows(store,db,paths,preview){
       if(!row)return null
       try{return {path,text:row.text,...parseRow(db,row.text)}}catch{return null}
     }))
+    if(!active())return null
     records.push(...batch.filter(Boolean))
     i=end
-    if(first&&i===50&&i<ordered.length&&records.length===50)await preview(records.slice())
+    if(first&&i===50&&i<ordered.length&&records.length===50){
+      if(await preview(records.slice())===false)return null
+    }
   }
   return records
 }
@@ -178,7 +182,7 @@ function totals(db,rows,today){
   stats.percent=rows.length?Math.round(100*stats.done/rows.length):0
   return stats
 }
-export function open(client,en=false,navigate,projectsOnly=false){
+export function open(client,en=false,navigate,projectsOnly=false,previewOnly=false){
   const current=document.querySelector('dialog.jds')
   if(current){current.focus();return}
   const tr=(a,b)=>en?b:a, store=adapter(client)
@@ -190,8 +194,9 @@ export function open(client,en=false,navigate,projectsOnly=false){
   month.setDate(1)
   const warn=tr('尚有未儲存的編輯，確定捨棄？','Discard unsaved edits?')
   const leave=()=>!dirty||confirm(warn)
+  let loadingRows=false
   function close(){if(leave())modal.close()}
-  modal.oncancel=e=>{e.preventDefault();if(!busy)close()}
+  modal.oncancel=e=>{e.preventDefault();if(!busy || loadingRows)close()}
   modal.onclose=()=>modal.remove()
   modal.append(head,status,body)
   document.body.append(modal);modal.showModal()
@@ -213,6 +218,7 @@ export function open(client,en=false,navigate,projectsOnly=false){
     if(back)head.append(btn('‹ '+tr('返回','Back'),()=>{if(leave()){dirty=false;back()}}))
     head.append(el('strong','',text),btn('×',close,'jds-close'))
     head.lastChild.setAttribute('aria-label',tr('關閉','Close'))
+    head.lastChild.onclick=()=>{if(!busy || loadingRows)close()}
   }
   const label=(text,n)=>{const l=el('label','',text);l.append(n);return l}
   const primary=(text,fn)=>btn(text,fn,'jds-primary')
@@ -314,12 +320,13 @@ export function open(client,en=false,navigate,projectsOnly=false){
     body.replaceChildren(list)
   }
   const runLater=fn=>queueMicrotask(()=>run(fn))
-  async function load(path,reset=false){
+  async function load(path,reset=false,all=false){
     const file=await store.read(path)
     ensure(file,stale)
     const next=decode(file.text)
     ensure(path===root+next.name+schema,bad)
     const paths=(await store.names()).filter(p=>p.startsWith(root+next.name+'/R-')&&/^R-[a-f0-9-]+$/.test(p.split('/').at(-1)))
+    const pause=previewOnly && paths.length>200 && !all
     const preview=reset&&next.kind!=='project'&&paths.length>50?async first=>{
       // Keep the preview read-only. Do not commit a half-filled working set
       // if the rest of the load fails or the dialog is closed.
@@ -330,14 +337,23 @@ export function open(client,en=false,navigate,projectsOnly=false){
         const line=tbody.insertRow()
         for(const f of next.fields)line.insertCell().textContent=String(r.data[f.key])
       }
+      if(pause){
+        title(next.name,()=>runLater(library))
+        hint.textContent=tr('唯讀預覽 · 50 筆，完整載入後可搜尋與編輯','Preview · 50 rows. Load all to search and edit.')
+        const expand=primary(tr('載入全部','Load all')+' ('+paths.length+')',()=>load(path,true,true))
+        body.replaceChildren(group('jds-row',hint,expand),group('jds-scroll',t))
+        return false
+      }
       body.replaceChildren(hint,group('jds-scroll',t))
       await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)))
     }:null
     const previous=Array.from(body.childNodes)
     let records
-    try{records=await readRows(store,next,paths,preview)}
+    loadingRows=true
+    try{records=await readRows(store,next,paths,preview,()=>modal.open)}
     catch(error){body.replaceChildren(...previous);throw error}
-    if(!modal.open)return
+    finally{loadingRows=false}
+    if(!modal.open || !records)return
     skip=paths.length-records.length
     db=next;meta={path,text:file.text};rows=records
     if(reset){v=startView();quick=''}

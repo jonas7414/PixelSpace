@@ -13,7 +13,7 @@ if "--check" in sys.argv:
 else:
     target.write_text(src)
 
-for asset in ("block-drag.js","flow-editor.js","image-tools.js","export.js","projects.js"):
+for asset in ("block-drag.js","flow-editor.js","image-tools.js","export.js","projects.js","note-tools.js"):
     source = (root / "KnowledgeBase" / asset).read_bytes()
     copy = root / "CorgiSpace" / asset
     if "--check" in sys.argv:
