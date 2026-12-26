@@ -778,7 +778,7 @@ local function mount()
       end
       -- Clipboard parsing must be ready for the browser's paste event.
       local imagesReady=pcall(function()
-        clipboard.tools=js.importFromSpace(themePath.."image-tools.js?v=measure3-"..(corgiSpace.version or "2.6.30"))
+        clipboard.tools=js.importFromSpace(themePath.."image-tools.js?v=measure4-"..(corgiSpace.version or "2.6.30"))
       end)
       if ctrl.signal.aborted then return end
       if not imagesReady then warn(tr("無法載入圖片與圖表工具。","Could not load image and chart tools.")) end

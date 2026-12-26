@@ -62,8 +62,10 @@ function serialize(db,data,body){
   ensure(data.db_title.trim(),'請填寫名稱 · Name required')
   return '---\n'+db.fields.map(f=>f.key+': '+JSON.stringify(value(f,data[f.key]))).join('\n')+'\n---\n'+body
 }
+// Reuse the same comparison rules for path order, field filters and saved sorts.
+const textOrder=new Intl.Collator('zh-Hant',{numeric:true,sensitivity:'base'})
 function compare(a,b){
-  return typeof a==='number'&&typeof b==='number'?a-b:String(a).localeCompare(String(b),'zh-Hant',{numeric:true,sensitivity:'base'})
+  return typeof a==='number'&&typeof b==='number'?a-b:textOrder.compare(String(a),String(b))
 }
 export function project(db,rows,v){
   const q=v.search.trim().toLowerCase()

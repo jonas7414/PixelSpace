@@ -144,12 +144,16 @@ export function mount(client, host, signal, english=false, getPele) {
     if (!widgets.length && !markers.size) return
     const bounds = host.getBoundingClientRect()
     const top = Math.max(0,bounds.top,host.querySelector('.ps-writing')?.getBoundingClientRect().bottom || 0)
-    const seen = new Set()
+    // Measure the whole visible set before positioning any fixed buttons.
+    // Interleaving geometry reads and style writes forces layout per widget.
+    const seen = new Map()
     for (const image of widgets) {
       const chart=image.classList.contains('psx-mermaid')
       const r = image.getBoundingClientRect()
       if (r.bottom < top+30 || r.top > innerHeight-30 || !(chart?flowTarget(view,image):target(view,image))) continue
-      seen.add(image)
+      seen.set(image,{chart,r})
+    }
+    for (const [image,{chart,r}] of seen) {
       let anchor = markers.get(image)
       if (!anchor) {
         anchor = button('⋯',()=>chart?flowMenu(image,anchor):open(image,anchor))
