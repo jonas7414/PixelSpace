@@ -202,6 +202,91 @@ do
   editor.filterBox,system.invokeFunction=originalFilter,originalInvoke
   print("PASS: related, exact duplicate, nested folder boundary, cancellation, no matches, tags and usage")
 end
+
+do
+  local previous=docs
+  local prompt,choose,approve,invoke,native=editor.prompt,editor.filterBox,editor.confirm,system.invokeFunction,search
+  local options,allowed,payload,preview,requests={},true,nil,nil,0
+  local get=clientStore.get
+  clientStore.get=function(k)
+    if k:find("tools.v1",1,true) then return options end
+    return get(k)
+  end
+  docs={}
+  for i=1,80 do docs[string.format("Dev/Entry%02d.md",i)]="unrelated" end
+  docs["Dev/Z/target.md"]=string.rep("x",8200).." needletest"
+  docs["Dev/Config.md"]="needletest forbidden"
+  docs["Dev/secret.md"]="needletest API_KEY forbidden"
+  docs["Dev/snippet.md"]="needletest space-lua forbidden"
+  docs["Dev/oversized.md"]="needletest forbidden"..string.rep("x",131072)
+  docs["Dev2/entry.md"]="needletest forbidden"
+  docs["Library/Dev.md"]="needletest forbidden"
+  editor.filterBox=function(title)
+    return {value=title=="知識工具" and "ask" or "Dev/"}
+  end
+  editor.prompt=function() return "needletest" end
+  editor.confirm=function(s) preview=s; return allowed end
+  system.invokeFunction=function(n,args)
+    assert(n=="silverbullet-ai.chat" and args.useTools==false)
+    payload=args.messages[1].content
+    assert(not payload:find("forbidden") and #payload<1800)
+    requests=requests+1
+    return {response="test"}
+  end
+  search={status=function() return {ready=true} end,find=function(text,opts)
+    assert(opts.scope=="pages" and opts.mode=="words" and opts.limit==40 and text=="needletest")
+    local found=false
+    for _,name in ipairs(opts.include) do
+      assert(name:sub(1,4)=="Dev/" and name~="Dev/Config" and name~="Dev/oversized")
+      if name=="Dev/Z/target" then found=true end
+    end
+    assert(found)
+    return {items={{page="Dev2/entry"},{page="Dev/Config"},{page="Dev/Z/target",excerpt="forbidden"},
+      {page="Dev/Z/target"},{page="Dev/secret"},{page="Dev/snippet"}}}
+  end}
+  app.knowledge()
+  assert(requests==1 and payload:find("Dev/Z/target") and preview:find("原生索引") and #dialog[3]==1)
+  dialog[3][1].onclick()
+  assert(lastPath.path=="Dev/Z/target.md" and lastPath.details.pos==8201)
+  local function partial() return {partial=true,items={{page="Dev/Entry01"}}} end
+  for _,fn in ipairs({partial,function()return {items={}} end,function()error("unavailable") end}) do
+    search.find=fn
+    app.knowledge()
+    assert(preview:find("本機全文") and payload:find("target.md"))
+  end
+  assert(requests==4)
+  search.status=function() return {ready=false} end
+  app.knowledge()
+  assert(requests==5 and payload:find("target.md"))
+  options={localOnly=true,limit=1}
+  local tried=false
+  search.status=function()tried=true;return {ready=true} end
+  docs["Dev/Entry02.md"]="needletest"
+  app.knowledge()
+  assert(not tried and #dialog[3]==1 and requests==6)
+  allowed=false
+  app.knowledge()
+  assert(requests==6 and preview:find("將送出 1 段"))
+  local rule={name="Dev",path="Dev/",tag="",days=0}
+  options.folders={rule}
+  local count=0
+  editor.filterBox=function(title,items)
+    if title=="智慧資料夾" then return {value="1"} end
+    count=#items
+    for _,item in ipairs(items) do
+      assert(item.value:sub(1,4)=="Dev/" and item.value~="Dev/Config.md")
+    end
+  end
+  app.smartFolders()
+  assert(count==84)
+  docs["Dev/New.md"]="added later"
+  app.smartFolders()
+  assert(count==85)
+  clientStore.get=get
+  editor.prompt,editor.filterBox,editor.confirm,system.invokeFunction,search=prompt,choose,approve,invoke,native
+  docs=previous
+  print("PASS: live smart folders, 81st page, long excerpts, native allow-list, fallback, source position, limit and confirmation")
+end
 do
   local oldTime=os.time
   local clock=1700000000
