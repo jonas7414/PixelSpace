@@ -2,6 +2,14 @@
 
 PixelSpace 和 CorgiSpace 共用 Workspace Kit。安裝時從同一提交更新主題清單和程式檔，包含 `workspace-hub.js`、`database-studio.js`、`WorkspaceKit.md`、各主題的 `Core.md` 與 `Workspace.md`。這裡的 Core.md 是主題程式，SilverBullet 伺服器映像不需變動。若有站台自訂程式，先合併差異再載入。
 
+## 切換介面樣式
+
+在「工作區設定 → 首頁與外觀 → 介面樣式」選擇「原版」或「簡約」。選好即儲存，僅套用到這台裝置、這個瀏覽器的目前 Space。兩套主題預設使用原版。切換介面會保留收藏、首頁標題及原版的區塊排序與顯示設定。
+
+- 簡約首頁列出最近十篇筆記。點星號可收藏，點更新時間可依標題重排這十篇，旁邊的方格圖示可切換顯示方式。想要更多留白，可以在「首頁與外觀」取消勾選「簡約版顯示首頁插畫」。
+- 左上角可收合導覽，窄畫面預設收合。在導覽中開啟資料夾、收藏或專案待辦。點右上角「⋯」開啟進階工具，點滑桿圖示回到外觀設定。
+- 筆記頁開啟頁籤列時，可按「專注寫作」暫時收起頁籤清單和上方格式工具，再按一次即可恢復。儲存狀態會留在畫面上。選字工具沿用既有編輯器設定。
+
 ## 統一搜尋
 
 從「快速搜尋」、指令 `Workspace: Unified Search` 或 Ctrl + Alt + K 開啟。macOS 使用 Cmd + Option + K。原生 Ctrl + K 與 Ctrl + Shift + K 保留。
@@ -36,6 +44,7 @@ PixelSpace 和 CorgiSpace 共用 Workspace Kit。安裝時從同一提交更新�
 ```sh
 node --test tests/*.test.mjs
 node tests/database_studio.mjs
+HUB_TEST=minimal node tests/p1_notes.mjs
 HUB_TEST=1 node tests/p1_notes.mjs
 node tests/p1_notes.mjs
 ```

@@ -706,7 +706,7 @@ preferences=function()
     end
   end
   return {limit=limit and limit>=1 and limit<=4 and math.floor(limit) or 4,
-    motion=motion,
+    motion=motion,hideLandscape=saved.hideLandscape==true,uiStyle=saved.uiStyle=="minimal" and "minimal" or "classic",
     homeTitle=type(saved.homeTitle)=="string" and saved.homeTitle or "",
     homeSubtitle=type(saved.homeSubtitle)=="string" and saved.homeSubtitle or "",
     localOnly=saved.localOnly==true,folders=folders,
@@ -723,8 +723,23 @@ local function applyMotion(level)
   root.setAttribute("data-ps-motion",level)
   motionApplied=true
 end
+local function applyInterface(style)
+  local doc=js and js.window and js.window.document
+  local root=doc and doc.documentElement
+  if root and root.setAttribute then
+    root.setAttribute("data-ps-ui",style)
+    if style~="minimal" and doc.querySelector then
+      local focus=doc.querySelector('.psm-focus[aria-pressed="true"]')
+      if focus then focus.click() end
+    end
+  end
+end
 local function restoreMotion()
-  if not motionApplied then applyMotion(preferences().motion) end
+  if not motionApplied then
+    local prefs=preferences()
+    applyMotion(prefs.motion)
+    applyInterface(prefs.uiStyle)
+  end
 end
 
 -- Use search only for ranking. Never include returned excerpts in a prompt.
@@ -1090,8 +1105,8 @@ local function openSmart(rule)
   end
 end
 
-function app.homeHeading()
-  local prefs=preferences()
+function app.homeHeading(prefs)
+  prefs=prefs or preferences()
   local title,subtitle=app.defaultHomeHeading()
   return prefs.homeTitle~="" and prefs.homeTitle or title,
     prefs.homeSubtitle~="" and prefs.homeSubtitle or subtitle
@@ -1106,8 +1121,8 @@ function app.quickFind()
   return openSmart({name=tr("快速搜尋","Quick find"),path="",tag="",days=0})
 end
 
-local function fillPins(host)
-  for _,f in ipairs(preferences().folders) do
+local function fillPins(host,options)
+  for _,f in ipairs((options or preferences()).folders) do
     if f.pin==true then
       local rule=f
       host.appendChild(btn(rule.name,function() openSmart(rule) end))
@@ -1306,6 +1321,38 @@ function app.settings(customize,initial)
       dialog.close()
       if customize then customize() else app.customize() end
     end)},dom.small{dom.text(tr("調整首頁區塊順序與顯示。切換語言會重新載入。","Arrange dashboard sections. Switching language reloads the app."))})
+    local uiLabel=tr("介面樣式","Interface style")
+    local appearancePrefs=preferences()
+    local previous=appearancePrefs.uiStyle
+    local style=dom.select{["aria-label"]=uiLabel}
+    for _,option in ipairs({{"classic",tr("原版","Classic")},{"minimal",tr("簡約","Minimal")}}) do
+      style.appendChild(dom.option{value=option[1],selected=option[1]==previous and "selected" or nil,dom.text(option[2])})
+    end
+    style.addEventListener("change",function()
+      style.disabled=true
+      local current=preferences()
+      current.uiStyle=style.value=="minimal" and "minimal" or "classic"
+      if save(current) then
+        previous=current.uiStyle
+        applyInterface(previous)
+        status.textContent=tr("已儲存介面樣式。","Interface saved.")
+        changed()
+      else style.value=previous end
+      style.disabled=false
+    end)
+    panel.prepend(dom.small{dom.text(tr("簡約版優先顯示最近更新，切回原版即可恢復自訂首頁排列。","Minimal starts with recent notes. Classic keeps your custom layout."))})
+    panel.prepend(field(uiLabel,style))
+    local art=dom.input{type="checkbox"}
+    art.checked=not appearancePrefs.hideLandscape
+    art.addEventListener("change",function()
+      local current=preferences()
+      current.hideLandscape=not art.checked
+      if save(current) then
+        status.textContent=tr("已儲存首頁插畫設定。","Cover preference saved.")
+        changed()
+      else art.checked=not art.checked end
+    end)
+    panel.appendChild(dom.label{class="psw-check",art,dom.text(tr("簡約版顯示首頁插畫","Show landscape in Minimal"))})
     if app.defaultHomeHeading then
       local prefs=preferences()
       local nameHint,subHint=app.defaultHomeHeading()
@@ -1447,6 +1494,204 @@ function app.focusClock()
   dialog.showModal()
 end
 
+-- A small inline landscape uses only local shapes and theme colours.
+local function landscape()
+  local doc=js.window.document
+  local function svg(tag)
+    return doc.createElementNS("http://www.w3.org/2000/svg",tag)
+  end
+  local scene=svg("svg")
+  scene.setAttribute("viewBox","0 0 420 112")
+  scene.setAttribute("class","psm-scene")
+  scene.setAttribute("aria-hidden","true")
+  scene.setAttribute("preserveAspectRatio","xMaxYMax meet")
+  local function layer(fill,d)
+    local p=svg("path")
+    p.setAttribute("d",d)
+    p.setAttribute("fill",fill)
+    scene.appendChild(p)
+  end
+  layer("var(--sun)","M255 31a14 14 0 1 0 28 0a14 14 0 1 0-28 0")
+  layer("var(--dawn)","M0 57L86 28 131 50 176 31 218 56 244 42 278 53 324 26 351 42 391 20 420 28V112H0Z")
+  layer("var(--mist)","M0 46L95 33 166 65 218 47 262 68 348 39 371 49 420 29V112H0Z")
+  layer("var(--hill)","M0 33L112 46 144 59 182 56 250 79 315 62 336 63 420 44V112H0Z")
+  layer("var(--lake)","M0 79H420V112H0Z")
+  layer("var(--dawn)","M168 83h46v1h-46zM256 84h26v2h-26zM272 89h21v2h-21zM231 91h29v1h-29zM250 95h26v2h-26zM221 101h35v1h-35zM277 104h19v2h-19z")
+  layer("var(--pine)","M0 70L114 69 180 85 213 95 263 112H0ZM284 100L330 84 420 60V112H255Z")
+  layer("var(--ink)","M0 97L157 88 220 112H0ZM304 112L372 78 420 71V112ZM199 22h3l2 2 2-2h3l-5 4zM211 16h3l2 2 2-2h3l-5 4z")
+  layer("#a86c48","M326 73l12-13h19l12 13v15h-43Z")
+  layer("#774638","M338 60h20l14 15h-22ZM348 75h21v13h-21Z")
+  layer("var(--ink)","M322 75l15-17h22l14 17h-4l-12-14h-19l-12 14ZM332 78h7v10h-7ZM354 52h4v8h-4Z")
+  layer("#ffde96","M353 77h5v6h-5zM360 77h5v6h-5zM334 79h3v4h-3z")
+  for _,t in ipairs({{104,86,32},{125,95,37},{145,91,23},{154,91,30},{186,99,25},{295,99,18},
+      {310,93,31},{319,91,26},{382,92,49},{400,84,58},{414,80,46}}) do
+    local tree=svg("path")
+    tree.setAttribute("d","M0 0l5 15H3l5 11H5l6 12H1v4h-2v-4h-10l6-12h-3l5-11h-2Z")
+    tree.setAttribute("transform","translate("..t[1].." "..(t[2]-t[3])..") scale("..(t[3]/42)..")")
+    tree.setAttribute("fill",t[3]>28 and "var(--ink)" or "var(--pine)")
+    scene.appendChild(tree)
+  end
+  return scene
+end
+
+local function minimalHome(rows,folders,advanced,options)
+  local kit=jonasWorkspaceKit
+  local function action(icon,label,fn,class)
+    local b=btn(label,fn)
+    b.className=class or ""
+    if kit and kit.icon then b.prepend(kit.icon(icon)) end
+    return b
+  end
+  local root=dom.div{class="psw-layout-root psm-home"}
+  local nav=dom.div{class="psm-nav",role="navigation",["aria-label"]=tr("首頁導覽","Dashboard navigation")}
+  local content=dom.div{class="psm-content"}
+  -- Independent toggles follow the container width without a global resize listener.
+  local function toggle(class,open)
+    local b
+    b=action("sidebar",tr("導覽","Navigation"),function()
+      b.setAttribute("aria-expanded",b.getAttribute("aria-expanded")=="true" and "false" or "true")
+    end,"psm-toggle "..class)
+    b.setAttribute("aria-expanded",open and "true" or "false")
+    return b
+  end
+  local mobile=toggle("psm-mobile",false)
+  local function closeMenu()
+    if mobile.offsetWidth>0 then mobile.setAttribute("aria-expanded","false");mobile.focus() end
+  end
+  local bar=dom.div{class="psm-bar",toggle("psm-desktop",true),mobile}
+  local find=action("find",tr("搜尋","Search"),app.quickFind,"psm-find")
+  find.setAttribute("data-action","search")
+  bar.appendChild(find)
+  if kit and kit.badge then bar.appendChild(kit.badge()) end
+  bar.appendChild(dom.span{class="psm-space"})
+  if writableSpace() then
+    local create=action("add",tr("新增筆記","New note"),function() app.addChild("",false) end,"psm-new")
+    create.setAttribute("data-action","create")
+    bar.appendChild(create)
+  end
+  bar.appendChild(action("style",tr("工作區設定","Workspace settings"),function() app.settings(nil,"home") end,"psm-settings"))
+  local extra=dom.div{class="psm-extra",advanced}
+  extra.hidden=true
+  local tools
+  tools=btn("",function()
+    -- Preserve site-specific buttons and their handlers in the same widget.
+    local actions=root.parentElement.querySelector(":scope > .jkb-hero > .jkb-actions, :scope > .corgispace-actions")
+    if actions then extra.appendChild(actions) end
+    extra.hidden=not extra.hidden
+    tools.setAttribute("aria-expanded",extra.hidden and "false" or "true")
+  end,tr("更多工具","More tools"))
+  tools.className="psm-tools"
+  tools.setAttribute("aria-expanded","false")
+  bar.appendChild(tools)
+
+  local stars=entries("stars")
+  local name,sub="PixelSpace",tr("日常靈感與生活筆記","Ideas and daily notes")
+  if app.defaultHomeHeading then name,sub=app.homeHeading(options) end
+  local cover=dom.div{class="psm-cover",options.hideLandscape and "" or landscape(),dom.div{dom.h1{dom.text(name)},dom.p{dom.text(sub)}}}
+  local recent=dom.div{class="psm-recent"}
+  local list=dom.div{class="psm-list"}
+  local newest=app.homeRecent(rows)
+  local byName=false
+  local function noteTitle(row) return row.name:match("([^/]+)$") or row.name end
+  local function drawList()
+    list.replaceChildren()
+    local items={table.unpack(newest)}
+    if byName then
+      table.sort(items,function(a,b)
+        local left,right=noteTitle(a),noteTitle(b)
+        if left==right then return a.name<b.name end
+        return left<right
+      end)
+    end
+    for _,item in ipairs(items) do
+      local row=item
+      local path=row.name..".md"
+      local title=noteTitle(row)
+      local folder=row.name:match("^(.*)/[^/]+$") or tr("根目錄","Root")
+      local star=locate(stars,path)
+      local note=dom.button{type="button",class="psm-note",title=row.name,
+        onclick=function() editor.open(row.name) end,oncontextmenu=app.context(path),
+        dom.span{class="psm-file",["aria-hidden"]="true"},
+        dom.strong{dom.text(title)},dom.span{class="psm-dir",dom.text(folder)},
+        dom.span{class="psm-date",dom.text((row.lastModified or ""):sub(1,10))}}
+      local favorite=btn(star and "★" or "☆",function() update("stars",path,"toggle") end,
+        (star and tr("取消收藏 ","Remove favorite ") or tr("加入收藏 ","Favorite "))..row.name)
+      favorite.className="psm-star"
+      favorite.setAttribute("aria-pressed",star and "true" or "false")
+      list.appendChild(dom.div{class="psm-line",note,favorite})
+    end
+    if #items==0 then list.appendChild(dom.p{dom.text(tr("尚無筆記，或索引仍在建立中。","No notes yet or indexing in progress."))}) end
+  end
+  local sort,grid
+  local timeLabel=tr("更新時間","Updated")
+  sort=btn(timeLabel,function()
+    byName=not byName
+    sort.textContent=byName and tr("標題","Title") or timeLabel
+    drawList()
+  end,tr("切換最近筆記排序","Change recent note order"))
+  grid=btn("",function()
+    local on=list.classList.toggle("psm-grid")
+    grid.setAttribute("aria-pressed",on and "true" or "false")
+  end,tr("格狀檢視","Grid view"))
+  grid.className="psm-grid-toggle"
+  grid.setAttribute("aria-pressed","false")
+  recent.appendChild(dom.div{class="psm-head",dom.h2{dom.text(titles.recent)},dom.span{class="psm-space"},sort,grid})
+  drawList()
+  recent.appendChild(list)
+
+  local selected
+  local function section(icon,label,build,cls)
+    local button
+    local function activate()
+      if selected then selected.removeAttribute("aria-current") end
+      selected=button
+      selected.setAttribute("aria-current","page")
+      closeMenu()
+      content.replaceChildren(build())
+    end
+    button=action(icon,label,activate,cls)
+    nav.appendChild(button)
+    return button
+  end
+  selected=section("clock",titles.recent,function() return recent end)
+  selected.setAttribute("aria-current","page")
+  content.appendChild(recent)
+  section("folder",titles.folders,folders,"psm-folders")
+  section("projects",tr("專案待辦","Project tasks"),projects,"psm-projects")
+  if writableSpace() then
+    nav.appendChild(action("today",tr("今日筆記","Daily note"),function() editor.navigate("Journal/"..os.date("%Y-%m-%d")) end))
+  end
+  nav.appendChild(dom.div{class="psm-label",dom.text(tr("收藏","Favorites"))})
+  local favorites=dom.div{class="psm-stars"}
+  for _,value in ipairs(stars) do
+    local path=value
+    local folder=path:sub(-1)=="/"
+    local label=path:gsub("/$",""):gsub("%.md$",""):match("[^/]+$") or path
+    local button=action(folder and "folder" or "star",label,function()
+      if folder then
+        local panel=folders()
+        content.replaceChildren(panel)
+        selected.removeAttribute("aria-current")
+        -- Reuse the index's own navigation callback, including nested paths.
+        local links=panel.querySelectorAll(".psw-stars .psw-chip > button:first-child")
+        for i=0,links.length-1 do
+          local link=links.item(i)
+          if link.title==path then link.click(); break end
+        end
+        closeMenu()
+      else jump(path) end
+    end)
+    button.title=path
+    favorites.appendChild(button)
+  end
+  if #stars==0 then favorites.appendChild(dom.small{dom.text(tr("點選星號加入收藏","Star notes to add them here"))}) end
+  nav.appendChild(favorites)
+  root.appendChild(bar)
+  root.appendChild(extra)
+  root.appendChild(dom.div{class="psm-columns",nav,dom.div{class="psm-body",cover,content}})
+  return root
+end
+
 function app.layout(folders,recent,rows,nativeHome)
   local prefs=layoutPrefs()
   -- Older adapters pass ready-made nodes. Current dashboards provide builders.
@@ -1472,7 +1717,8 @@ function app.layout(folders,recent,rows,nativeHome)
     parts[1].appendChild(create)
   end
   local pins=dom.div{class="psw-pins"}
-  fillPins(pins)
+  local options=preferences()
+  fillPins(pins,options)
   local find=btn(tr("快速搜尋","Quick find"),app.quickFind)
   if find.setAttribute then find.setAttribute("data-action","search") end
   parts[1].appendChild(find)
@@ -1486,6 +1732,10 @@ function app.layout(folders,recent,rows,nativeHome)
     end
     parts[1].appendChild(jonasWorkspaceKit.button("file",tr("附件管理","Attachments"),jonasWorkspaceKit.attachments))
     parts[1].appendChild(jonasWorkspaceKit.badge())
+  end
+  if options.uiStyle=="minimal" then
+    root=minimalHome(rows,function() return section(folders) end,parts[1],options)
+    return root
   end
   for _,id in ipairs(prefs.order) do
     if not prefs.hidden[id] then
@@ -1692,7 +1942,15 @@ function app.tabs(signal,currentMount)
     local pick=editor.filterBox(tr("筆記工具","Note tools"),options)
     if pick and actions[pick.value] then actions[pick.value]() end
   end
-  strip.appendChild(dom.div{class="psw-tab-actions",btn(tr("筆記工具","Note tools"),tools,tr("筆記工具","Note tools"))})
+  local focusLabel=tr("專注寫作","Focus writing")
+  local focus
+  focus=dom.button{type="button",class="psm-focus",["aria-label"]=focusLabel,title=focusLabel,["aria-pressed"]="false",
+    onclick=function()
+      local on=focus.getAttribute("aria-pressed")~="true"
+      focus.setAttribute("aria-pressed",on and "true" or "false")
+      focus.title=on and tr("結束專注","Exit focus") or focusLabel
+    end}
+  strip.appendChild(dom.div{class="psw-tab-actions",focus,btn(tr("筆記工具","Note tools"),tools,tr("筆記工具","Note tools"))})
   return strip
 end
 -- One page-docked renderer per library. Keep inline widgets only for old notes.
@@ -2201,6 +2459,125 @@ dialog.ps-export {box-sizing:border-box;width:min(410px,94vw);max-height:90dvh;p
 }
 .psw-layout strong,.psw-clock strong { margin-right:auto; font-variant-numeric:tabular-nums; }
 .psw-layout-root { min-width:0; }
+/* Only the opted-in dashboard changes. More exposes the original site actions,
+   including locally registered tools, without detaching their event handlers. */
+.jkb-dashboard:has(> .psm-home) > :not(.psm-home) {display:none}
+.jkb-dashboard:has(> .psm-home) {
+  --paper:var(--root-background-color); --accent:var(--ui-accent-color);
+  --faint:color-mix(in srgb,var(--root-color) 5%,var(--paper));
+  --rule:color-mix(in srgb,var(--root-color) 10%,var(--paper));
+  --wash:color-mix(in srgb,var(--accent) 12%,var(--paper));
+  --sun:#efbc73; --dawn:color-mix(in srgb,var(--accent) 15%,var(--paper));
+  --mist:color-mix(in srgb,var(--accent) 31%,var(--paper));
+  --hill:color-mix(in srgb,var(--accent) 52%,var(--paper));
+  --lake:color-mix(in srgb,var(--accent) 23%,var(--paper));
+  --pine:color-mix(in srgb,var(--accent) 79%,var(--paper));
+  --ink:color-mix(in srgb,var(--accent) 70%,#142a2c);
+}
+html[data-sb-theme$="/Dark"] .psm-cover {--sun:#f5edcd;--pine:#314c4a;--ink:#192d2f;--hill:#465c60;--lake:#374d59}
+.psm-home {container-type:inline-size;color:var(--root-color);font:15px/1.55 system-ui,sans-serif;white-space:normal}
+.psm-home [hidden],.ps-writing .psw-tabs button.psm-focus {display:none!important}
+.psm-columns {display:grid;grid-template-columns:196px minmax(0,1fr);gap:26px;align-items:start}
+@container (width > 720px) {
+  .psm-home .psm-bar .psm-mobile,.psm-home:has(.psm-desktop[aria-expanded=false]) .psm-nav {display:none}
+  .psm-home:has(.psm-desktop[aria-expanded=false]) .psm-columns {grid-template-columns:minmax(0,1fr)}
+}
+.psm-body,.psm-recent,.psm-content,.psm-nav,.psm-line {min-width:0}
+.psm-bar,.psm-head,.psm-line {display:flex;align-items:center;gap:5px}
+.psm-bar {margin:0 0 16px;flex-wrap:wrap;padding-inline-end:44px}
+.psm-space {flex:1}
+.psm-home :is(.psm-bar,.psm-nav,.psm-head,.psm-list) button {
+  display:inline-flex;align-items:center;justify-content:center;gap:8px;min-width:0;max-width:100%;min-height:36px;
+  color:var(--subtle-color);background:transparent;border:none;box-shadow:none;border-radius:8px;
+  text-align:start;cursor:pointer;font:500 14px/1.5 system-ui,sans-serif;padding:6px 9px;overflow-wrap:anywhere
+}
+.psm-home :is(.psm-bar,.psm-nav,.psm-head,.psm-list) button:hover,.psm-home .psm-line:hover {background:var(--faint);color:var(--root-color)}
+.psm-home button:focus-visible {outline:2px solid var(--accent);outline-offset:-2px}
+.psm-home .psm-bar :is(.psm-settings,.psm-toggle,.psm-find) {font-size:0;gap:0;width:36px}
+.psm-home .psm-bar .psm-new {background:var(--accent);color:var(--ui-accent-contrast-color);padding-inline:13px}
+.psm-home .psm-bar .psm-tools,.psm-home .psm-head .psm-grid-toggle {width:36px}
+.psm-tools::before {content:"";width:3px;height:3px;border-radius:50%;background:currentColor;box-shadow:-5px 0,5px 0}
+.psm-grid-toggle::before {content:"";width:14px;height:14px;background:linear-gradient(currentColor,currentColor) 0 0/6px 6px space}
+.psm-grid-toggle[aria-pressed=true]::before {background-size:14px 3px}
+.psm-extra {margin-bottom:18px;padding:10px;background:var(--faint);border-radius:10px}
+.psm-extra > .psw-row > :is([data-action],.jwk-status,button:nth-child(3)) {display:none}
+.psm-extra :is(.jkb-actions,.corgispace-actions) {margin:8px 0 0}
+.psm-home .psm-cover:not(:has(svg)) {background:none;padding:0;min-height:0}
+.psm-home .psm-cover:not(:has(svg)) > div {max-width:100%}
+.psm-home .psm-bar .jwk-icon,.psm-home .psm-nav .jwk-icon {width:18px;height:18px;flex:none}
+.psm-home .psm-nav {background:color-mix(in srgb,var(--root-color) 3%,var(--paper));padding:12px 8px;border-radius:12px}
+.psm-home .psm-nav button {justify-content:flex-start;width:100%;padding:9px 11px;gap:10px}
+.psm-home .psm-nav button[aria-current],.psm-home .psm-head button[aria-pressed=true] {background:var(--wash);color:var(--accent);font-weight:650}
+.psm-label {margin:19px 10px 5px;font-size:12px;font-weight:650;color:var(--subtle-color)}
+.psm-stars {max-height:40vh;overflow:auto}
+.psm-stars small {display:block;margin:10px;color:var(--subtle-color)}
+.psm-cover {position:relative;isolation:isolate;display:flex;align-items:center;min-height:156px;border-radius:14px;overflow:hidden;
+  padding:22px 5%;background:linear-gradient(100deg,var(--faint),var(--wash))}
+.psm-cover > div {max-width:72%;overflow-wrap:anywhere}
+.psm-cover .psm-scene {position:absolute;inset:0 0 0 auto;width:min(88%,585px);height:100%;z-index:-1;mask-image:linear-gradient(90deg,transparent 9%,#000 58%)}
+.psm-home .psm-cover h1 {margin:0;font:700 clamp(27px,4cqi,38px)/1.25 system-ui,sans-serif;letter-spacing:-.04em;color:var(--root-color);overflow-wrap:anywhere}
+.psm-home .psm-cover p {margin:6px 0 0;font-size:14px;letter-spacing:.04em;color:var(--subtle-color);overflow-wrap:anywhere}
+.psm-content {margin-top:22px}
+.psm-head {margin:0 0 9px}
+.psm-home .psm-head h2 {font-size:19px;font-weight:650;margin:0}
+.psm-home .psm-head button {font-size:13px}
+.psm-line {border-top:1px solid var(--rule);min-height:62px}
+.psm-home .psm-line .psm-note {flex:1;display:grid;grid-template-columns:32px minmax(0,1fr) 20% 85px;gap:10px;padding:10px 6px}
+.psm-note :is(strong,span) {white-space:nowrap;text-overflow:ellipsis;overflow:hidden}
+.psm-note strong {font-size:15px;color:var(--root-color);font-weight:550}
+.psm-file {display:grid;place-items:center;height:32px;border-radius:8px;background:var(--wash);color:var(--accent)}
+.psm-file::before {content:"";width:12px;height:15px;border:1.5px solid;border-radius:2px;
+  background:linear-gradient(currentColor,currentColor) center 4px/7px 1px no-repeat,linear-gradient(currentColor,currentColor) center 8px/7px 1px no-repeat}
+.psm-line:nth-child(3n+2) .psm-file {background:#788cc820;color:color-mix(in srgb,#708acb 80%,var(--root-color))}
+.psm-line:nth-child(3n) .psm-file {background:#c0864320;color:color-mix(in srgb,#c08643 80%,var(--root-color))}
+.psm-dir,.psm-date {font-size:12px}
+.psm-date {text-align:end;font-variant-numeric:tabular-nums}
+.psm-home .psm-line .psm-star {font-size:18px;min-width:36px}
+.psm-home .psm-star[aria-pressed=true] {color:#b5812a}
+.psm-grid {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(240px,100%),1fr));gap:12px}
+.psm-grid .psm-line {border:1px solid var(--rule);border-radius:11px;padding:7px;align-items:start}
+.psm-home .psm-grid .psm-note {grid-template-columns:minmax(0,1fr) auto}
+.psm-grid .psm-file {width:32px}
+.psm-grid :is(strong,.psm-file) {grid-column:1/-1}
+@container (max-width:720px) {
+  .psm-columns {grid-template-columns:minmax(0,1fr);gap:12px}
+  .psm-home .psm-bar .psm-desktop,.psm-home:has(.psm-mobile[aria-expanded=false]) .psm-nav {display:none}
+  .psm-home .psm-nav {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));max-height:48vh;overflow:auto}
+  .psm-stars,.psm-label {grid-column:1/-1}
+  .psm-home .psm-bar {gap:0;margin-bottom:9px}
+  .psm-bar .jwk-status {order:5;width:100%;justify-content:flex-end}
+  .psm-home :is(.psm-bar,.psm-nav,.psm-head,.psm-list) button {min-height:44px}
+  .psm-home .psm-bar :is(.psm-settings,.psm-toggle,.psm-find,.psm-tools),.psm-home .psm-line .psm-star {width:44px}
+  .psm-home .psm-bar .psm-new {padding-inline:6px}
+  .psm-cover {align-items:flex-start;min-height:138px;padding:16px}
+  .psm-cover .psm-scene {width:min(138%,515px);mask-image:linear-gradient(125deg,transparent 45%,#000 76%)}
+  .psm-cover>div {max-width:90%}
+  .psm-content {margin-top:12px}
+  .psm-home .psm-head .psm-grid-toggle {width:44px}
+  .psm-home .psm-list:not(.psm-grid) .psm-note {grid-template-columns:32px minmax(0,1fr) 84px;gap:3px 9px}
+  .psm-list:not(.psm-grid) .psm-file {grid-row:span 2}
+  .psm-list:not(.psm-grid) strong {grid-column:2/-1}
+}
+html[data-ps-ui=minimal] .ps-writing .psw-tabs button.psm-focus {display:inline-flex!important;align-items:center;justify-content:center;font-size:18px}
+html[data-ps-ui=minimal] .psm-focus::before {content:"";width:14px;height:14px;border:1.5px solid;mask:linear-gradient(black,black) 0 0/5px 5px space}
+html[data-ps-ui=minimal] .psm-focus[aria-pressed=true]::before {background:none;border:1.5px solid;mask:none;width:10px;height:10px}
+@container (max-width:325px) {
+  .psm-home .psm-bar {padding-inline-end:36px}
+  .psm-home .psm-bar .psm-new {font-size:0;gap:0;width:44px}
+}
+html[data-ps-ui=minimal] #sb-editor[data-ps-writing] .cm-content {line-height:1.85}
+html[data-ps-ui=minimal] #sb-editor[data-ps-writing] .sb-line-h1 {letter-spacing:-.025em;line-height:1.45}
+html[data-ps-ui=minimal] #sb-editor .ps-writing .psw-tabs {padding-block:4px}
+html[data-ps-ui=minimal] .ps-writing .psw-tabs button.psm-focus {min-width:34px}
+@media (max-width:760px) {
+  html[data-ps-ui=minimal] .ps-writing .psw-tabs button.psm-focus {min-width:44px;min-height:44px}
+}
+html[data-ps-ui=minimal] .ps-writing .psw-tabs .psw-chip[aria-current] {background:var(--panel-background-color);border-radius:6px;border-color:transparent}
+html[data-ps-ui=minimal] #sb-editor:has(.psm-focus[aria-pressed=true]) {--editor-width:720px}
+html[data-ps-ui=minimal] .ps-writing:has(.psm-focus[aria-pressed=true]) :is(.psw-tab-list,.psw-tree-toggle,.psw-add-note,.ps-write-row) {display:none}
+html[data-ps-ui=minimal] .ps-writing:has(.psm-focus[aria-pressed=true]) .psw-tabs {justify-content:flex-end}
+html[data-ps-ui=minimal] .psm-focus[aria-pressed=true] {color:var(--ui-accent-color);background:var(--panel-background-color)}
+
 .psw-heat { display:grid; grid-template-rows:repeat(7,1fr); grid-auto-flow:column; gap:4px; max-width:300px; margin:12px 0 18px; }
 .psw-heat:empty { min-height:clamp(92px, 30vw, 173px); }
 .psw-heat button { aspect-ratio:1.6; min-width:0; padding:0; cursor:pointer; border:1px solid var(--ui-surface-border-color); border-radius:3px; background:var(--ui-accent-color); }

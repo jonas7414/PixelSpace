@@ -12,8 +12,18 @@ import {chromium} from 'playwright'
 import {installHomeProbe,readHomeProbe} from './home_probe.mjs'
 import {checkBlocks} from './block_drag.mjs'
 
-const hub=process.env.HUB_TEST==='heading'?await import('./dashboard_heading.mjs'):process.env.HUB_TEST==='4'?await import('./gestures.mjs'):process.env.HUB_TEST==='3'?await import('./phase3.mjs'):process.env.HUB_TEST==='2'?await import('./study_desk.mjs'):process.env.HUB_TEST==='1'?await import('./workspace_hub.mjs'):null
-const host='127.0.0.1', port=Number(process.env.TEST_PORT||19739)
+const minimal=process.env.HUB_TEST==='minimal'
+const hub=minimal?await import('./minimal_ui.mjs'):
+  process.env.HUB_TEST==='heading'?await import('./dashboard_heading.mjs'):process.env.HUB_TEST==='4'?await import('./gestures.mjs'):process.env.HUB_TEST==='3'?await import('./phase3.mjs'):process.env.HUB_TEST==='2'?await import('./study_desk.mjs'):process.env.HUB_TEST==='1'?await import('./workspace_hub.mjs'):null
+const host='127.0.0.1'
+async function freePort(){
+  const listener=net.createServer()
+  await new Promise((resolve,reject)=>listener.once('error',reject).listen(0,host,resolve))
+  const {port}=listener.address()
+  await new Promise(resolve=>listener.close(resolve))
+  return port
+}
+const port=Number(process.env.TEST_PORT||(minimal?await freePort():19739))
 const rounds=Number(process.env.P1_RECONNECTS||0)
 assert(Number.isSafeInteger(rounds)&&rounds>=0,'expected a nonnegative repeat count')
 const exe=process.env.SB_BIN||'silverbullet', password=randomUUID()
@@ -70,7 +80,7 @@ function prepare(){
 
 async function exercise(ctx,url,space,pack){
   const p=await ctx.newPage(), errors=[]
-  p.on('pageerror',()=>errors.push('page error'))
+  p.on('pageerror',e=>errors.push(e.message.slice(0,180)))
   p.setDefaultTimeout(15000)
   // Share dialogs require a recognized route. Keep all requests on the
   // loopback fixture and emulate only queries for empty subscription lists.
@@ -105,12 +115,7 @@ async function exercise(ctx,url,space,pack){
       document.querySelector('.ps-save-status'),[name,old])
     await old.dispose()
   }
-  if(process.env.HUB_TEST!=="heading")await open('Test')
-  if(hub){
-    await hub.checkHub(p,open,pack)
-    assert.deepEqual(errors,[])
-    return
-  }
+  if(!minimal&&process.env.HUB_TEST!=="heading")await open('Test')
   const disk=path.join(dir,space.folder,'Test.md')
   const write=async text=>{
     await p.evaluate(()=>{const v=client.editorView;v.dispatch({selection:{anchor:0}});v.focus()})
@@ -136,6 +141,11 @@ async function exercise(ctx,url,space,pack){
     await ctx.setOffline(false)
     await persisted(marker)
     return Date.now()-start
+  }
+  if(hub){
+    await hub.checkHub(p,open,pack,{write,persisted,offlineEdit})
+    assert.deepEqual(errors,[])
+    return
   }
   // In repeat mode go offline immediately after the toolbar appears, before
   // any optional imports. A previous round's marker cannot satisfy the next.
