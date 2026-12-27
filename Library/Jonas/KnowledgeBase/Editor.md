@@ -388,6 +388,11 @@ jonasKB.replaceChecked=commit
 local strokes={
   ["已儲存"]="M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0M7.5 12l3 3 6-6",
   ["待儲存"]="M22 12a10 10 0 1 1-20 0 10 10 0 0 1 20 0M12 6v6l4 2",
+  localDisk="M4 3h12l5 5v13H3V3h1M7 3v6h9V3M7 21v-8h10v8",
+  writing="M4 12a8 8 0 0 1 14-5l2 2m-5 0h5V4M20 12a8 8 0 0 1-14 5l-2-2m5 0H4v5",
+  disconnected="M3 3l18 18M5 10l-2-2M9 5a16 16 0 0 1 12 3M6 13q2-2 5-2M10 17q2-2 4 0M12 20v.1",
+  unsaved="M4 15 16 3l5 5L9 20l-6 1zM13 6l5 5",
+  alert="M12 3 2 21h20ZM12 9v5M12 17v.2",
   ["復原"]="M9 5 3 11l6 6M4 11h10a6 6 0 0 1 6 6v2",
   ["重做"]="M15 5l6 6-6 6M20 11H10a6 6 0 0 0-6 6v2",
   ["插入連結"]="M10 13a5 5 0 0 0 7.5.5l3-3a5 5 0 0 0-7-7L12 5M14 11a5 5 0 0 0-7.5-.5l-3 3a5 5 0 0 0 7 7L12 19",
@@ -575,6 +580,12 @@ local function diskTime(client)
   if type(ms)=="number" and ms>0 then return math.floor(ms/1000) end
 end
 
+local saveMarks={
+  new={"unsaved","未存","New"},dirty={"待儲存","待存","Edit"},saving={"writing","儲存中","Saving"},
+  ["local"]={"localDisk","本機","Local"},saved={"localDisk","已存","Saved"},synced={"已儲存","已同步","Synced"},
+  offline={"disconnected","離線","Offline"},error={"alert","失敗","Error"},
+  unknown={"alert","待確認","Check"},conflict={"alert","衝突","Clash"}
+}
 local function updateSave(kind,e)
   local status=saveStatus
   if not status or not status.node.isConnected then return end
@@ -631,10 +642,18 @@ local function updateSave(kind,e)
     status.nextRefresh=now+step-age%step
   end
   if status.state==state and status.text==text then return end
+  if state~=status.state then
+    local mark=saveMarks[state]
+    status.icon.replaceChildren(glyph(mark[1],""))
+    status.short.textContent=tr(mark[2],mark[3])
+    if state=="synced" then
+      status.node.setAttribute("data-confirmed-at",os.date("%Y-%m-%d %H:%M:%S",now))
+    end
+  end
   status.state,status.text=state,text
   status.node.setAttribute("data-state",state)
   status.label.textContent=text
-  local recovery=state=="error" or state=="conflict" or state=="unknown"
+  local recovery=state=="offline" or state=="error" or state=="conflict" or state=="unknown"
   if recovery and status.copy.hidden then
     status.copy.hidden=false
     status.node.appendChild(status.copy)
@@ -648,7 +667,7 @@ local function updateSave(kind,e)
   end
   if status.at then title=title.." · "..os.date("%Y-%m-%d %H:%M:%S",status.at) end
   status.node.setAttribute("title",title)
-  status.node.setAttribute("aria-label",title)
+  status.details.setAttribute("aria-label",status.interactive and tr("同步與版本，","Sync and history, ")..title or title)
 end
 
 local function mountSave(host,signal)
@@ -656,25 +675,23 @@ local function mountSave(host,signal)
   if not client or not client.ui or not client.ui.viewState or not host.querySelector then return end
   local label=dom.span{class="ps-save-label"}
   local copy=dom.button{type="button",class="ps-copy-draft",hidden=true,tr("複製草稿","Copy draft")}
-  local node=dom.span{class="ps-save-status",role="group",glyph("已儲存",""),glyph("待儲存",""),label}
-  if jonasWorkspaceKit and jonasWorkspaceKit.health then
-    node.setAttribute("tabindex","0")
-    local function details(e)
-      if e.target~=copy then jonasWorkspaceKit.health() end
-    end
-    node.addEventListener("click",details,{signal=signal})
-    node.addEventListener("keydown",function(e)
-      if e.target==node and (e.key=="Enter" or e.key==" ") then e.preventDefault();details(e) end
-    end,{signal=signal})
-  end
+  local icon=dom.span{class="ps-save-icon",["aria-hidden"]="true"}
+  local short=dom.span{class="ps-save-short",["aria-hidden"]="true"}
+  local interactive=jonasWorkspaceKit and jonasWorkspaceKit.health
+  local details
+  if interactive then
+    details=dom.button{type="button",class="ps-save-details",["aria-haspopup"]="dialog",onclick=interactive,icon,label,short}
+  else details=dom.span{class="ps-save-details",icon,label,short} end
+  local node=dom.span{class="ps-save-status",details}
   local actions=host.querySelector(".psw-tab-actions")
   if actions then actions.prepend(node) else host.prepend(node) end
-  saveStatus={node=node,label=label,copy=copy,page=client.currentName(),at=diskTime(client)}
+  saveStatus={node=node,details=details,interactive=interactive,icon=icon,short=short,label=label,copy=copy,page=client.currentName(),at=diskTime(client)}
   -- Listen before the optional revision monitor loads. An offline edit can
   -- start as soon as the editor appears, even if module imports are pending.
   local status=saveStatus
   -- No copies are persisted by the theme. Only copy on a user gesture.
-  copy.onclick=function()
+  copy.onclick=function(e)
+    if not e or not e.isTrusted then return end
     if copy.hidden or saveStatus~=status or client.currentName()~=status.page then return end
     local text=editor.getText()
     if saveStatus~=status or client.currentName()~=status.page then return end
@@ -777,7 +794,7 @@ local function mount()
       if ctrl.signal.aborted then return end
       if badge and win.client.currentPath then
         local ok=pcall(function()
-          local monitor=js.importFromSpace("Library/Jonas/save-status.js?v=1")
+          local monitor=js.importFromSpace("Library/Jonas/save-status.js?v=2")
           if ctrl.signal.aborted or saveStatus~=badge then return end
           badge.track=monitor.watchRevision(win.client,ctrl.signal,function()
             if badge==saveStatus then updateSave("sync") end
@@ -788,7 +805,7 @@ local function mount()
       end
       -- Clipboard parsing must be ready for the browser's paste event.
       local imagesReady=pcall(function()
-        clipboard.tools=js.importFromSpace(themePath.."image-tools.js?v=measure4-"..(jonasKB.version or "2.6.36"))
+        clipboard.tools=js.importFromSpace(themePath.."image-tools.js?v=measure4-"..(jonasKB.version or "2.6.37"))
       end)
       if ctrl.signal.aborted then return end
       if not imagesReady then warn(tr("無法載入圖片與圖表工具。","Could not load image and chart tools.")) end
@@ -798,13 +815,13 @@ local function mount()
         if ctrl.signal.aborted then return end
         if win.CSS and win.CSS.highlights then
           local loaded=pcall(function()
-            local syntax=js.importFromSpace(themePath.."export.js?v=2.6.36")
+            local syntax=js.importFromSpace(themePath.."export.js?v=2.6.37")
             if not ctrl.signal.aborted then syntax.mountGroovy(win.client.editorView,ctrl.signal) end
           end)
           if not loaded and not ctrl.signal.aborted then warn(tr("Groovy 上色載入失敗。","Could not load Groovy highlighting.")) end
         end
         local loaded=pcall(function()
-          local blocks=js.importFromSpace(themePath.."block-drag.js?v=idle2-"..(jonasKB.version or "2.6.36"))
+          local blocks=js.importFromSpace(themePath.."block-drag.js?v=idle2-"..(jonasKB.version or "2.6.37"))
           if not ctrl.signal.aborted then blocks.mount(win.client,ctrl.signal,jonasKB.english) end
         end)
         if not loaded and not ctrl.signal.aborted then warn(tr("區塊拖曳工具載入失敗。","Could not load block handles.")) end
@@ -1038,16 +1055,18 @@ dialog.ps-chart-sort section {height:auto;max-height:38dvh}
 }
 #sb-editor[data-ps-drop="uploading"] > .ps-writing::after { content:"正在上傳圖片…"; }
 .ps-save-status {
-  display:inline-flex; flex:none; align-items:center; justify-content:center; gap:5px; padding-inline:7px;
+  display:inline-flex; flex:none; align-items:center; justify-content:center; gap:5px;
   color:var(--subtle-color); font:500 12px/1.4 system-ui,sans-serif; font-variant-numeric:tabular-nums;
   white-space:nowrap; cursor:default; user-select:none;
 }
 .ps-writing > .ps-save-status { min-height:28px; margin-left:auto; }
+.ps-writing .ps-save-status .ps-save-details {display:inline-flex;align-items:center;justify-content:center;gap:5px;padding:0 7px;font:inherit;color:inherit}
+.ps-save-short {display:none}
+.ps-save-icon {display:flex}
 .ps-save-status .ps-copy-draft[hidden] { display:none; }
 .ps-save-status .ps-copy-draft { font:inherit; cursor:pointer; text-decoration:underline; }
 .ps-save-status svg { width:15px; height:15px; fill:none; stroke:currentColor; stroke-linecap:round; stroke-linejoin:round; stroke-width:1.8; }
-.ps-save-status:is([data-state="saved"],[data-state="synced"]) svg:first-child { color:var(--ui-accent-color); }
-.ps-save-status:is([data-state="saved"],[data-state="synced"]) svg:nth-child(2),.ps-save-status:not([data-state="saved"],[data-state="synced"]) svg:first-child { display:none; }
+.ps-save-status[data-state="synced"] svg { color:var(--ui-accent-color); }
 .ps-save-status:is([data-state="unknown"],[data-state="offline"],[data-state="error"],[data-state="conflict"]) { color:var(--ui-accent-color); font-weight:650; }
 .ps-writing { position:relative; flex:none; display:flex; flex-wrap:wrap; min-width:0; container-type:inline-size; background:var(--root-background-color); }
 .ps-write-row {
@@ -1158,9 +1177,9 @@ body:has(.pge-menu:not([hidden])) :is(.ps-write-pop,.sb-selection-bubble) {displ
 .psw-article [data-ps-callout=caution] {--hue:#d95452}
 @media print {body:has(.pge-menu:not([hidden])) :is(.ps-write-pop,.sb-selection-bubble) {display:none!important}
 .pge-menu,.pge-outline,.pge-form {display:none!important}}
-.ps-save-status[tabindex] {cursor:pointer;border-radius:6px}
-.ps-save-status[tabindex]:hover,.pge-menu button:focus-visible {background:color-mix(in srgb,currentColor 10%,transparent)}
-.ps-save-status:focus-visible,.pge-menu button:focus-visible,.pge-outline button:focus-visible {outline:2px solid var(--ui-accent-color);outline-offset:-2px}
+.ps-save-status button.ps-save-details {cursor:pointer;border-radius:6px}
+.ps-save-status button.ps-save-details:hover,.pge-menu button:focus-visible {background:color-mix(in srgb,currentColor 10%,transparent)}
+.ps-save-status button.ps-save-details:focus-visible,.pge-menu button:focus-visible,.pge-outline button:focus-visible {outline:2px solid var(--ui-accent-color);outline-offset:-2px}
 .pge-menu button {min-width:30px;min-height:32px}
 .pge-menu .pge-delete {border-inline-start:1px solid var(--ui-surface-border-color);margin-inline-start:4px;color:light-dark(#ae3030,#ff9d93)}
 .pge-notice:not([hidden]) {position:fixed;z-index:10060;left:50%;bottom:max(76px,12vh);transform:translateX(-50%);background:var(--root-color);color:var(--root-background-color);border-radius:10px;padding:6px 14px;display:flex;gap:14px;align-items:center;font:14px system-ui;white-space:nowrap}
@@ -1177,9 +1196,9 @@ body:has(.pge-menu:not([hidden])) :is(.ps-write-pop,.sb-selection-bubble) {displ
   .ps-writing .psw-chip[aria-current] {max-width:100%;width:100%;padding:0}
   .psw-tabs .psw-chip[aria-current] button:first-child {min-width:0;text-align:start;max-width:100%;padding-inline:6px}
   .psw-chip[aria-current] button:first-child:after {content:"";display:inline-block;width:5px;height:5px;margin:0 0 3px 8px;border:solid currentColor;border-width:0 1px 1px 0;transform:rotate(45deg)}
-  .ps-writing .ps-save-status {padding:0;min-width:40px;min-height:44px}
+  .ps-writing .ps-save-status .ps-save-details {flex-direction:column;padding:0;gap:2px;width:40px;min-height:44px}
+  .ps-writing .ps-save-short {display:block;font:500 11px/1.2 system-ui,sans-serif}
   .ps-writing .ps-save-label {position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
-  .ps-writing .ps-save-status:is([data-state=error],[data-state=conflict],[data-state=unknown],[data-state=offline]) .ps-save-label {position:static;width:auto;height:auto;clip-path:none}
   .ps-writing .psw-tabs:has(.ps-copy-draft:not([hidden])) {flex-wrap:wrap}
   .ps-writing .psw-tabs:has(.ps-copy-draft:not([hidden])) .psw-tab-actions {flex-basis:100%;justify-content:space-between}
   .ps-writing .psw-tab-actions>button:last-child {font-size:0!important;width:44px}

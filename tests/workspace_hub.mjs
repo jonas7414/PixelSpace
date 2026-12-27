@@ -1,12 +1,16 @@
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
+import path from 'node:path'
 const src=fs.readFileSync(new URL('../Library/Jonas/database-studio.js',import.meta.url),'utf8')
 const db=await import('data:text/javascript;base64,'+Buffer.from(src+'\nexport {fields,serialize,encode}').toString('base64'))
-export function addHubFixtures(write,pack,fence){
+export function addHubFixtures(write,pack,fence,root){
+  for(const folder of ['Elsewhere','Scoped'])fs.mkdirSync(path.join(root,folder),{recursive:true})
   const app=pack==='KnowledgeBase'?'jonasKB':'corgiSpace'
   write('Library/Probe.md',fence+'space-lua\ncommand.define{name="Probe: Settings",run=function() '+app+'.settings(nil,"modules") end}\ncommand.define{name="Probe: Reading",run=function() '+app+'.readMode() end}\n'+fence+'\n')
   write('Charts.md',Array.from({length:7},(_,i)=>fence+'mermaid\nflowchart TD\nA --> B'+i+'\n'+fence+'\n\n'+('Long\n\n'.repeat(50))).join('\n'))
   write('Only'+pack+'.md','---\ntags: probe\n---\nNeedleBeetle\n')
+  for(let i=0;i<50;i++)write('Elsewhere/ScopeNeedle '+i+'.md','ScopeNeedle ScopeNeedle')
+  write('Scoped/Target.md','---\ntags: scoped\n---\n'+('context '.repeat(100))+'ScopeNeedle')
   const schema={format:'studio/1',name:'Example',fields:db.fields(true),views:[]}
   write('Databases/Example/Database.md',db.encode(schema))
   for(let i=0;i<201;i++){
@@ -42,6 +46,13 @@ export async function checkHub(p,open,pack){
   assert.equal(await hits.count(),0)
   await folder.fill('附件/')
   await hits.filter({hasText:'附件/image-abcdef.png'}).waitFor()
+  // Scope must be applied before the server's top-50 limit.
+  await mode.selectOption('words')
+  await folder.fill('Scoped/')
+  await hub.getByPlaceholder('頁面標籤').fill('#scoped')
+  await q.fill('ScopeNeedle')
+  await hits.filter({hasText:'Scoped/Target'}).waitFor()
+  assert.equal(await hits.count(),1)
   await mode.selectOption('commands')
   await q.fill('Workspace: Sync and History')
   await hits.first().waitFor()

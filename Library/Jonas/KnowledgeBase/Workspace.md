@@ -274,7 +274,7 @@ if event and event.listen then
     if not saved or not e then return end
     local name=type(e.data)=="table" and e.data[2] and e.data[2].name or e.data
     if name~=saved.page then return end
-    local tools=js.importFromSpace("Library/Jonas/KnowledgeBase/export.js?v=2.6.36")
+    local tools=js.importFromSpace("Library/Jonas/KnowledgeBase/export.js?v=2.6.37")
     tools.syncSaved(js.window.client,saved.page,saved.text,function()
       return shareRender(saved.page,saved.text)
     end,app.english)
@@ -288,7 +288,7 @@ function app.shareNote()
   end
   local source=editor.getText()
   local ok=pcall(function()
-    local tools=js.importFromSpace("Library/Jonas/KnowledgeBase/export.js?v=2.6.36")
+    local tools=js.importFromSpace("Library/Jonas/KnowledgeBase/export.js?v=2.6.37")
     local canShare,data=pcall(shareRender,page,source)
     if not canShare then data={} end
     if page~=editor.getCurrentPage() or source~=editor.getText() then return flash(tr("筆記已變更，請重試。","Note changed. Try again.")) end
@@ -319,7 +319,7 @@ function app.exportNote()
   local ok=pcall(function()
     local source=editor.getText()
     local base="Library/Jonas/KnowledgeBase/"
-    local tools=js.importFromSpace(base.."export.js?v=2.6.36")
+    local tools=js.importFromSpace(base.."export.js?v=2.6.37")
     local html=markdown.markdownToHtml(exportMarkdown(source,page))
     local pele=nil
     if html:find('data-lang="mermaid"',1,true) then pele=app.flowEngine() end
@@ -341,20 +341,20 @@ function app.readMode(other)
     content.appendChild(markdown.renderToDom(text))
     local groovy=nil
     if content.querySelector('pre[data-lang="groovy" i],pre[data-lang="jenkinsfile" i],pre[data-lang="gradle" i]') then
-      local ok,mod=pcall(js.importFromSpace,"Library/Jonas/KnowledgeBase/export.js?v=2.6.36")
+      local ok,mod=pcall(js.importFromSpace,"Library/Jonas/KnowledgeBase/export.js?v=2.6.37")
       if ok then groovy=mod; groovy.readGroovy(content) end
     end
     if content.textContent:find("▸ ",1,true) then
-      js.importFromSpace("Library/Jonas/KnowledgeBase/export.js?v=2.6.36").readToggles(content)
+      js.importFromSpace("Library/Jonas/KnowledgeBase/export.js?v=2.6.37").readToggles(content)
     end
     enhance(content)
     if content.querySelector("blockquote,table") then
-      local module=js.importFromSpace("Library/Jonas/KnowledgeBase/block-drag.js?v=idle2-2.6.36")
+      local module=js.importFromSpace("Library/Jonas/KnowledgeBase/block-drag.js?v=idle2-2.6.37")
       module.callouts(content,text)
     end
     if content.querySelector('pre[data-lang="svg"],pre[data-lang="html-diagram"]') then
       local ok=pcall(function()
-        js.importFromSpace("Library/Jonas/KnowledgeBase/export.js?v=2.6.36").readFigures(content,tr("中","en")=="en")
+        js.importFromSpace("Library/Jonas/KnowledgeBase/export.js?v=2.6.37").readFigures(content,tr("中","en")=="en")
       end)
       if not ok then flash(tr("圖形載入失敗，保留原始碼。","Diagram unavailable.")) end
     end
@@ -1378,6 +1378,11 @@ end
 
 function app.layout(folders,recent,rows,nativeHome)
   local prefs=layoutPrefs()
+  -- Older adapters pass ready-made nodes. Current dashboards provide builders.
+  local function section(value)
+    if type(value)=="function" then return value() end
+    return value
+  end
   local root
   local function customize()
     app.customize(function()
@@ -1414,8 +1419,8 @@ function app.layout(folders,recent,rows,nativeHome)
   for _,id in ipairs(prefs.order) do
     if not prefs.hidden[id] then
       if id=="projects" then table.insert(parts,projects())
-      elseif id=="folders" then table.insert(parts,folders)
-      elseif id=="recent" then table.insert(parts,recent)
+      elseif id=="folders" then table.insert(parts,section(folders))
+      elseif id=="recent" then table.insert(parts,section(recent))
       elseif id=="heat" then table.insert(parts,heatmap(rows))
       elseif id=="timer" then table.insert(parts,app.timer()) end
     end
@@ -1612,7 +1617,7 @@ function app.tabs(signal)
   return strip
 end
 -- One page-docked renderer per library. Keep inline widgets only for old notes.
-app.version="2.6.36"
+app.version="2.6.37"
 
 -- Keep a single progress row outside the page-top slot that SilverBullet
 -- replaces during sync. Only the currently connected anchor may render.
@@ -2057,8 +2062,8 @@ dialog.ps-export {box-sizing:border-box;width:min(410px,94vw);max-height:90dvh;p
 .psw-tabs.psw-row button:hover { background:color-mix(in srgb,currentColor 8%,transparent); outline:none; }
 .psw-tabs .psw-chip button:last-child { padding-inline:5px; opacity:.55; }
 .psw-tabs .psw-chip:hover button:last-child { opacity:1; }
-.psw-tabs.psw-row .psw-tab-actions button:last-child { font:500 12px system-ui,sans-serif; color:var(--subtle-color); }
-.psw-tab-actions button:last-child::after {
+.psw-tabs.psw-row .psw-tab-actions > button:last-child { font:500 12px system-ui,sans-serif; color:var(--subtle-color); }
+.psw-tab-actions > button:last-child::after {
   content:""; display:inline-block; width:5px; height:5px; margin:0 1px 3px 8px;
   border:solid currentColor; border-width:0 1px 1px 0; transform:rotate(45deg); opacity:.6;
 }

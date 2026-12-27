@@ -148,7 +148,10 @@ do
   assert(badge.class=="ps-save-status")
   local function check(state,text)
     events["cron:secondPassed"]()
-    assert(badge["data-state"]==state and badge[3].textContent==text,text)
+    local details=badge[1]
+    assert(badge["data-state"]==state and details[2].textContent==text,text)
+    local short={saved="已存",new="未存",dirty="待存",saving="儲存中",unknown="待確認",offline="離線",["local"]="本機"}
+    assert(details[3].textContent==short[state] and details["aria-label"],state)
   end
   check("saved","剛剛")
   now=now+59;check("saved","59 秒前")
@@ -171,8 +174,8 @@ do
   manager.lastKnownDiskModified=now*1000
   events["editor:pageSaved"]()
   check("saved","剛剛")
-  assert(badge[4].hidden)
-  badge[4].onclick()
+  assert(badge[2].hidden)
+  badge[2].onclick()
   assert(not copied)
   manager.lastKnownDiskModified=nil
   events["editor:pageLoaded"]();frame()
@@ -185,12 +188,20 @@ do
     requests=requests+1
   end}
   local win=js.window
-  win.navigator={onLine=false,serviceWorker={controller={}}}
+  local writes=0
+  win.navigator={onLine=false,serviceWorker={controller={}},
+    clipboard={writeText=function(text) assert(text==docText); writes=writes+1 end}}
   win.client.currentPath=function() return page..".md" end
   events["editor:pageLoaded"]();frame()
   host=ids[hostId];badge=host[#host]
   events["editor:pageSaved"]()
   check("offline","離線 · 本機")
+  local copy=badge[2]
+  assert(not copy.hidden and writes==0)
+  copy.onclick({isTrusted=false})
+  assert(writes==0)
+  copy.onclick({isTrusted=true})
+  assert(writes==1)
   win.navigator.onLine=true
   win.client.ui.viewState.unsavedChanges=true
   win.online()
@@ -203,6 +214,9 @@ do
   win.online();win.online()
   assert(requests==1)
   check("local","本機已存 · 剛剛")
+  assert(copy.hidden)
+  copy.onclick({isTrusted=true})
+  assert(writes==1)
   win.navigator.onLine=false
   events["editor:pageSaved"]()
   local reconnect=win.online

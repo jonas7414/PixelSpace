@@ -105,3 +105,33 @@ do
   space,system,editor=oldSpace,oldSystem,oldEditor
   print("PASS: empty folders, scoped creation, menus, protected names, conflicts and read-only mode")
 end
+
+-- A directory with many children should only construct the first batch.
+do
+  local old=space
+  local entries={}
+  for i=1,103 do
+    table.insert(entries,{name=string.format("Page%03d.md",i)})
+    table.insert(entries,{name=string.format("Folder%03d/Page.md",i)})
+  end
+  space={listFiles=function() return entries end}
+  local panel=nodes(adapter.dashboardNode(),"jfi")[1]
+  local buttons=nodes(panel,"jfi-load")
+  assert(#buttons==2 and #nodes(panel,"jfi-file")==50 and #nodes(panel,prefix.."-folder")==50)
+  for i,b in ipairs(buttons) do
+    local cls=i==1 and prefix.."-folder" or "jfi-file"
+    local finished=false
+    b.remove=function() finished=true end
+    b.onclick()
+    assert(not finished and #nodes(panel,cls)==100)
+    b.onclick()
+    assert(finished and #nodes(panel,cls)==103)
+  end
+  assert(nodes(panel,"jfi-file")[103][2][1]=="Page103")
+  entries[#entries+1]={name="Newest.md"}
+  local updated=nodes(adapter.dashboardNode(),"jfi")[1]
+  assert(#nodes(updated,"jfi-file")==103 and #nodes(updated,"jfi-load")==1)
+  assert(nodes(updated,"jfi-file")[1][2][1]=="Newest","refresh uses a fresh inventory")
+  space=old
+  print("PASS: folder and file lists render in independent batches")
+end

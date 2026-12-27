@@ -47,29 +47,35 @@ end
 local state="online"
 local completed
 local function status()
-  if win.navigator.onLine==false then return "offline",tr("離線","Offline") end
-  local git=win.client.lastSyncState
-  if git and git.state=="conflicted" then return "error",tr("Git 衝突","Git conflict") end
-  if git and git.state=="error" then return "error",tr("Git 同步錯誤","Git sync error") end
-  if git and git.state=="paused" then return "error",tr("Git 已暫停","Git paused") end
-  if state=="error" then return state,tr("同步失敗","Sync failed") end
-  if state=="busy" then return state,tr("同步中","Syncing") end
-  if completed then return "done",tr("上次同步 ","Last sync ")..completed end
-  return "online",tr("已連線","Online")
+  local client=win.client
+  local source=client.realtimeEvents and client.realtimeEvents.source
+  local view=client.ui and client.ui.viewState
+  local previous=completed and (" · "..tr("上次同步 ","Last sync ")..completed) or ""
+  if win.navigator.onLine==false then return "offline",tr("裝置離線","Device offline")..previous end
+  if view and view.isOnline==false then return "offline",tr("伺服器離線","Server unavailable")..previous end
+  local git=client.lastSyncState
+  if git and git.state=="conflicted" then return "error",tr("Git 衝突","Git conflict")..previous end
+  if git and git.state=="error" then return "error",tr("Git 同步錯誤","Git sync error")..previous end
+  if git and git.state=="paused" then return "error",tr("Git 已暫停","Git paused")..previous end
+  if state=="error" then return state,tr("同步失敗","Sync failed")..previous end
+  if state=="busy" then return state,tr("同步中","Syncing")..previous end
+  if not source or source.readyState~=1 then return "unknown",tr("連線未確認","Connection unconfirmed")..previous end
+  return completed and "done" or "online",tr("已連線","Connected")..previous
 end
 local function paint()
   local kind,label=status()
+  if doc.querySelector("dialog.jwh[open]") then doc.dispatchEvent(js.new(win.Event,"jwk-connection")) end
   local nodes=doc.querySelectorAll(".jwk-status")
   for i=0,nodes.length-1 do
     local node=nodes.item(i)
-    node.setAttribute("data-phase",kind)
-    node.textContent=label
+    if node.getAttribute("data-phase")~=kind then node.setAttribute("data-phase",kind) end
+    if node.textContent~=label then node.textContent=label end
   end
   local bars=doc.querySelectorAll("#psx-studio,#csx-studio")
   for i=0,bars.length-1 do
     local bar=bars.item(i)
-    bar.setAttribute("data-phase",kind)
-    bar.lastElementChild.title=label
+    if bar.getAttribute("data-phase")~=kind then bar.setAttribute("data-phase",kind) end
+    if bar.lastElementChild.title~=label then bar.lastElementChild.title=label end
   end
 end
 function kit.badge()
@@ -79,14 +85,14 @@ end
 local function change(s)
   state=s
   if s=="done" then completed=os.date("%H:%M") end
-  if s=="error" or s=="online" then completed=nil end
   paint()
 end
 local function connect()
   doc.dispatchEvent(js.new(win.Event,"jwk-stop"))
   local ctrl=js.new(win.AbortController)
   doc.addEventListener("jwk-stop",function() ctrl.abort() end,{once=true})
-  win.addEventListener("online",function() change("online") end,{signal=ctrl.signal})
+  win.addEventListener("online",paint,{signal=ctrl.signal})
+  doc.addEventListener("visibilitychange",paint,{signal=ctrl.signal})
   win.addEventListener("offline",paint,{signal=ctrl.signal})
   local bars=doc.querySelectorAll("#psx-studio,#csx-studio")
   for i=0,bars.length-1 do bars.item(i).dispatchEvent(js.new(win.Event,"jwk-ready")) end
@@ -250,6 +256,8 @@ function kit.dock(bar,app,auto)
   return function() ctrl.abort() end
 end
 event.listen{name="system:ready",run=connect}
+event.listen{name="service-worker:online-status",run=paint}
+event.listen{name="revisions:snapshot",run=paint}
 event.listen{name="service-worker:file-synced",run=function()
   if state~="busy" then change("busy") end
   local stamp=os.time()
@@ -267,7 +275,7 @@ event.listen{name="service-worker:file-sync-complete",run=function() if state=="
 event.listen{name="service-worker:space-sync-complete",run=function() change("done") end}
 event.listen{name="service-worker:sync-error",run=function() change("error") end}
 local function openDatabase(projectsOnly)
-  local ok,tools=pcall(js.importFromSpace,"Library/Jonas/database-studio.js?v=2.6.36-pages2")
+  local ok,tools=pcall(js.importFromSpace,"Library/Jonas/database-studio.js?v=2.6.37-pages2")
   if not ok or not tools or not tools.open then
     editor.flashNotification(tr("無法載入資料庫，請重新整理。","Could not load Database Studio."),"warning")
     return
@@ -285,7 +293,7 @@ local function hub(health)
   local active=doc.documentElement.getAttribute("data-sb-theme") or ""
   local app=active:find("CorgiSpace",1,true) and corgiSpace or jonasKB
   local include=not app or not app.includeText or app.includeText()
-  local ok,tools=pcall(js.importFromSpace,"Library/Jonas/workspace-hub.js?v=1")
+  local ok,tools=pcall(js.importFromSpace,"Library/Jonas/workspace-hub.js?v=2")
   if not ok or not tools or not tools.openHub then
     editor.flashNotification(tr("請檢查工作區工具是否完整安裝。","Check Workspace Kit installation."),"warning")
     return

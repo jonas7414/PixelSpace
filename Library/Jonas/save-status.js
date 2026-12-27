@@ -3,6 +3,9 @@
 export function watchRevision(client, signal, refresh) {
   const path = client.currentPath()
   let stream, hash, checked, confirmed, problem, generation = 0
+  // The worker's offline flag can lag behind a newly opened event stream.
+  // Revoke the old proof once, without dropping a fresh same-page revision.
+  let serverDown = false
   const active = () => !signal.aborted && client.currentPath() === path
   function invalidate() {
     generation++
@@ -15,21 +18,36 @@ export function watchRevision(client, signal, refresh) {
     if (!data || typeof data !== "object") return
     if (data.name !== path && data.action !== 'resync') return
     invalidate()
+    serverDown = client.ui?.viewState?.isOnline === false
     const rev = data.revision
     hash = data.action === 'change' && rev?.algorithm === 'sha256' ? rev.hash : undefined
     refresh()
+  }
+  function lost(event) {
+    if (!active() || event.currentTarget !== stream) return
+    invalidate()
+    refresh()
+  }
+  function detach() {
+    stream?.removeEventListener('message', receive)
+    stream?.removeEventListener('error', lost)
   }
   function connect() {
     const next = client.realtimeEvents?.source
     if (next === stream) return
     invalidate()
-    stream?.removeEventListener('message', receive)
+    detach()
     stream = next
     stream?.addEventListener('message', receive)
+    stream?.addEventListener('error', lost)
   }
   function worker(event) {
     if (!active() || !event.source || event.source !== navigator.serviceWorker?.controller) return
     const data = event.data
+    if (data?.type === 'online-status') {
+      refresh()
+      return
+    }
     if (data?.path !== path) return
     if (data.type === 'sync-conflict' || data.type === 'sync-error') {
       invalidate()
@@ -55,21 +73,26 @@ export function watchRevision(client, signal, refresh) {
   }
   connect()
   navigator.serviceWorker?.addEventListener('message', worker, {signal})
-  signal.addEventListener('abort', () => stream?.removeEventListener('message', receive), {once:true})
+  signal.addEventListener('abort', detach, {once:true})
   return kind => {
     if (!active()) return 'local'
     connect()
     // Reconnecting does not establish which changes occurred in the gap.
-    if (kind === 'modified' || navigator.onLine === false) invalidate()
+    const unavailable = client.ui?.viewState?.isOnline === false
+    const offline = navigator.onLine === false || unavailable
+    // A dropped stream can outlive a successful acknowledgement, even if
+    // navigator still reports a working network. Do not reuse the proof.
+    const interrupted = stream && typeof stream.readyState === 'number' && stream.readyState !== 1
+    if (kind === 'modified' || navigator.onLine === false || interrupted || (unavailable && !serverDown)) invalidate()
+    serverDown = unavailable
     const text = client.contentManager?.lastKnownDiskText
     if (hash && typeof text === 'string' && checked !== text && globalThis.crypto?.subtle) {
       checked = text
       verify(text, hash, ++generation)
     }
     if (problem === 'conflict') return problem
-    if (navigator.onLine === false) return 'offline'
+    if (offline) return 'offline'
     if (typeof text === 'string' && confirmed === text) return 'synced'
-    if (client.ui?.viewState?.isOnline === false && stream?.readyState !== 1) return 'offline'
     return problem || 'local'
   }
 }

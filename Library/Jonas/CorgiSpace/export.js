@@ -1187,10 +1187,56 @@ export function colorGroovy(article){
   }
 }
 
+// Scan fences only as far as the visible ranges need. Retain the cursor for
+// downward scrolling and discard it when CodeMirror replaces the document.
+function groovyIndex(doc){
+  const lines=doc.iterLines(),sections=[]
+  let pos=0,fence,start
+  function close(end){
+    if(start!=null&&end>start&&end-start<=100000)sections.push({start,end})
+    start=fence=undefined
+  }
+  function scan(to){
+    // Finish a visible Groovy block for multiline tokens, but never chase
+    // an unterminated fence beyond the per-block highlighting limit.
+    while(pos<doc.length&&(pos<to||(start!=null&&pos-start<=100000))){
+      const line=lines.next().value
+      const next=pos+line.length+1
+      const m=/^ {0,3}(\x60{3,}|~{3,})(.*)$/.exec(line)
+      if(m){
+        if(!fence){
+          fence=m[1]
+          if(groovyLang.test(m[2].trim().split(/\s+/)[0]))start=next
+        }else if(m[1].startsWith(fence)&&!m[2].trim())close(pos)
+      }
+      pos=next
+    }
+    if(pos>=doc.length)close(doc.length)
+  }
+  return function* visible(from,to){
+    scan(to)
+    let lo=0,hi=sections.length
+    while(lo<hi){
+      const mid=(lo+hi)>>1
+      if(sections[mid].end<=from)lo=mid+1
+      else hi=mid
+    }
+    for(let i=lo;i<sections.length&&sections[i].start<to;i++){
+      const section=sections[i]
+      if(!section.tokens){
+        const {start,end}=section
+        const spans=section.tokens=[]
+        groovyTokens(doc.sliceString(start,end),(a,b,k)=>spans.push([start+a,start+b,k]))
+      }
+      yield* section.tokens
+    }
+  }
+}
+
 // Highlight visible ranges without rewriting CodeMirror's editable DOM.
 export function mountGroovy(view,signal){
   if(!globalThis.Highlight||!CSS.highlights||signal.aborted)return
-  let frame,doc,typing,queued,spans=[]
+  let frame,doc,typing,queued,visible
   const active=new Map()
   function clear(){
     for(const [name,h] of active)if(CSS.highlights.get(name)===h)CSS.highlights.delete(name)
@@ -1199,31 +1245,13 @@ export function mountGroovy(view,signal){
   function refresh(){
     frame=0
     clear()
-    if(signal.aborted||!view.contentDOM.isConnected)return
+    if(signal.aborted||!view.contentDOM.isConnected||view.composing)return
     if(doc!==view.state.doc){
       doc=view.state.doc
-      spans=[]
-      const text=doc.toString()
-      if(!/(?:\x60{3}|~~~)[ \t]*(?:groovy|jenkinsfile|gradle)\b/i.test(text))return
-      let fence=null,start=0,groovy=false
-      const collect=end=>{
-        if(groovy&&end-start<=100000)groovyTokens(text.slice(start,end),(a,b,k)=>spans.push([start+a,start+b,k]))
-      }
-      for(const m of text.matchAll(/^ {0,3}(\x60{3,}|~{3,})([^\n]*)/gm)){
-        if(!fence){
-          fence=m[1]
-          groovy=groovyLang.test(m[2].trim().split(/\s+/)[0])
-          start=m.index+m[0].length+1
-        }else if(m[1].startsWith(fence)&&!m[2].trim()){
-          collect(m.index)
-          fence=null
-        }
-      }
-      if(fence)collect(text.length)
+      visible=groovyIndex(doc)
     }
-    if(!spans.length)return
     for(const {from,to} of view.visibleRanges){
-      for(const [a,b,kind] of spans){
+      for(const [a,b,kind] of visible(from,to)){
         if(a>=to)break
         if(b<=from)continue
         const left=view.domAtPos(Math.max(a,from),1),right=view.domAtPos(Math.min(b,to),-1)
@@ -1239,8 +1267,7 @@ export function mountGroovy(view,signal){
   }
   const schedule=()=>{
     const next=view.state.doc
-    // Avoid serializing a long document on each input mutation just to
-    // discover whether it contains a Groovy fence. Keep scrolling responsive.
+    // Coalesce edits without delaying scroll updates for a stable document.
     if(doc && doc!==next && next.length>32768){
       if(queued===next)return
       clear()
@@ -1258,6 +1285,7 @@ export function mountGroovy(view,signal){
     queued=undefined
     if(!frame)frame=requestAnimationFrame(refresh)
   }
+  view.contentDOM.addEventListener('compositionend',schedule,{signal})
   const observer=new MutationObserver(schedule)
   observer.observe(view.contentDOM,{childList:true,characterData:true,subtree:true})
   signal.addEventListener('abort',()=>{

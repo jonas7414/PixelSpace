@@ -107,3 +107,103 @@ async function waitFor(fn){
     await new Promise(resolve=>setImmediate(resolve))
   }
 }
+
+test('server unavailable takes priority over an old matching revision even while navigator is online',async t=>{
+  const f=setup(t)
+  const stream=f.client.realtimeEvents.source
+  stream.readyState=1
+  f.change('合成草稿')
+  await waitFor(()=>f.check()==='synced')
+  f.client.ui.viewState.isOnline=false
+  assert.equal(f.nav.onLine,true)
+  assert.equal(f.check(),'offline')
+  f.client.ui.viewState.isOnline=true
+  assert.equal(f.check(),'local')
+  f.change('合成草稿')
+  await waitFor(()=>f.check()==='synced')
+  const before=f.calls()
+  stream.readyState=2
+  stream.dispatchEvent(new Event('error'))
+  assert.equal(f.calls(),before+1)
+  assert.equal(f.check(),'local')
+  stream.readyState=1
+  assert.equal(f.check(),'local')
+  f.ctrl.abort()
+  stream.dispatchEvent(new Event('error'))
+  assert.equal(f.calls(),before+1)
+})
+
+test('stream reconnect and an offline conflict cannot silently restore a stale success',async t=>{
+  const f=setup(t)
+  const stream=f.client.realtimeEvents.source
+  stream.readyState=1
+  f.change('合成草稿')
+  await waitFor(()=>f.check()==='synced')
+  stream.readyState=0
+  assert.equal(f.check(),'local')
+  stream.readyState=1
+  assert.equal(f.check(),'local')
+  f.worker('sync-conflict','A.md')
+  f.client.ui.viewState.isOnline=false
+  assert.equal(f.check(),'conflict')
+})
+
+test('sync panel distinguishes device, core connectivity and event stream states',async t=>{
+  const hub=readFileSync(new URL('../Library/Jonas/workspace-hub.js',import.meta.url))
+  const {connectionState}=await import('data:text/javascript;base64,'+hub.toString('base64'))
+  const {client}=setup(t)
+  assert.equal(connectionState(client,true),'unknown')
+  client.realtimeEvents.source.readyState=1
+  assert.equal(connectionState(client,true),'connected')
+  client.ui.viewState.isOnline=false
+  assert.equal(connectionState(client,true),'unavailable')
+  assert.equal(connectionState(client,false),'offline')
+  client.realtimeEvents.source.readyState=2
+  client.ui.viewState.isOnline=true
+  assert.equal(connectionState(client,true),'unknown')
+})
+
+test('a new server revision survives worker lag, while reconnect alone cannot resolve a failed save', async t=>{
+  const f=setup(t)
+  f.client.realtimeEvents.source.readyState=1
+  const view=f.client.ui.viewState
+  f.worker('sync-error','A.md')
+  view.isOnline=false
+  f.worker('online-status')
+  assert.equal(f.check(),'offline')
+  view.isOnline=true
+  f.worker('online-status')
+  f.worker('file-sync-complete','A.md')
+  assert.equal(f.check(),'error')
+  view.isOnline=false
+  f.worker('online-status')
+  const before=f.calls()
+  f.change('合成草稿')
+  await waitFor(()=>f.calls()>=before+2)
+  assert.equal(f.check(),'offline')
+  view.isOnline=true
+  f.worker('online-status')
+  assert.equal(f.check(),'synced')
+})
+
+test('a stale or different revision during worker lag cannot clear an error',async t=>{
+  const f=setup(t)
+  f.client.realtimeEvents.source.readyState=1
+  const view=f.client.ui.viewState
+  f.worker('sync-error','A.md')
+  view.isOnline=false
+  f.worker('online-status')
+  f.change('另一份草稿')
+  await new Promise(resolve=>setImmediate(resolve))
+  view.isOnline=true
+  f.worker('online-status')
+  assert.equal(f.check(),'error')
+  view.isOnline=false
+  f.worker('online-status')
+  f.change('合成草稿')
+  f.check('modified')
+  view.isOnline=true
+  f.worker('online-status')
+  await new Promise(resolve=>setImmediate(resolve))
+  assert.equal(f.check(),'error')
+})

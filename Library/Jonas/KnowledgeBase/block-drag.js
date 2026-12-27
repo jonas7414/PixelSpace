@@ -126,7 +126,8 @@ export function mount(client,signal,english=false){
       pending=current
       try{
         const tree=await client.clientSystem.localSyscall('markdown.parseMarkdown',[current.toString()])
-        if(signal.aborted||view.composing||current!==view.state.doc||pending!==current)return
+        if(signal.aborted||view.composing||current!==view.state.doc||pending!==current||
+          page!==client.currentName()||view!==client.editorView||client.isReadOnlyMode())return
         items=blocks(current,tree)
         doc=current
       }catch{
@@ -309,7 +310,9 @@ export function mount(client,signal,english=false){
         handles.clear()
         reveal()
       }
-      queueEdit()
+      // Selection and widget redraws can mutate the DOM during a parse.
+      // Only a different document needs another edit pass.
+      if(pending!==view.state.doc)queueEdit()
     }else schedule()
   }),resize=new ResizeObserver(schedule)
   view.contentDOM.addEventListener('compositionend',queueEdit,{signal})
@@ -445,6 +448,24 @@ export function callouts(root,text=''){
     if(match)el.dataset.psCallout=match[1].toLowerCase()
   }
 }
+// The data model includes a header and the Markdown separator. A TSV
+// selection contains visible cells only, so it must skip the separator.
+export function pasteGrid(rows,i,j,text){
+  const availableRows=i===0?101:102-i
+  const availableCols=20-j
+  const lines=text.split('\n',availableRows+1)
+  if(lines.length>availableRows)return {rows:availableRows}
+  const data=lines.map(line=>line.split('\t',availableCols+1))
+  if(data.some(row=>row.length>availableCols))return {cols:availableCols}
+  const width=Math.max(rows[0].length,...data.map(row=>j+row.length))
+  rows.forEach((row,n)=>{while(row.length<width)row.push(n===1?'---':'')})
+  data.forEach((cells,k)=>{
+    const index=i===0&&k>0?k+1:i+k
+    if(index===rows.length)rows.push(Array(width).fill(''))
+    cells.forEach((value,col)=>{rows[index][j+col]=value})
+  })
+  return null
+}
 export function readGrid(text){
   const rows=text.split('\n').map(line=>{
     if(!/^\s*\|.*\|\s*$/.test(line)||/\\\||\x60/.test(line))throw Error('table')
@@ -460,6 +481,18 @@ export function writeGrid(rows){
     return cell
   }).join(' | ')+' |').join('\n')
 }
+// Heading positions are in source order. Scrolling should touch only
+// the two rows whose active state changed, even near the end of a long note.
+function headingAt(headings,pos){
+  let lo=0,hi=headings.length
+  while(lo<hi){
+    const mid=(lo+hi)>>1
+    if(headings[mid].at<=pos)lo=mid+1
+    else hi=mid
+  }
+  return headings[lo-1]
+}
+
 function editing(client,v,signal,tr,get,valid){
   const page=client.currentName(),space=client.space,base=document.baseURI
   const alive=()=>!signal.aborted&&client.space===space&&client.editorView===v&&page===client.currentName()&&
@@ -540,6 +573,7 @@ function editing(client,v,signal,tr,get,valid){
     dialog?.remove()
     const d=dialog=node('dialog',null,'pge-form')
     const close=button('×',()=>d.close(),tr('關閉','Close'))
+    d.setAttribute('aria-label',title)
     d.append(close,node('strong',title))
     d.onclose=()=>{
       if(d.open)return
@@ -583,7 +617,9 @@ function editing(client,v,signal,tr,get,valid){
       rows[1]=['-'.repeat(+slider.value),'-'.repeat(100-slider.value)]
       width()
     }
-    wrap.append(t);d.append(wrap,size)
+    const message=node('small')
+    message.setAttribute('role','alert')
+    wrap.append(t);d.append(wrap,size,message)
     function draw(){
       t.replaceChildren()
       size.hidden=rows[0].length!==2||rows[0].some(Boolean)||rows[1].some(v=>v.includes(':'))
@@ -603,15 +639,16 @@ function editing(client,v,signal,tr,get,valid){
             const text=e.clipboardData.getData('text/plain').replace(/\r\n?/g,'\n').replace(/\n$/,'')
             if(!text.includes('\t'))return
             e.preventDefault()
-            const pasted=text.split('\n').map(x=>x.split('\t'))
-            if(pasted.length+i>101||pasted.some(a=>a.length+j>20))return warn()
-            pasted.forEach((a,k)=>{
-              const index=i?i+k:k?k+1:0
-              while(rows.length<=index)rows.push(Array(rows[0].length).fill(''))
-              while(rows[0].length<j+a.length)rows.forEach((row,n)=>row.push(n===1?'---':''))
-              a.forEach((v,l)=>{rows[index][j+l]=v})
-            })
+            const limit=pasteGrid(rows,i,j,text)
+            if(limit){
+              message.textContent=limit.rows!==undefined?
+                tr('從此格最多可貼上 '+limit.rows+' 列（表頭另計，資料上限 100 列）。','Paste up to '+limit.rows+' rows here (100 data rows plus header).'):
+                tr('從此格最多可貼上 '+limit.cols+' 欄（上限 20 欄）。','Paste up to '+limit.cols+' columns here (20 total).')
+              return
+            }
+            message.textContent=''
             draw()
+            t.rows[i?i-1:0].cells[j].querySelector('input').focus({preventScroll:true})
           }
           const cell=line.insertCell()
           cell.append(field)
@@ -746,36 +783,50 @@ function editing(client,v,signal,tr,get,valid){
     }
   },true)
 
+  const headings=[]
+  let currentHeading
   function redraw(){
     if(outline.hidden||!valid())return
     const doc=v.state.doc
     if(observed!==doc){
       observed=doc
-      outline.replaceChildren(button(tr('收起大綱','Hide outline'),toggleOutline))
+      if(!outline.firstChild)outline.append(button(tr('收起大綱','Hide outline'),toggleOutline))
+      let count=0
       for(const item of get()){
-        const raw=doc.lineAt(item.from).text
-        const h=raw.match(/^(#{1,6})\s+(.+)/)
+        const h=doc.lineAt(item.from).text.match(/^(#{1,6})\s+(.+)/)
         if(!h)continue
-        const b=button(h[2],()=>{
-          if(alive()&&v.state.doc===doc){
+        let entry=headings[count++]
+        if(!entry){
+          entry={}
+          const b=entry.button=button(h[2],()=>{
+            if(!alive()||!valid()||v.state.doc!==observed||!b.isConnected)return
             if(narrow.matches)toggleOutline()
-            v.dispatch({selection:{anchor:item.from},scrollIntoView:true})
+            v.dispatch({selection:{anchor:entry.at},scrollIntoView:true})
             v.focus()
-          }
-        })
-        b.dataset.at=item.from;b.style.paddingInlineStart=h[1].length*10+'px'
-        outline.append(b)
+          })
+          headings.push(entry)
+          outline.append(b)
+        }
+        const b=entry.button
+        if(entry.at!==item.from)b.dataset.at=entry.at=item.from
+        if(b.title!==h[2]){
+          b.textContent=b.title=h[2]
+          b.setAttribute('aria-label',h[2])
+        }
+        b.style.paddingInlineStart=h[1].length*10+'px'
       }
-      if(outline.childElementCount===1)outline.append(node('small',tr('尚無標題','No headings')))
+      while(headings.length>count)headings.pop().button.remove()
+      const empty=outline.querySelector('small')
+      if(count)empty?.remove()
+      else if(!empty)outline.append(node('small',tr('尚無標題','No headings')))
     }
     const top=v.lineBlockAtHeight(v.scrollDOM.scrollTop+12).from
-    let active
-    for(const b of outline.querySelectorAll('[data-at]')){
-      if(+b.dataset.at>top)break
-      active=b
+    const active=headingAt(headings,top)?.button
+    if(currentHeading!==active){
+      currentHeading?.removeAttribute('aria-current')
+      active?.setAttribute('aria-current','true')
+      currentHeading=active
     }
-    const prior=outline.querySelector('[aria-current]')
-    if(prior!==active){prior?.removeAttribute('aria-current');active?.setAttribute('aria-current','true')}
   }
   function toggleOutline(){
     outline.inert=outline.hidden=!outline.hidden

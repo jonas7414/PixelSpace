@@ -7,7 +7,7 @@ do
   local marker="<!-- "..ownerName.."-home -->"
   local personal=isCorgi and "Clay/Home" or "Jonas/Home"
   local change=isCorgi and "jonas.corgiSpace.foldersChanged" or "jonas.pixelSpace.foldersChanged"
-  assert(app.version=="2.6.36" and home.dock=="page-top" and home.defaultOpen and home.frame=="minimal")
+  assert(app.version=="2.6.37" and home.dock=="page-top" and home.defaultOpen and home.frame=="minimal")
   local docks=0
   for _,v in pairs(views) do if v.dock=="page-top" then docks=docks+1 end end
   assert(docks==1 and home.refreshOn[1]==change and app.dashboard().refreshOn[1]==change)
@@ -96,8 +96,21 @@ do
       if type(child)=="table" and child.class=="psw-layout-root" then return child end
     end
   end
+  do
+    local key="jonas."..(isCorgi and "CorgiSpace" or "PixelSpace")..".workspace.v1.layout"
+    local before=clientStore.get(key)
+    local built=0
+    local function build() built=built+1;return dom.div{} end
+    clientStore.set(key,{order={"folders","recent"},hidden={folders=true,recent=true}})
+    app.layout(build,build,{},true)
+    assert(built==0,"hidden blocks must skip their DOM builders")
+    clientStore.set(key,{order={"folders","recent"},hidden={folders=true}})
+    app.layout(build,build,{},true)
+    assert(built==1,"only the visible block is built")
+    clientStore.set(key,before)
+  end
   local original=layout(mounted)
-  assert(original and #original==6 and original[1][2][1]=="v2.6.36")
+  assert(original and #original==6 and original[1][2][1]=="v2.6.37")
   local fired=0
   event.dispatch=function(key)
     assert(key==change)

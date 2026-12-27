@@ -44,7 +44,7 @@ local function contents(path,entries,dirs)
   local folders,counts,files={},{},{}
   for _,entry in ipairs(entries) do
     local key=entry.name
-    if visible(key) and (base=="" or key:sub(1,#base)==base) then
+    if type(key)=="string" and key:sub(1,#base)==base and visible(key) then
       local rest=key:sub(#base+1)
       local child=rest:match("^([^/]+)/")
       if child then
@@ -54,14 +54,14 @@ local function contents(path,entries,dirs)
     end
   end
   for _,dir in ipairs(dirs or {}) do
-    if visible(dir.."/") and dir:sub(1,#base)==base then
+    if dir:sub(1,#base)==base and visible(dir.."/") then
       local child=dir:sub(#base+1):match("^([^/]+)")
       if child and not counts[child] then table.insert(folders,child); counts[child]=0 end
     end
   end
   table.sort(folders)
   table.sort(files)
-  return folders,counts,files
+  return {folders=folders,counts=counts,files=files}
 end
 
 local function fileRow(base,name)
@@ -75,7 +75,42 @@ local function fileRow(base,name)
   end,dom.span{class="jfi-type",dom.text(kind)},dom.span{dom.text(label)}}
 end
 
-local function folderIndex(inventory,dirs)
+-- Only build the visible batch. Each button stays bound to the original
+-- listing and is discarded with its parent when the folder changes.
+-- Keep only counts for expanded directories in this theme runtime.
+-- A refresh must never reuse the file inventory or DOM of an old view.
+local expanded={}
+local function appendBatch(container,items,key,render)
+  local offset=0
+  local function append(limit)
+    local last=math.min(#items,limit)
+    for i=offset+1,last do container.appendChild(render(items[i])) end
+    offset=last
+  end
+  append(expanded[key] or 50)
+  if offset>=#items then return nil end
+  local more
+  local function label()
+    return tr("顯示更多","Show more").." · "..offset.." / "..#items
+  end
+  more=dom.button{class="jfi-load",type="button",dom.text(label()),onclick=function()
+    local first=offset
+    append(offset+50)
+    expanded[key]=offset
+    more.textContent=label()
+    if offset==#items then more.remove() end
+    if container.children then
+      local card=container.children.item(first)
+      if card then
+        local target=card.querySelector("button") or card
+        target.focus({preventScroll=true})
+      end
+    end
+  end}
+  return more
+end
+
+local function folderIndex(inventory,dirs,top)
   local host=dom.div{class="jfi"}
   local show
   local function nav(label,target)
@@ -89,8 +124,8 @@ local function folderIndex(inventory,dirs)
       dom.span{class=prefix.."-muted",tostring(count)..tr(" 個檔案",count==1 and " file" or " files")}}
   end
   show=function(path,initial)
-    local entries=initial or space.listFiles()
-    local folders,counts,files=contents(path,entries,initial and dirs or (space.listFolders and space.listFolders()))
+    local listing=initial or contents(path,space.listFiles(),space.listFolders and space.listFolders())
+    local folders,counts,files=listing.folders,listing.counts,listing.files
     local base=path=="" and "" or path.."/"
     local rows=dom.div{class="jfi-content"}
     local bar=dom.div{class="jfi-nav"}
@@ -108,20 +143,26 @@ local function folderIndex(inventory,dirs)
     end
     rows.appendChild(corgiSpace.indexHeading(base,true))
     local cards=dom.div{class=prefix.."-grid"}
-    for _,name in ipairs(folders) do cards.appendChild(corgiSpace.indexCard(card(base,name,counts[name]),base..name.."/")) end
-    if #folders>0 then rows.appendChild(cards) end
+    if #folders>0 then
+      local more=appendBatch(cards,folders,"folders:"..base,function(name)
+        return corgiSpace.indexCard(card(base,name,counts[name]),base..name.."/")
+      end)
+      rows.appendChild(cards)
+      if more then rows.appendChild(more) end
+    end
     if #folders==0 then rows.appendChild(dom.p{class=prefix.."-empty",tr("尚無資料夾。","No folders yet.")}) end
     rows.appendChild(corgiSpace.indexHeading(base,false))
     local list=dom.div{class="jfi-list"}
-    for _,name in ipairs(files) do
-      list.appendChild(corgiSpace.indexCard(fileRow(base,name),base..name))
-    end
+    local more=appendBatch(list,files,"files:"..base,function(name)
+      return corgiSpace.indexCard(fileRow(base,name),base..name)
+    end)
     if #files==0 then list.appendChild(dom.p{class="jfi-count",tr("本層尚無筆記或檔案。","No notes or files here yet.")}) end
     rows.appendChild(list)
+    if more then rows.appendChild(more) end
     current=path
     host.replaceChildren(rows)
   end
-  show(current,inventory)
+  show(current,current=="" and top or contents(current,inventory,dirs))
   if corgiSpace.shelf then
     return dom.div{class="psw-index",corgiSpace.shelf(function(path) show(path) end),host}
   end
@@ -136,18 +177,15 @@ function corgiSpace.dashboardNode(nativeHome,forceListing)
   local prefs = corgiSpace.preferences()
   local inventory = space.listFiles()
   local rows = corgiSpace.homeRows(inventory)
-  local recent = {}
-  for i=1,math.min(#rows,10) do recent[i]=corgiSpace.indexCard(noteButton(rows[i]),rows[i].name..".md") end
   local dirs=space.listFolders and space.listFolders() or {}
-  local topFolders = contents("",inventory,dirs)
-  if corgiSpace.rememberHome then corgiSpace.rememberHome(#rows,#topFolders) end
-  if #recent == 0 then recent[1] = dom.p { class = "corgispace-muted corgispace-empty", tr("尚無筆記，或索引仍在建立中。","No notes yet or indexing in progress.") } end
+  local top = contents("",inventory,dirs)
+  if corgiSpace.rememberHome then corgiSpace.rememberHome(#rows,#top.folders) end
   return dom.div {
     class = "corgispace-dashboard corgispace-ui",
     dom.div { class = "corgispace-hero",
       dom.div { class = "corgispace-stats",
         dom.div { class = "corgispace-stat", dom.span { class = "corgispace-muted", tr("筆記","Notes") }, dom.strong { tostring(#rows) } },
-        dom.div { class = "corgispace-stat", dom.span { class = "corgispace-muted", tr("頂層資料夾","Top-level folders") }, dom.strong { tostring(#topFolders) } }
+        dom.div { class = "corgispace-stat", dom.span { class = "corgispace-muted", tr("頂層資料夾","Top-level folders") }, dom.strong { tostring(#top.folders) } }
       },
       corgiSpace.scene(prefs, false)
     },
@@ -169,12 +207,17 @@ function corgiSpace.dashboardNode(nativeHome,forceListing)
       button("trash",tr("回收桶","Trash"), function() corgiSpace.recycleBin() end),
       corgiSpace.aiControls and corgiSpace.aiControls(true) or nil
     },
-    corgiSpace.layout(dom.div {
-    folderIndex(inventory,dirs)
-    }, dom.div {
-    dom.h2 { tr("最近筆記","Recent notes") },
-    dom.div { class = "corgispace-list", table.unpack(recent) }
-    }, rows, nativeHome)
+    corgiSpace.layout(function()
+      return dom.div{folderIndex(inventory,dirs,top)}
+    end,function()
+      local recent = {}
+      for i=1,math.min(#rows,10) do recent[i]=corgiSpace.indexCard(noteButton(rows[i]),rows[i].name..".md") end
+      if #recent == 0 then recent[1] = dom.p { class = "corgispace-muted corgispace-empty", tr("尚無筆記，或索引仍在建立中。","No notes yet or indexing in progress.") } end
+      return dom.div {
+        dom.h2 { tr("最近筆記","Recent notes") },
+        dom.div { class = "corgispace-list", table.unpack(recent) }
+      }
+    end, rows, nativeHome)
   }
 end
 ```
@@ -182,7 +225,8 @@ end
 ```space-style
 .jfi { margin-bottom:24px; min-width:0; overflow-wrap:anywhere; }
 .jfi .jfi-nav { display:flex; flex-wrap:wrap; align-items:center; gap:6px; margin:0 0 12px; }
-.jfi .jfi-nav button,.jfi .jfi-file { font:inherit; color:var(--root-color); background:var(--panel-background-color); cursor:pointer; border:1px solid var(--ui-surface-border-color); border-radius:6px; padding:8px 12px; text-align:left; min-width:0; max-width:100%; overflow-wrap:anywhere; }
+.jfi .jfi-load { margin-top:8px; min-height:44px; width:100%; cursor:pointer; }
+.jfi .jfi-nav button,.jfi .jfi-file,.jfi .jfi-load { font:inherit; color:var(--root-color); background:var(--panel-background-color); cursor:pointer; border:1px solid var(--ui-surface-border-color); border-radius:6px; padding:8px 12px; text-align:left; min-width:0; max-width:100%; overflow-wrap:anywhere; }
 .jfi .jfi-nav button { font-size:14px; }
 .jfi .jfi-nav button:last-child { margin-inline-start:auto; }
 .jfi .jfi-count { margin:14px 0 8px; font-size:13px; color:var(--subtle-color); }
