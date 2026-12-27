@@ -4,7 +4,7 @@
 import {execFileSync,spawn} from 'node:child_process'
 import {randomUUID} from 'node:crypto'
 import {chromium} from 'playwright'
-import {mkdtempSync,readFileSync,writeFileSync,rmSync,cpSync,mkdirSync,readdirSync,existsSync} from 'node:fs'
+import {mkdtempSync,readFileSync,writeFileSync,rmSync,cpSync,mkdirSync,readdirSync,existsSync,renameSync} from 'node:fs'
 import {join,resolve} from 'node:path'
 import {tmpdir} from 'node:os'
 import {once} from 'node:events'
@@ -25,7 +25,11 @@ const write=(path,text)=>writeFileSync(path,text,{mode:0o600})
 const bind='127.0.0.1'
 const workerLabel=i=>'fake-client-'+(i?'b':'a')
 const themeDir=resolve(process.env.STUDIO_THEME_DIR||'../Library/Jonas')
-let sb,proxy,browser,ctx,step='setup',currentUrl,stagePage
+let sb,proxy,browser,ctx,step='setup',currentUrl,stagePage,closeOld
+const legacy=process.env.STUDIO_LEGACY==='1'
+const upgrade=process.env.STUDIO_HOT==='upgrade'
+const hot=process.env.STUDIO_HOT==='1'||upgrade
+const changeSets=[]
 const errors=[]
 try{
   execFileSync(executable,['setup',root,'--admin',user+':'+password,'--space','first','--at','/jonas-notes/'],{env,stdio:'ignore'})
@@ -53,6 +57,13 @@ try{
     write(join(folder,'index.md'),'<!-- '+(i?'corgispace':'pixelspace')+'-home -->\n')
     write(join(folder,'Demo.md'),'AAA'+i+' synthetic note\n\nKEEP-'+i+'\n')
     write(join(folder,'Other.md'),'sample-only '+i+'\n')
+    if(hot){
+      // Minimal inert plug and boot config in this disposable Space only.
+      const old=join(site,'../justyns')
+      mkdirSync(old)
+      write(join(old,'silverbullet-ai.plug.js'),'self.postMessage({type:"manifest",manifest:{name:"silverbullet-ai",functions:{},assets:{}}})')
+      write(join(old,'AISettings.md'),fence+'space-lua\n-- boot: true\nconfig.set("ai.defaultTextModel","fixture-only")\n'+fence+'\n')
+    }
     if(process.env.EXTRA_IMAGES==='1'){
       mkdirSync(join(folder,'開發'))
       write(join(folder,'開發/說明.md'),'hello')
@@ -68,7 +79,7 @@ try{
     if(sb.exitCode!=null||n>120)throw Error('startup')
     try{await fetch(actual,{redirect:'manual'});break}catch{await delay(100)}
   }
-  ctx=await lab({userOverride:user,account:async(path,opts)=>{
+  const account=async(path,opts)=>{
     // SilverBullet scopes its session cookie to the public host and port.
     const r=await fetch(currentUrl+path,opts)
     if(!r.ok)console.log('accounts status',r.status)
@@ -77,7 +88,9 @@ try{
       if(!rows.some(row=>row.me&&row.username===user))console.log('no matching account',rows.length,rows.filter(row=>row.me===true).length)
     }
     return r
-  }})
+  }
+  ctx=await lab({userOverride:user,account})
+  if(legacy) closeOld=await (await import('./legacy-fixture.mjs')).attachLegacy(ctx,account)
   proxy=http.createServer((req,res)=>{
     if(req.url.endsWith('/.codex-studio')){
       if(req.headers.origin!==currentUrl||!req.headers.cookie||req.headers['x-studio']!=='1'){
@@ -123,7 +136,25 @@ try{
     const profile={[s.binding.prefix+'/']:{name:s.name,id:key,origin:currentUrl,clientId}}
     const script=toText(join(output,'private',i?'corgi-v2.mjs':'pixel-v2.mjs'))
     assert(script.includes(workerLabel(i)))
-    write(join(root,s.folder,'Library/Jonas/codex-studio.js'),script.replace(/^const profiles=.+$/m,()=> 'const profiles='+JSON.stringify(profile)))
+    const current=join(root,s.folder,'Library/Jonas')
+    const registered=src=>src.replace(/^const profiles=.+$/m,()=> 'const profiles='+JSON.stringify(profile))
+    write(join(current,'codex-studio.js'),registered(script))
+    if(upgrade){
+      // Use only the previously sanitized source fixture. Swap the same
+      // approved modules and an inert test plug while the client is open.
+      const previous=join(process.env.V1_PROGRAMS,s.binding.prefix.slice(1),'Library/Jonas')
+      assert.equal(toText(join(previous,'codex-studio.js')).match(/^const profiles=.+$/m)[0],'const profiles={}')
+      const pack=packs[i],changes=new Map()
+      for(const name of [pack+'.md','study-desk.js','codex-studio.js','codex-tools.js',
+          ...['AI.md','Core.md','Editor.md','Workspace.md','image-tools.js'].map(n=>pack+'/'+n)]){
+        const target=join(current,name)
+        changes.set(target,toText(target))
+        if(name==='codex-tools.js')renameSync(target,join(root,'staged-tool-'+i))
+        else if(name==='codex-studio.js')write(target,registered(toText(join(output,'private',i?'corgi.mjs':'pixel.mjs'))))
+        else write(target,toText(join(previous,name)))
+      }
+      changeSets[i]=changes
+    }
   }
   await admin.close()
   for(const [i,[key,s]] of rows.entries()){
@@ -142,6 +173,74 @@ try{
     await page.goto(currentUrl+base+'Demo')
     await page.waitForFunction(()=>window.client?.clientSystem?.scriptsLoaded)
     await page.locator('.ps-writing').first().waitFor({state:'attached'})
+    if(hot){
+      step='old in-memory plugin and settings '+i
+      const loaded=()=>page.evaluate(()=>({
+        plug:client.clientSystem.system.loadedPlugs.has('silverbullet-ai'),
+        setting:client.config.get('ai.defaultTextModel')==='fixture-only',
+      }))
+      assert.deepEqual(await loaded(),{plug:true,setting:true})
+      const originHasOld=async()=>{
+        const res=await isolated.request.get(currentUrl+base+'.tooling',{headers:{'cache-control':'no-cache'}})
+        assert.equal(res.status(),200)
+        return (await res.text()).includes('fixture-only')
+      }
+      assert(await originHasOld())
+      const inSync=()=>page.evaluate(async()=>({
+        controlled:!!navigator.serviceWorker?.controller,synced:!!client.fullSyncCompleted,
+        originCopy:(await (await fetch('.tooling')).text()).includes('fixture-only'),
+        plugListed:(await client.space.listPlugs()).some(p=>p.name.endsWith('/silverbullet-ai.plug.js'))
+      }))
+      if(upgrade||process.env.FIRST_SYNC==='1')await page.waitForFunction(()=>client.fullSyncCompleted)
+      if(upgrade){
+        assert((await inSync()).controlled)
+        for(const [target,text] of changeSets[i])write(target,text)
+      }
+      console.log('Synthetic state before removal',i,JSON.stringify(await inSync()))
+      renameSync(join(root,s.folder,'Library/justyns'),join(root,'fixture-retired-'+i))
+      const started=Date.now()
+      if(process.env.STUDIO_IMMEDIATE!=='1'){
+        while(await originHasOld()){
+          assert(Date.now()-started<70000,'The origin did not retire the previous settings')
+          await delay(200)
+        }
+        console.log('Removal observed on synthetic origin in ms',i,Date.now()-started)
+      }
+      if(upgrade){
+        step='Sync: Space with previous release '+i
+        await page.evaluate(()=>client.clientSystem.localSyscall('system.invokeCommand',['Sync: Space']))
+        const synced=await inSync()
+        assert(!synced.originCopy&&!synced.plugListed)
+        assert(!existsSync(join(root,s.folder,'Library/justyns/silverbullet-ai.plug.js')))
+        for(const [target,text] of changeSets[i])assert(toText(target)===text)
+      }else{
+        step='system reload '+i
+        await page.evaluate(()=>client.clientSystem.localSyscall('system.invokeCommand',['System: Reload']))
+        console.log('Synthetic previous state present after System: Reload',i,JSON.stringify(await loaded()))
+      }
+      step='full reload after removal '+i
+      await page.reload()
+      await page.waitForFunction(()=>window.client?.clientSystem?.scriptsLoaded)
+      await page.locator('.ps-writing').first().waitFor({state:'attached'})
+      const refreshed=await loaded()
+      console.log('Synthetic previous state present after full reload',i,JSON.stringify(refreshed))
+      if(upgrade)assert.deepEqual(refreshed,{plug:false,setting:false})
+      else if(refreshed.plug||refreshed.setting){
+        step='explicit plug and system reload '+i
+        console.log('Synthetic origin old payload',i,await originHasOld())
+        console.log('Synthetic state before manual sync',i,JSON.stringify(await inSync()))
+        await page.evaluate(()=>client.clientSystem.localSyscall('system.invokeCommand',['Sync: Space']))
+        console.log('Synthetic state after manual sync',i,JSON.stringify(await inSync()))
+        await page.evaluate(()=>client.clientSystem.localSyscall('system.invokeCommand',['System: Reload']))
+        console.log('After sync and System reload',i,JSON.stringify(await loaded()))
+        await page.reload()
+        await page.waitForFunction(()=>window.client?.clientSystem?.scriptsLoaded)
+        await page.locator('.ps-writing').first().waitFor({state:'attached'})
+        console.log('After sync and browser refresh',i,JSON.stringify(await loaded()))
+      }
+      assert.deepEqual(await loaded(),{plug:false,setting:false})
+      assert.equal(toText(file),original)
+    }
     step='toolbar and one-shot tool '+i
     assert.equal(await page.evaluate(()=>client.clientSystem.system.loadedPlugs.has('silverbullet-ai')),false)
     worker.pipe.answers.push({text:'TOOL_REPLY'})
@@ -156,10 +255,37 @@ try{
       await page.locator('.ps-write-row [popovertarget$="-write-ai"]').first().click()
       await page.locator('.ps-write-menu:popover-open').getByText('Codex',{exact:true}).click()
       await page.waitForFunction(()=>{const root=document.querySelector('#sb-codex')?.shadowRoot;return root&&!root.querySelector('#refresh').disabled})
+      if(legacy){
+        await q('refresh').waitFor({state:'attached'})
+        assert.equal(await sbUI.locator('main[data-next]').count(),0)
+        assert(await q('studio2').isHidden())
+        assert(await sbUI.locator('section textarea').isEnabled())
+        return
+      }
       assert(await sbUI.locator('main[data-next]').count())
       await ready(page)
     }
     await open()
+    if(legacy){
+      step='legacy single turn '+i
+      worker.pipe.answers.push({text:'SB_V1_REPLY_'+i})
+      await send(page,'synthetic old account '+i)
+      await idle(page)
+      assert((await q('log').textContent()).includes('SB_V1_REPLY_'+i))
+      await page.reload()
+      await page.waitForFunction(()=>window.client?.clientSystem?.scriptsLoaded)
+      await page.locator('.ps-writing').first().waitFor({state:'attached'})
+      await open()
+      assert.equal(await page.evaluate(()=>client.clientSystem.system.loadedPlugs.has('silverbullet-ai')),false)
+      await q('min').click()
+      await checkTools(page,worker,i,value=>{step=value+' '+i})
+      assert.equal(worker.pipe.total,7)
+      assert(worker.pipe.calls.filter(c=>c.method==='thread/start').every(c=>c.p.ephemeral))
+      assert.equal(toText(untouched),beforeOther)
+      await isolated.close()
+      console.log('PASS',packs[i],'real SB plus v1 fallback, logged-in panel, page reload, 7 temporary model calls')
+      continue
+    }
     step='preferences focus '+i
     await (await import('../../../tests/ai_focus.mjs')).checkPromptFocus(page)
     step='model and render '+i
@@ -290,6 +416,7 @@ try{
   if (step.startsWith("legacy chart edit cases")||step.endsWith('menu 0')||step.endsWith('menu 1')) console.log(e.message.split('\n')[0].slice(0,160))
   if(stagePage&&!stagePage.isClosed()){
     // Never print private login or token response data. Only emit UI state.
+    if(hot&&step.includes('reload'))console.log(e.message.split('\n')[0].slice(0,170))
     if(step.startsWith('widget replaced')) console.log(e.message.slice(0,140))
     if(e.name==='TimeoutError')console.log(String(e.message).split('\n').filter(s=>s.includes('locator(')).slice(0,1).join('').slice(0,150))
     const report=await stagePage.evaluate(()=>{
@@ -307,6 +434,7 @@ try{
   await browser?.close()
   proxy?.closeAllConnections()
   proxy?.close()
+  closeOld?.()
   ctx?.close()
   if(sb&&sb.exitCode==null){const end=once(sb,'exit');sb.kill();await end}
   rmSync(root,{recursive:true,force:true,maxRetries:4})

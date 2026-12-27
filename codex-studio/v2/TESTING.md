@@ -71,3 +71,23 @@ EXTRA_IMAGES=1 EXTRA_CHARTS=1 STUDIO_THEME_DIR="$LAB/installed" node v2/tests/si
 ```
 
 `KIT` 指向解開的發版目錄。Docker 模擬需能唯讀驗證已審核的原始專案建置檔，不會叫用 Docker。以上命令不啟用真實模型測試。需要另行授權才可執行 `live*.mjs`，不要使用正式筆記或印出登入資料。
+
+## 已開啟的瀏覽器與舊設定
+
+另用隔離的 SilverBullet 和合成帳號，啟用 Service Worker，先確認初次同步完成。兩邊都曾載入同名的無功能測試插件與一個虛構的模型設定。用移出資料夾模擬正式移除，透過隔離 Origin 的 `.tooling` 回應確認移除生效，再檢查相同瀏覽器的狀態。下表為觀察結果。同步完成時間可能因裝置而異。
+
+| 步驟 | 舊插件仍在記憶體 | 舊模型值仍在記憶體 |
+|---|---|---|
+| 直接 System: Reload | 是 | 是 |
+| 同步前直接按 F5 | 是 | 是 |
+| Sync: Space 成功後僅執行 System: Reload | 是 | 否 |
+| Sync: Space 成功後按 F5 | 否 | 否 |
+
+原因可從 `client/service_worker/proxy_router.ts` 的 `handleTooling` 與 `client/client_system.ts` 的 `reloadState`、`reloadPlugsFromSpace` 看出。Service Worker 以本機資料提供工具頁面，重載設定與重建插件清單是不同操作。兩個 Space 另從舊主題及 v1 側欄直接切換到發版檔案。執行 `Sync: Space`，等待完成後按 F5，都能移除舊狀態，並完成 v2 圖表和 MCP 測試。無須抹除瀏覽器資料。
+
+```sh
+export STUDIO_THEME_DIR="$LAB/installed"
+STUDIO_LEGACY=1 node v2/tests/silverbullet.mjs
+STUDIO_HOT=1 FIRST_SYNC=1 STUDIO_LEGACY=1 node v2/tests/silverbullet.mjs
+STUDIO_HOT=upgrade node v2/tests/silverbullet.mjs
+```
