@@ -120,7 +120,7 @@ assert(attributes["--ps-text-size"]=="22px")
 control("字型").onchange({target={value="mono"}})
 assert(attributes["--ps-typeface"]:find("JetBrains",1,true))
 control("切換工具列").onclick(); assert(#row()==1)
-control("切換工具列").onclick(); assert(#row()>10)
+control("切換工具列").onclick(); assert(#row()>=6 and #row()<=9)
 local prefs=app.writingOptions()
 prefs[1].onclick(); assert(not row() and prefs[1]["aria-pressed"]=="false")
 prefs[2].onclick(); assert(prefs[2]["aria-pressed"]=="false")
@@ -202,7 +202,7 @@ do
   win.client.isReadOnlyMode=nil
   win.online();win.online()
   assert(requests==1)
-  check("local","本機 · 剛剛")
+  check("local","本機已存 · 剛剛")
   win.navigator.onLine=false
   events["editor:pageSaved"]()
   local reconnect=win.online

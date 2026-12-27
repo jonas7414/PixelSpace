@@ -486,9 +486,9 @@ local function controls(p,compact,set,hasAI)
         else warn(tr("請載入 Editor Studio","Load Editor Studio first")) end
       end,icon})
   end
-  tool("B",tr("粗體","Bold"),"bold"); tool("I",tr("斜體","Italic"),"italic"); tool("S",tr("刪除線","Strikethrough"),"strike")
-  tool("A",tr("螢光標記","Highlight"),"highlight"); tool("</>","行內程式碼","code"); tool("↗","插入連結","link")
   if compact then
+    tool("B",tr("粗體","Bold"),"bold"); tool("I",tr("斜體","Italic"),"italic"); tool("S",tr("刪除線","Strikethrough"),"strike")
+    tool("A",tr("螢光標記","Highlight"),"highlight"); tool("</>","行內程式碼","code"); tool("↗","插入連結","link")
     add(menu(tr("色彩","Colors"),colors,nil,apply))
     if hasAI then add(menu("AI",ai,nil,apply)) end
     return items
@@ -538,13 +538,13 @@ local function controls(p,compact,set,hasAI)
       if cls then b.setAttribute("class",cls) end
       panel.appendChild(b)
     end
-    panel.appendChild(dom.small{class="ps-narrow",tr("常用操作","Quick actions")})
-    option("bold",tr("粗體","Bold"),"ps-tight")
-    option("italic",tr("斜體","Italic"),"ps-tight")
-    option("link",tr("插入連結","Insert link"),"ps-tight")
+    panel.appendChild(dom.small{tr("文字格式","Text formatting")})
+    option("bold",tr("粗體","Bold"))
+    option("italic",tr("斜體","Italic"))
+    option("link",tr("插入連結","Insert link"))
     option("undo",tr("復原","Undo"),"ps-narrow"); option("redo",tr("重做","Redo"),"ps-narrow")
-    option("strike",tr("刪除線","Strikethrough"),"ps-narrow"); option("highlight",tr("螢光標記","Highlight"),"ps-narrow")
-    option("code","行內程式碼","ps-narrow")
+    option("strike",tr("刪除線","Strikethrough")); option("highlight",tr("螢光標記","Highlight"))
+    option("code","行內程式碼")
     panel.appendChild(dom.small{tr("色彩","Colors")})
     for _,color in ipairs(colors) do option(color[1],color[2]) end
     panel.appendChild(dom.small{tr("編輯工具","Editing tools")})
@@ -619,7 +619,7 @@ local function updateSave(kind,e)
     elseif sync=="error" then state,text=sync,tr("同步失敗","Sync failed")
     elseif sync=="unknown" then state,text=sync,tr("同步未確認","Sync unconfirmed")
     elseif sync=="synced" then state,text=sync,tr("已同步 · ","Synced · ")..age
-    elseif sync=="local" then state,text=sync,tr("本機 · ","Local · ")..age
+    elseif sync=="local" then state,text=sync,tr("本機已存 · ","Saved locally · ")..age
     else state,text="saved",age end
   else
     state,text="new",tr("尚未儲存","Unsaved")
@@ -654,9 +654,19 @@ end
 local function mountSave(host,signal)
   local client=js.window.client
   if not client or not client.ui or not client.ui.viewState or not host.querySelector then return end
-  local label=dom.span{}
+  local label=dom.span{class="ps-save-label"}
   local copy=dom.button{type="button",class="ps-copy-draft",hidden=true,tr("複製草稿","Copy draft")}
   local node=dom.span{class="ps-save-status",role="group",glyph("已儲存",""),glyph("待儲存",""),label}
+  if jonasWorkspaceKit and jonasWorkspaceKit.health then
+    node.setAttribute("tabindex","0")
+    local function details(e)
+      if e.target~=copy then jonasWorkspaceKit.health() end
+    end
+    node.addEventListener("click",details,{signal=signal})
+    node.addEventListener("keydown",function(e)
+      if e.target==node and (e.key=="Enter" or e.key==" ") then e.preventDefault();details(e) end
+    end,{signal=signal})
+  end
   local actions=host.querySelector(".psw-tab-actions")
   if actions then actions.prepend(node) else host.prepend(node) end
   saveStatus={node=node,label=label,copy=copy,page=client.currentName(),at=diskTime(client)}
@@ -778,7 +788,7 @@ local function mount()
       end
       -- Clipboard parsing must be ready for the browser's paste event.
       local imagesReady=pcall(function()
-        clipboard.tools=js.importFromSpace(themePath.."image-tools.js?v=measure4-"..(jonasKB.version or "2.6.33"))
+        clipboard.tools=js.importFromSpace(themePath.."image-tools.js?v=measure4-"..(jonasKB.version or "2.6.34"))
       end)
       if ctrl.signal.aborted then return end
       if not imagesReady then warn(tr("無法載入圖片與圖表工具。","Could not load image and chart tools.")) end
@@ -788,13 +798,13 @@ local function mount()
         if ctrl.signal.aborted then return end
         if win.CSS and win.CSS.highlights then
           local loaded=pcall(function()
-            local syntax=js.importFromSpace(themePath.."export.js?v=2.6.33")
+            local syntax=js.importFromSpace(themePath.."export.js?v=2.6.34")
             if not ctrl.signal.aborted then syntax.mountGroovy(win.client.editorView,ctrl.signal) end
           end)
           if not loaded and not ctrl.signal.aborted then warn(tr("Groovy 上色載入失敗。","Could not load Groovy highlighting.")) end
         end
         local loaded=pcall(function()
-          local blocks=js.importFromSpace(themePath.."block-drag.js?v=idle2-"..(jonasKB.version or "2.6.33"))
+          local blocks=js.importFromSpace(themePath.."block-drag.js?v=idle2-"..(jonasKB.version or "2.6.34"))
           if not ctrl.signal.aborted then blocks.mount(win.client,ctrl.signal,jonasKB.english) end
         end)
         if not loaded and not ctrl.signal.aborted then warn(tr("區塊拖曳工具載入失敗。","Could not load block handles.")) end
@@ -846,7 +856,11 @@ local function mount()
     pop.style.maxWidth=tostring(math.max(0,math.min(bounds.width,win.innerWidth)-16)).."px"
     pop.hidden=false
     local h=pop.offsetHeight
-    local x=math.max(bounds.left+8,math.min((rect.left+rect.right-pop.offsetWidth)/2,bounds.right-pop.offsetWidth-8))
+    local gutter=bounds.left+8
+    if content.getBoundingClientRect and win.getComputedStyle then
+      gutter=content.getBoundingClientRect().left+(tonumber((win.getComputedStyle(content).paddingLeft or ""):match("^%d+")) or 0)
+    end
+    local x=math.max(bounds.left+8,math.min(math.max(gutter,(rect.left+rect.right-pop.offsetWidth)/2),bounds.right-pop.offsetWidth-8))
     local y=rect.top-h-7
     if y<top then y=math.min(rect.bottom+7,bottom-h-5) end
     pop.style.left=tostring(math.floor(x)).."px"
@@ -934,7 +948,7 @@ end
 .ps-toggle-arrow:hover {color:var(--ui-accent-color)}
 .ps-block-grip {position:fixed;z-index:42;width:22px;height:22px;border:none;padding:0;border-radius:5px;background:transparent;color:var(--subtle-color);cursor:grab;touch-action:none;opacity:0}
 .ps-block-grip::before {content:"";display:block;margin:auto;width:10px;height:15px;background:radial-gradient(circle,currentColor 1.4px,transparent 1.6px) 0 0/5px 5px}
-.ps-block-grip.ps-active {opacity:1;background:#8595a829;color:var(--root-color)}
+.ps-block-grip.ps-active {z-index:55;opacity:1;background:#8595a829;color:var(--root-color)}
 .ps-moving .ps-block-grip {cursor:grabbing}
 .ps-block-drop {position:fixed;z-index:56;pointer-events:none;height:3px;border-radius:3px;background:var(--ui-accent-color,#3970dd)}
 .ps-block-drop::before {content:"";display:block;width:8px;height:8px;border-radius:50%;background:inherit;transform:translateY(-2.5px)}
@@ -1069,7 +1083,7 @@ dialog.ps-chart-sort section {height:auto;max-height:38dvh}
 .ps-write-row > button:is([title="行內程式碼"],[title="Inline code"]) { font:600 12px monospace; letter-spacing:-1px; }
 .ps-write-row > button:is(:is([title="復原"],[title="Undo"]),:is([title="重做"],[title="Redo"]),:is([title="插入連結"],[title="Insert link"])),.ps-write-more > button { font-size:18px; line-height:1; }
 .ps-write-row > button svg { display:block; width:16px; height:16px; fill:none; stroke:currentColor; stroke-width:1.8; stroke-linecap:round; stroke-linejoin:round; margin:auto; }
-body:has(.ps-write-menu:popover-open) .ps-write-pop { display:none; }
+body:has(.ps-write-pop:not([hidden])) .sb-selection-bubble,body:has(.ps-write-menu:popover-open) .ps-write-pop { display:none; }
 .ps-write-more > button[title] { font-size:0; }
 .ps-write-more > button::before { content:""; display:inline-block; width:3px; height:3px; border-radius:50%; background:currentColor; box-shadow:-5px 0,5px 0; }
 .ps-write-paragraph, .ps-write-insert { margin-inline-end:4px; }
@@ -1142,4 +1156,37 @@ body:has(.pge-menu:not([hidden])) :is(.ps-write-pop,.sb-selection-bubble) {displ
 .psw-article [data-ps-callout=caution] {--hue:#d95452}
 @media print {body:has(.pge-menu:not([hidden])) :is(.ps-write-pop,.sb-selection-bubble) {display:none!important}
 .pge-menu,.pge-outline,.pge-form {display:none!important}}
+.ps-save-status[tabindex] {cursor:pointer;border-radius:6px}
+.ps-save-status[tabindex]:hover,.pge-menu button:focus-visible {background:color-mix(in srgb,currentColor 10%,transparent)}
+.ps-save-status:focus-visible,.pge-menu button:focus-visible,.pge-outline button:focus-visible {outline:2px solid var(--ui-accent-color);outline-offset:-2px}
+.pge-menu button {min-width:30px;min-height:32px}
+.pge-menu .pge-delete {border-inline-start:1px solid var(--ui-surface-border-color);margin-inline-start:4px;color:light-dark(#ae3030,#ff9d93)}
+.pge-notice:not([hidden]) {position:fixed;z-index:10060;left:50%;bottom:max(76px,12vh);transform:translateX(-50%);background:var(--root-color);color:var(--root-background-color);border-radius:10px;padding:6px 14px;display:flex;gap:14px;align-items:center;font:14px system-ui;white-space:nowrap}
+.pge-notice button {background:transparent;color:inherit;border:0;text-decoration:underline;cursor:pointer;padding:8px}
+.psw-tabs .psw-chip button:last-child {min-width:26px}
+.pge-switcher>div {display:flex;align-items:center}
+.pge-switcher>div button {min-height:44px;min-width:44px}
+.pge-switcher>div button:first-child {flex:1;text-align:start;overflow-wrap:anywhere}
+.pge-switcher [aria-current=page] {color:var(--ui-accent-color);font-weight:700}
+@media (max-width:700px) {
+  .ps-writing>.psw-tabs.psw-row {padding:0 4px;gap:1px}
+  .ps-writing>.psw-tabs.psw-row .psw-tab-list {flex:1 1 65px;min-width:56px;overflow:hidden}
+  .ps-writing .psw-chip:not([aria-current]),.ps-writing .psw-chip[aria-current] button:last-child {display:none}
+  .ps-writing .psw-chip[aria-current] {max-width:100%;width:100%;padding:0}
+  .psw-tabs .psw-chip[aria-current] button:first-child {min-width:0;text-align:start;max-width:100%;padding-inline:6px}
+  .psw-chip[aria-current] button:first-child:after {content:"";display:inline-block;width:5px;height:5px;margin:0 0 3px 8px;border:solid currentColor;border-width:0 1px 1px 0;transform:rotate(45deg)}
+  .ps-writing .ps-save-status {padding:0;min-width:40px;min-height:44px}
+  .ps-writing .ps-save-label {position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)}
+  .ps-writing .ps-save-status:is([data-state=error],[data-state=conflict],[data-state=unknown],[data-state=offline]) .ps-save-label {position:static;width:auto;height:auto;clip-path:none}
+  .ps-writing .psw-tabs:has(.ps-copy-draft:not([hidden])) {flex-wrap:wrap}
+  .ps-writing .psw-tabs:has(.ps-copy-draft:not([hidden])) .psw-tab-actions {flex-basis:100%;justify-content:space-between}
+  .ps-writing .psw-tab-actions>button:last-child {font-size:0!important;width:44px}
+  .ps-writing .psw-tab-actions>button:last-child::after {content:"";width:16px;height:16px;transform:none;border:0;margin:0;background:linear-gradient(currentColor,currentColor) 0 3px/16px 1.5px no-repeat,linear-gradient(currentColor,currentColor) 0 8px/12px 1.5px no-repeat,linear-gradient(currentColor,currentColor) 0 13px/8px 1.5px no-repeat}
+  .ps-writing>.ps-write-row {padding-block:0;justify-content:space-evenly}
+  .pge-outline:not([hidden]),.pge-switcher[open] {position:fixed;inset:auto 8px max(64px,env(safe-area-inset-bottom));width:auto;max-width:none;max-height:46dvh;overflow:auto;border-radius:16px;padding:10px;margin:0;box-shadow:0 -4px 32px #0003}
+  .pge-outline:not([hidden]) {z-index:120;overscroll-behavior:contain}
+  .pge-outline button,.pge-menu button {min-height:44px}
+  .pge-outline button:first-child {position:sticky;top:0;background:var(--panel-background-color);text-align:center;color:var(--ui-accent-color)}
+  .pge-menu:not([hidden]) {max-width:calc(100vw - 22px)}
+}
 ```

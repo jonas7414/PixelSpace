@@ -266,7 +266,7 @@ if event and event.listen then
     if not saved or not e then return end
     local name=type(e.data)=="table" and e.data[2] and e.data[2].name or e.data
     if name~=saved.page then return end
-    local tools=js.importFromSpace("Library/Jonas/CorgiSpace/export.js?v=2.6.33")
+    local tools=js.importFromSpace("Library/Jonas/CorgiSpace/export.js?v=2.6.34")
     tools.syncSaved(js.window.client,saved.page,saved.text,function()
       return shareRender(saved.page,saved.text)
     end,app.english)
@@ -280,7 +280,7 @@ function app.shareNote()
   end
   local source=editor.getText()
   local ok=pcall(function()
-    local tools=js.importFromSpace("Library/Jonas/CorgiSpace/export.js?v=2.6.33")
+    local tools=js.importFromSpace("Library/Jonas/CorgiSpace/export.js?v=2.6.34")
     local canShare,data=pcall(shareRender,page,source)
     if not canShare then data={} end
     if page~=editor.getCurrentPage() or source~=editor.getText() then return flash(tr("筆記已變更，請重試。","Note changed. Try again.")) end
@@ -311,7 +311,7 @@ function app.exportNote()
   local ok=pcall(function()
     local source=editor.getText()
     local base="Library/Jonas/CorgiSpace/"
-    local tools=js.importFromSpace(base.."export.js?v=2.6.33")
+    local tools=js.importFromSpace(base.."export.js?v=2.6.34")
     local html=markdown.markdownToHtml(exportMarkdown(source,page))
     local pele=nil
     if html:find('data-lang="mermaid"',1,true) then pele=app.flowEngine() end
@@ -333,20 +333,20 @@ function app.readMode(other)
     content.appendChild(markdown.renderToDom(text))
     local groovy=nil
     if content.querySelector('pre[data-lang="groovy" i],pre[data-lang="jenkinsfile" i],pre[data-lang="gradle" i]') then
-      local ok,mod=pcall(js.importFromSpace,"Library/Jonas/CorgiSpace/export.js?v=2.6.33")
+      local ok,mod=pcall(js.importFromSpace,"Library/Jonas/CorgiSpace/export.js?v=2.6.34")
       if ok then groovy=mod; groovy.readGroovy(content) end
     end
     if content.textContent:find("▸ ",1,true) then
-      js.importFromSpace("Library/Jonas/CorgiSpace/export.js?v=2.6.33").readToggles(content)
+      js.importFromSpace("Library/Jonas/CorgiSpace/export.js?v=2.6.34").readToggles(content)
     end
     enhance(content)
     if content.querySelector("blockquote,table") then
-      local module=js.importFromSpace("Library/Jonas/CorgiSpace/block-drag.js?v=idle2-2.6.33")
+      local module=js.importFromSpace("Library/Jonas/CorgiSpace/block-drag.js?v=idle2-2.6.34")
       module.callouts(content,text)
     end
     if content.querySelector('pre[data-lang="svg"],pre[data-lang="html-diagram"]') then
       local ok=pcall(function()
-        js.importFromSpace("Library/Jonas/CorgiSpace/export.js?v=2.6.33").readFigures(content,tr("中","en")=="en")
+        js.importFromSpace("Library/Jonas/CorgiSpace/export.js?v=2.6.34").readFigures(content,tr("中","en")=="en")
       end)
       if not ok then flash(tr("圖形載入失敗，保留原始碼。","Diagram unavailable.")) end
     end
@@ -390,7 +390,7 @@ function app.compare()
 end
 
 local function migrate(old,new)
-  for _,key in ipairs({"stars","tabs"}) do
+  for _,key in ipairs({"stars","tabs","tabPins","closedTabs"}) do
     local list=entries(key)
     local i=locate(list,old)
     if i then list[i]=new; clientStore.set(prefix..key,list) end
@@ -475,7 +475,7 @@ local function renameFolder(path)
     changed()
     return flash("未確認資料夾已完整移動，請檢查新舊路徑。")
   end
-  for _,key in ipairs({"stars","tabs"}) do
+  for _,key in ipairs({"stars","tabs","tabPins","closedTabs"}) do
     local list,dirty=entries(key),false
     for i,v in ipairs(list) do
       if v:sub(1,#path)==path then list[i]=moved(v); dirty=true end
@@ -918,13 +918,11 @@ local function projects()
   return host
 end
 local titles={projects=tr("待辦事項","Tasks"),folders=tr("資料夾","Folders"),recent=tr("最近更新","Recently updated"),heat=tr("筆記最後更新","Note activity"),timer=tr("專注計時","Focus timer")}
-local defaults={"projects","folders","recent","heat","timer"}
+local defaults={"recent","folders","projects","heat","timer"}
 local function layoutPrefs()
   local stored=clientStore.get(prefix.."layout")
-  -- A saved layout takes precedence on every viewport.
-  if not (type(stored)=="table" and type(stored.order)=="table") and
-    js and js.window and type(js.window.innerWidth)=="number" and js.window.innerWidth<=430 then
-    return {order={"recent","folders","projects","heat","timer"},hidden={}}
+  if type(stored)~="table" or type(stored.order)~="table" then
+    return {order={table.unpack(defaults)},hidden={}}
   end
   local prefs={order={},hidden={}}
   local seen={}
@@ -937,7 +935,7 @@ local function layoutPrefs()
       end
     end
   end
-  if not seen.projects then table.insert(prefs.order,1,"projects"); seen.projects=true end
+  if not seen.projects then table.insert(prefs.order,"projects"); seen.projects=true end
   for _,id in ipairs(defaults) do if not seen[id] then table.insert(prefs.order,id) end end
   return prefs
 end
@@ -967,7 +965,7 @@ function app.customize(onSaved)
   draw()
   dialog=dom.dialog{class="psw-dialog",onclose=function() dialog.remove() end,
     dom.h2{tr("自訂首頁","Customize dashboard")},list,dom.div{class="psw-row",
-      btn(tr("還原預設","Restore defaults"),function() prefs={order={"projects","folders","recent","heat","timer"},hidden={}}; draw() end),
+      btn(tr("還原預設","Restore defaults"),function() prefs={order={table.unpack(defaults)},hidden={}}; draw() end),
       btn(tr("取消","Cancel"),function() dialog.close() end),
       btn(tr("儲存","Save"),function() clientStore.set(prefix.."layout",prefs)
         dialog.close()
@@ -1349,9 +1347,16 @@ function app.layout(folders,recent,rows,nativeHome)
     end)
   end
   local parts={dom.div{class="psw-row",btn(tr("自訂首頁","Customize dashboard"),customize),dom.small{dom.text("v"..app.version)},btn(tr("工作區設定","Workspace settings"),function() app.settings(customize) end),app.languageSelect and app.languageSelect() or nil}}
+  if writableSpace() then
+    local create=btn(tr("＋ 新增筆記","+ New note"),function() app.addChild("",false) end)
+    if create.setAttribute then create.setAttribute("data-action","create") end
+    parts[1].appendChild(create)
+  end
   local pins=dom.div{class="psw-pins"}
   fillPins(pins)
-  parts[1].appendChild(btn(tr("快速搜尋","Quick find"),app.quickFind))
+  local find=btn(tr("快速搜尋","Quick find"),app.quickFind)
+  if find.setAttribute then find.setAttribute("data-action","search") end
+  parts[1].appendChild(find)
   parts[1].appendChild(pins)
   if jonasWorkspaceKit then
     if jonasWorkspaceKit.projects then
@@ -1536,7 +1541,7 @@ function app.tabs(signal)
     if jonasWorkspaceKit then
       item(tr("參考側欄 · 筆記與 PDF","Reference pane · Notes & PDF"),jonasWorkspaceKit.reference)
       item(tr("多篇問答","Research notes"),jonasWorkspaceKit.research)
-      item(tr("附件搜尋","Search attachments"),jonasWorkspaceKit.attachments)
+      item(tr("附件搜尋","Search attachments"),jonasWorkspaceKit.searchAttachments)
       if writableSpace() then item(tr("網頁剪藏","Web clip"),jonasWorkspaceKit.clip) end
       if writableSpace() then item(tr("批次歸檔","Archive folder"),jonasWorkspaceKit.archive) end
     end
@@ -1563,7 +1568,7 @@ function app.tabs(signal)
   return strip
 end
 -- One page-docked renderer per library. Keep inline widgets only for old notes.
-app.version="2.6.33"
+app.version="2.6.34"
 
 -- Keep a single progress row outside the page-top slot that SilverBullet
 -- replaces during sync. Only the currently connected anchor may render.
@@ -1979,6 +1984,8 @@ dialog.ps-export {box-sizing:border-box;width:min(410px,94vw);max-height:90dvh;p
   padding:0; border:1px solid transparent; color:var(--ui-accent-color);
   font:600 20px/1 system-ui; background:transparent; cursor:pointer;
 }
+.jfi-card > button.jfi-more {font-size:0}
+.jfi-card > button.jfi-more::before {content:"";display:inline-block;width:3px;height:3px;border-radius:50%;background:currentColor;box-shadow:-5px 0 currentColor,5px 0 currentColor}
 .jfi-card > .jfi-more { position:absolute; inset-block-start:4px; inset-inline-end:4px; z-index:1; }
 .jfi-heading > .jfi-add { border-color:var(--ui-surface-border-color); background:var(--panel-background-color); }
 .jfi-more:is(:hover,:focus-visible),.jfi-add:is(:hover,:focus-visible) { outline:1px solid var(--ui-accent-color); }

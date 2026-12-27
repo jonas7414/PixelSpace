@@ -333,7 +333,7 @@ do
   end
   js.window.innerWidth=1366
   local home=layout()
-  assert(home[2].class=="ps-projects" and home[3]=="folders" and home[4]=="recent")
+  assert(home[2]=="recent" and home[3]=="folders" and home[4].class=="ps-projects")
   local heat=home[5][3]
   assert(#heat==56 and heat[56].title==date.." · 2 篇" and heat[1].class=="psw-level-0")
   home[1][1].onclick()
@@ -348,7 +348,7 @@ do
   app.customize(); dialog[3][1].onclick(); dialog[3][2].onclick()
   assert(layout()[2]=="folders" and #layout()==5)
   app.customize(); dialog[3][1].onclick(); dialog[3][3].onclick()
-  assert(layout()[2].class=="ps-projects" and #layout()==6)
+  assert(layout()[2]=="recent" and layout()[4].class=="ps-projects" and #layout()==6)
   local intervals={}
   js.window.setInterval=function(fn,ms) assert(ms==1000); table.insert(intervals,fn);return #intervals end
   js.window.clearInterval=function(id) intervals[id]=false end

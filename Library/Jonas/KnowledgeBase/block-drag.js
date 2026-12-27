@@ -249,10 +249,10 @@ export function mount(client,signal,english=false){
     if(drag.column!=null){
       drag.gap=null
       marker.hidden=false
-      Object.assign(marker.style,{left:(leftHalf?left:(left+right)/2)+'px',width:(right-left)/2+'px',top:top+view.lineBlockAt(items[hit].from).top+'px',height:'5px'})
+      Object.assign(marker.style,{left:(leftHalf?left:(left+right)/2)+'px',width:(right-left)/2+'px',top:top+view.lineBlockAt(items[hit].from).top+'px',height:Math.max(22,view.lineBlockAt(items[hit].to).bottom-view.lineBlockAt(items[hit].from).top)+'px',opacity:'.23'})
       return
     }
-    marker.style.height=''
+    marker.style.height='';marker.style.opacity=''
     drag.gap=lo
     const at=lo<items.length?view.lineBlockAt(items[lo].from).top:view.lineBlockAt(items.at(-1).to).bottom
     marker.style.left=left+'px'
@@ -481,6 +481,26 @@ function editing(client,v,signal,tr,get,valid){
   const tools=node('div',null,'pge-menu'),outline=node('aside',null,'pge-outline')
   tools.hidden=outline.hidden=true
   tools.setAttribute('role','toolbar')
+  tools.setAttribute('aria-label',tr('編輯操作','Editing actions'))
+  const narrow=matchMedia('(max-width:700px)')
+  let toggle
+  const notice=node('div',null,'pge-notice')
+  notice.setAttribute('role','status')
+  notice.hidden=true
+  document.body.append(notice)
+  let timer
+  function feedback(text,undoDoc){
+    if(!alive())return
+    clearTimeout(timer)
+    notice.hidden=false
+    notice.replaceChildren(node('span',text))
+    if(undoDoc)notice.append(button(tr('復原','Undo'),async()=>{
+      notice.hidden=true
+      if(!alive()||v.state.doc!==undoDoc)return warn()
+      try{await client.clientSystem.localSyscall('editor.undo',[]);if(alive())v.focus()}catch{warn()}
+    }))
+    timer=setTimeout(()=>{notice.hidden=true},undoDoc?6000:2200)
+  }
   tools.onmousedown=e=>e.preventDefault()
   document.body.append(tools,outline)
   let anchor,frame,menuDoc,mode,dialog,drag,observed
@@ -616,30 +636,34 @@ function editing(client,v,signal,tr,get,valid){
     }))
     path.focus()
   }
-  function popup(e){
+  function popup(e,keyboard=false){
     if(!alive()||v.state.selection.ranges.length!==1)return
     const doc=v.state.doc,s=v.state.selection.main
     if(!e&&s.empty)return hide()
-    const point=e?v.posAtCoords({x:e.clientX,y:e.clientY}):s.head
+    const point=e&&!keyboard?v.posAtCoords({x:e.clientX,y:e.clientY}):s.head
     if(point==null)return
     const inside=!s.empty&&point>=s.from&&point<=s.to
     const from=inside?s.from:point,to=inside?s.to:point
-    const rect=e||v.coordsAtPos(s.head)
+    const rect=keyboard?v.coordsAtPos(s.head):e||v.coordsAtPos(s.head)
     if(!rect)return
     const text=doc.sliceString(from,to)
     mode=e?'menu':'selection';menuDoc=doc
     tools.replaceChildren()
     const action=(name,fn,label)=>tools.append(button(name,()=>{
       if(!alive()||doc!==v.state.doc){hide();return warn()}
-      hide();fn()
+      hide();if(keyboard)v.focus();fn()
     },label))
     if(text){
       for(const [symbol,mark,label] of [['B','**',tr('粗體','Bold')],['I','*',tr('斜體','Italic')],['S','~~',tr('刪除線','Strike')],['<>','\x60',tr('行內程式碼','Code')]]){
         action(symbol,()=>change(doc,from,to,mark+text+mark),label)
       }
-      action(tr('複製','Copy'),()=>navigator.clipboard.writeText(text).catch(warn))
-      action(tr('複製一份','Duplicate'),()=>change(doc,to,to,'\n\n'+text))
-      action(tr('刪除','Delete'),()=>change(doc,from,to,''))
+      action(tr('複製文字','Copy text'),()=>navigator.clipboard.writeText(text).then(()=>feedback(tr('已複製文字','Copied'))).catch(warn))
+      action(tr('建立副本','Duplicate'),()=>change(doc,to,to,'\n\n'+text))
+      action(tr('刪除','Delete'),()=>{
+        change(doc,from,to,'')
+        feedback(tr('已刪除選取內容','Selection deleted'),v.state.doc)
+      })
+      tools.lastChild.className='pge-delete'
     }
     if(e){
       const i=valid()?get().findIndex(x=>x.from<=point&&point<=x.to):-1
@@ -660,9 +684,32 @@ function editing(client,v,signal,tr,get,valid){
       action(tr('側邊大綱','Outline'),toggleOutline)
     }
     tools.hidden=false
-    tools.style.left=Math.max(4,Math.min(innerWidth-tools.offsetWidth-6,e?e.clientX:Math.max(rect.left-tools.offsetWidth/2,v.contentDOM.getBoundingClientRect().left+parseFloat(getComputedStyle(v.contentDOM).paddingLeft))))+'px'
-    tools.style.top=Math.max(4,Math.min(innerHeight-tools.offsetHeight-6,e?e.clientY:rect.top-tools.offsetHeight-7))+'px'
+    for(const b of tools.children)b.tabIndex=keyboard?-1:0
+    const x=keyboard?rect.left:e?e.clientX:null
+    const y=keyboard?rect.bottom+4:e?e.clientY+8:null
+    tools.style.left=Math.max(4,Math.min(innerWidth-tools.offsetWidth-6,x??Math.max(rect.left-tools.offsetWidth/2,v.contentDOM.getBoundingClientRect().left+parseFloat(getComputedStyle(v.contentDOM).paddingLeft))))+'px'
+    tools.style.top=Math.max(4,Math.min(innerHeight-tools.offsetHeight-6,y??rect.top-tools.offsetHeight-7))+'px'
+    if(keyboard){
+      tools.firstElementChild.tabIndex=0
+      tools.firstElementChild.focus({preventScroll:true})
+    }
   }
+  on(tools,'keydown',e=>{
+    const buttons=Array.from(tools.children)
+    const i=buttons.indexOf(e.target)
+    if(i<0)return
+    const move={ArrowRight:i+1,ArrowDown:i+1,ArrowLeft:i-1,ArrowUp:i-1,Home:0,End:buttons.length-1}
+    if(e.key==='Tab'){hide();v.focus();return}
+    if(!Object.hasOwn(move,e.key))return
+    e.preventDefault();e.stopPropagation()
+    const next=buttons[(move[e.key]+buttons.length)%buttons.length]
+    e.target.tabIndex=-1;next.tabIndex=0;next.focus()
+  })
+  on(v.contentDOM,'keydown',e=>{
+    if(e.key!=='ContextMenu'&&!(e.shiftKey&&e.key==='F10'))return
+    if(!alive()||v.state.selection.ranges.length!==1)return
+    e.preventDefault();e.stopPropagation();popup(e,true)
+  },true)
   on(v.contentDOM,'contextmenu',e=>{
     if(e.shiftKey||e.target.closest('a,button,input,textarea,video,img,[contenteditable=false]'))return
     e.preventDefault();popup(e)
@@ -677,7 +724,16 @@ function editing(client,v,signal,tr,get,valid){
   on(v.scrollDOM,'scroll',hide)
   on(window,'resize',hide)
   on(window,'blur',hide)
-  on(document,'keydown',e=>{if(e.key==='Escape')hide()},true)
+  on(document,'keydown',e=>{
+    if(e.key!=='Escape'||dialog?.open)return
+    if(mode){
+      const focused=tools.contains(document.activeElement)
+      hide()
+      if(focused){e.preventDefault();e.stopPropagation();v.focus()}
+    }else if(!outline.hidden&&(narrow.matches||outline.contains(e.target))){
+      toggleOutline();v.focus()
+    }
+  },true)
 
   function redraw(){
     if(outline.hidden||!valid())return
@@ -691,6 +747,7 @@ function editing(client,v,signal,tr,get,valid){
         if(!h)continue
         const b=button(h[2],()=>{
           if(alive()&&v.state.doc===doc){
+            if(narrow.matches)toggleOutline()
             v.dispatch({selection:{anchor:item.from},scrollIntoView:true})
             v.focus()
           }
@@ -711,11 +768,17 @@ function editing(client,v,signal,tr,get,valid){
   }
   function toggleOutline(){
     outline.hidden=!outline.hidden
-    if(outline.hidden)outlines.delete(space)
+    toggle?.setAttribute('aria-expanded',String(!outline.hidden))
+    if(outline.hidden||narrow.matches)outlines.delete(space)
     else outlines.add(space)
     redraw()
+    if(!outline.hidden&&narrow.matches)outline.querySelector('button')?.focus({preventScroll:true})
   }
-  if(outlines.has(space))toggleOutline()
+  if(!narrow.matches&&outlines.has(space))toggleOutline()
+  on(narrow,'change',()=>{if(!outline.hidden)toggleOutline()})
+  on(document,'pointerdown',e=>{
+    if(narrow.matches&&!outline.hidden&&!outline.contains(e.target)&&!toggle?.contains(e.target))toggleOutline()
+  },true)
   on(v.scrollDOM,'scroll',()=>{
     if(!outline.hidden&&!frame)frame=requestAnimationFrame(()=>{frame=0;redraw()})
   })
@@ -723,9 +786,33 @@ function editing(client,v,signal,tr,get,valid){
   const cache=positions.get(space)||new Map()
   positions.set(space,cache)
   if(tabs){
-    const toggle=button('☷',toggleOutline,tr('側邊大綱','Outline'))
+    toggle=button('☷',toggleOutline,tr('側邊大綱','Outline'))
     toggle.className='pge-toggle'
+    toggle.setAttribute('aria-expanded',String(!outline.hidden))
     tabs.before(toggle)
+    // On small screens the current chip doubles as a tab switcher.
+    on(tabs,'click',e=>{
+      if(!narrow.matches||!e.isTrusted||!e.target.closest('[aria-current="page"] button:first-child'))return
+      e.stopPropagation();e.preventDefault()
+      const d=form(tr('開啟的頁籤','Open tabs'))
+      d.classList.add('pge-switcher')
+      for(const chip of tabs.querySelectorAll('[data-note]')){
+        const row=node('div')
+        const name=chip.dataset.note.slice(0,-3)
+        const open=button(name,()=>{
+          d.close()
+          if(chip.isConnected&&alive())chip.firstElementChild.click()
+        })
+        if(name===page)open.setAttribute('aria-current','page')
+        row.append(open,button('×',()=>{
+          if(!chip.isConnected||!alive())return
+          if(name===page)d.close()
+          chip.lastElementChild.click()
+          row.remove()
+        },tr('關閉 ','Close ')+name))
+        d.append(row)
+      }
+    },true)
     signal.addEventListener('abort',()=>toggle.remove(),{once:true})
     on(tabs,'click',e=>{
       const tab=e.target.closest('[data-note]')
@@ -796,7 +883,7 @@ function editing(client,v,signal,tr,get,valid){
   }
   signal.addEventListener('abort',()=>{
     cancelAnimationFrame(frame)
-    tools.remove();outline.remove();dialog?.remove()
+    clearTimeout(timer);notice.remove();tools.remove();outline.remove();dialog?.remove()
   },{once:true})
   return {anchor:i=>{anchor={doc:v.state.doc,i}},select,range,pair,refresh:()=>{
     if(menuDoc&&menuDoc!==v.state.doc)hide()

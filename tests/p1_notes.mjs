@@ -174,7 +174,9 @@ async function exercise(ctx,url,space,pack){
         if(name==='more'){
           assert.equal(await panel.locator('button[title="匯出 PDF 或 HTML"]').count(),1)
           assert.equal(await panel.locator('button[title="限時分享"]').count(),1)
-          if(width===320)await panel.locator('button.ps-tight').first().waitFor()
+          for(const label of ['粗體','斜體','插入連結','刪除線','螢光標記','行內程式碼']){
+            await panel.locator('button[title="'+label+'"]').waitFor()
+          }
         }
         if(name==='more'&&width<=390){
           for(const [title,selector] of [['限時分享','dialog.ps-share'],['匯出 PDF 或 HTML','dialog.ps-export:not(.ps-share)']]){

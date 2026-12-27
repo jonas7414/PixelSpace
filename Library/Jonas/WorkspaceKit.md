@@ -267,7 +267,7 @@ event.listen{name="service-worker:file-sync-complete",run=function() if state=="
 event.listen{name="service-worker:space-sync-complete",run=function() change("done") end}
 event.listen{name="service-worker:sync-error",run=function() change("error") end}
 local function openDatabase(projectsOnly)
-  local ok,tools=pcall(js.importFromSpace,"Library/Jonas/database-studio.js?v=2.6.33-pages2")
+  local ok,tools=pcall(js.importFromSpace,"Library/Jonas/database-studio.js?v=2.6.34-pages2")
   if not ok or not tools or not tools.open then
     editor.flashNotification(tr("無法載入資料庫，請重新整理。","Could not load Database Studio."),"warning")
     return
@@ -311,9 +311,9 @@ end
 function kit.reference() desk("reference") end
 function kit.research() desk("research") end
 function kit.clip() desk("clip") end
-function kit.attachments() desk("attachments") end
+function kit.searchAttachments() desk("attachments") end
 command.define{name="Workspace: Web clip",run=kit.clip}
-command.define{name="Workspace: Search attachments",run=kit.attachments}
+command.define{name="Workspace: Search attachments",run=kit.searchAttachments}
 function kit.archive() desk("archive") end
 command.define{name="Workspace: Reference pane",run=kit.reference}
 command.define{name="Workspace: Research notes",run=kit.research}
@@ -568,5 +568,25 @@ dialog.jsd::backdrop { background:#0005; }
   .psw-layout-root .pt-top { flex-wrap:wrap; }
   .psw-layout-root .pt-actions { flex-wrap:wrap; }
   .psw-layout-root > .psw-row:first-child .jwk-btn { flex:1 1 auto; }
+}
+
+/* Keep recent work within reach. Saved section order stays in the DOM. */
+:is(.jkb-dashboard,.corgispace-dashboard):has(> .psw-layout-root) {
+  display:flex;flex-direction:column;min-width:0;
+}
+.jkb-dashboard > .jkb-summary-row,.corgispace-dashboard > .corgispace-hero {order:2;margin-top:20px}
+.psw-layout-root > .psw-row:first-child {padding-block:8px;gap:7px}
+.psw-layout-root > .psw-row:first-child > small:not(.jwk-status) {display:none}
+.psw-layout-root > .psw-row:first-child > select {margin-left:0}
+.psw-layout-root > .psw-row:first-child > button[data-action="create"] {
+  background:var(--ui-accent-color);color:var(--ui-accent-contrast-color);border-color:transparent
+}
+@media (max-width:700px) {
+  :is(.jkb-dashboard,.corgispace-dashboard) > .psw-layout-root {order:-1}
+  .psw-layout-root > .psw-row:first-child {display:grid;grid-template-columns:1fr 1fr;gap:6px}
+  .psw-layout-root > .psw-row:first-child > :is(button,select,.jwk-btn) {margin:0;min-width:0;min-height:40px}
+  .psw-layout-root > .psw-row:first-child > :is(button,select) {font-size:13px}
+  .psw-layout-root > .psw-row:first-child > [data-action] {order:-1}
+  .psw-layout-root > .psw-row:first-child > .jwk-status {grid-column:1/-1}
 }
 ```
