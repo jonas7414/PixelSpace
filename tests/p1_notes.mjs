@@ -14,7 +14,9 @@ import {checkBlocks} from './block_drag.mjs'
 
 const minimal=process.env.HUB_TEST==='minimal'
 const continuity=process.env.HUB_TEST==='continuity'
-const hub=continuity?await import('./continuity_ui.mjs'):
+const planner=process.env.HUB_TEST==='planner'
+const hub=planner?await import('./productivity.mjs'):
+  continuity?await import('./continuity_ui.mjs'):
   process.env.HUB_TEST==='documents'?await import('./documents.mjs'):
   process.env.HUB_TEST==='safety'?await import('./safety.mjs'):
   process.env.HUB_TEST==='intake'?await import('./intake.mjs'):
@@ -28,7 +30,7 @@ async function freePort(){
   await new Promise(resolve=>listener.close(resolve))
   return port
 }
-const port=Number(process.env.TEST_PORT||(minimal||continuity||process.env.HUB_TEST==='safety'?await freePort():19739))
+const port=Number(process.env.TEST_PORT||(minimal||continuity||planner||process.env.HUB_TEST==='safety'?await freePort():19739))
 const rounds=Number(process.env.P1_RECONNECTS||0)
 assert(Number.isSafeInteger(rounds)&&rounds>=0,'expected a nonnegative repeat count')
 const exe=process.env.SB_BIN||'silverbullet', password=randomUUID()

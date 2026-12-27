@@ -19,6 +19,9 @@ files:
 - share-center.js
 - continuity.js
 - dual-window.js
+- planner.js
+- reminders.js
+- inbox-organizer.js
 - CorgiSpace/projects.js
 - CorgiSpace/note-tools.js
 - today.js

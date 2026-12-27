@@ -1963,6 +1963,8 @@ function app.tabs(signal,currentMount)
     item(tr("閱讀","Read"),app.readMode)
     if jonasWorkspaceKit then
       if jonasWorkspaceKit.today then item(tr("今日總覽","Today"),jonasWorkspaceKit.today) end
+      if jonasWorkspaceKit.calendar then item(tr("統一行事曆","Calendar"),jonasWorkspaceKit.calendar) end
+      if writableSpace() and jonasWorkspaceKit.organize then item(tr("整理收件匣","Organize inbox"),jonasWorkspaceKit.organize) end
       if writableSpace() and jonasWorkspaceKit.inbox then item(tr("快速收件匣","Quick inbox"),jonasWorkspaceKit.inbox) end
       if jonasWorkspaceKit.continuity then item(tr("接續工作區","Continue workspace"),jonasWorkspaceKit.continuity) end
       if writableSpace() and jonasWorkspaceKit.dual then item(tr("雙視窗編輯","Dual window"),jonasWorkspaceKit.dual) end

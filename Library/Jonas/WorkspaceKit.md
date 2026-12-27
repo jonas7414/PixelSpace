@@ -89,6 +89,14 @@ local function change(s)
 end
 local function connect()
   doc.dispatchEvent(js.new(win.Event,"jwk-stop"))
+  -- No task reads or notification prompts unless explicitly enabled.
+  pcall(function()
+    local owner=win.client.bootConfig.shareOwnerId
+    local base=js.new(win.URL,doc.baseURI).pathname
+    if owner and win.localStorage.getItem("ps.reminders:"..base..owner) then
+      kit.reminders(false)
+    end
+  end)
   local ctrl=js.new(win.AbortController)
   doc.addEventListener("jwk-stop",function() ctrl.abort() end,{once=true})
   win.addEventListener("online",paint,{signal=ctrl.signal})
@@ -334,7 +342,7 @@ local function hub(health)
   end
   tools.openHub(win.client,tr("中","en")=="en",health,include,pagesWithTag,attachments,openPDF)
 end
--- Read all three task sources only on request. The existing boards own edits.
+-- Read on request or at an opted-in reminder time. The existing boards own edits.
 local function markdownTasks()
   local tasks=query[[
     from t = index.tasks()
@@ -358,6 +366,39 @@ function kit.today()
     editor.navigate({path="",scrollTop=0})
   end)
 end
+local function plan(mode,show)
+  local ok=pcall(function()
+    local client,en=win.client,tr("中","en")=="en"
+    if mode=="organize" then
+      local active=doc.documentElement.getAttribute("data-sb-theme") or ""
+      local pack=active:find("CorgiSpace",1,true) and "CorgiSpace" or "KnowledgeBase"
+      local guard=js.importFromSpace("Library/Jonas/"..pack.."/export.js?v=2.6.39")
+      local tool=js.importFromSpace("Library/Jonas/inbox-organizer.js?v=1")
+      local app=pack=="CorgiSpace" and corgiSpace or jonasKB
+      local board=js.importFromSpace("Library/Jonas/"..pack.."/projects.js?v="..app.version.."-3")
+      tool.openOrganizer(client,en,guard.checkSharePaths,board.parseBoard)
+      return
+    end
+    local today=js.importFromSpace("Library/Jonas/today.js?v=1")
+    if mode=="reminders" then
+      local tool=js.importFromSpace("Library/Jonas/reminders.js?v=1")
+      tool.reminders(client,en,today.collectToday,markdownTasks,show)
+    else
+      local tool=js.importFromSpace("Library/Jonas/planner.js?v=1")
+      local prefix=config.get("journal.enabled",true) and config.get("journal.prefix","Journal/") or ""
+      tool.openPlanner(client,en,today.collectToday,markdownTasks,function()
+        editor.navigate({path="",scrollTop=0})
+      end,function() kit.reminders(true) end,prefix)
+    end
+  end)
+  if not ok and show then editor.flashNotification(tr("請檢查工作區工具、權限與連線。","Check workspace tools, permissions and connection."),"warning") end
+end
+function kit.calendar() plan("calendar",true) end
+function kit.reminders(show) plan("reminders",show) end
+function kit.organize() plan("organize",true) end
+command.define{name="Workspace: Calendar",run=kit.calendar}
+command.define{name="Workspace: Task reminders",requireMode="rw",run=function() kit.reminders(true) end}
+command.define{name="Workspace: Organize inbox",requireMode="rw",run=kit.organize}
 local function inbox(draft)
   local client=win.client
   if client.isReadOnlyMode() then error(tr("唯讀工作區","Read-only space")) end
