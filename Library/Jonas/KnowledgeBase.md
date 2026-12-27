@@ -17,6 +17,8 @@ files:
 - KnowledgeBase/export.js
 - offline-center.js
 - share-center.js
+- continuity.js
+- dual-window.js
 - KnowledgeBase/projects.js
 - KnowledgeBase/note-tools.js
 - today.js

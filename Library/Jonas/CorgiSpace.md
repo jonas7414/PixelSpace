@@ -17,6 +17,8 @@ files:
 - CorgiSpace/export.js
 - offline-center.js
 - share-center.js
+- continuity.js
+- dual-window.js
 - CorgiSpace/projects.js
 - CorgiSpace/note-tools.js
 - today.js

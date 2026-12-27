@@ -1339,6 +1339,9 @@ function app.settings(customize,initial)
       panel.appendChild(dom.div{class="psw-row",
         btn(tr("統一搜尋","Unified search"),function() launch(app.quickFind) end),
         btn(tr("同步與版本","Sync & history"),function() launch(jonasWorkspaceKit.health) end)})
+      if jonasWorkspaceKit.continuity then
+        panel.appendChild(btn(tr("接續工作區","Continue workspace"),function() launch(jonasWorkspaceKit.continuity) end))
+      end
     end
   end
   local function appearance()
@@ -1961,6 +1964,8 @@ function app.tabs(signal,currentMount)
     if jonasWorkspaceKit then
       if jonasWorkspaceKit.today then item(tr("今日總覽","Today"),jonasWorkspaceKit.today) end
       if writableSpace() and jonasWorkspaceKit.inbox then item(tr("快速收件匣","Quick inbox"),jonasWorkspaceKit.inbox) end
+      if jonasWorkspaceKit.continuity then item(tr("接續工作區","Continue workspace"),jonasWorkspaceKit.continuity) end
+      if writableSpace() and jonasWorkspaceKit.dual then item(tr("雙視窗編輯","Dual window"),jonasWorkspaceKit.dual) end
       item(tr("參考側欄 · 筆記與 PDF","Reference pane · Notes & PDF"),jonasWorkspaceKit.reference)
       item(tr("多篇問答","Research notes"),jonasWorkspaceKit.research)
       item(tr("附件搜尋","Search attachments"),jonasWorkspaceKit.searchAttachments)

@@ -419,16 +419,23 @@ command.define{name="Workspace: Research notes",run=kit.research}
 command.define{name="Workspace: Archive folder",requireMode="rw",run=kit.archive}
 function kit.search() hub(false) end
 function kit.health() hub(true) end
-local function safety(moduleName,action)
+local function workspaceTool(moduleName,action,pack)
   local ok,tools=pcall(js.importFromSpace,"Library/Jonas/"..moduleName..".js?v=safety1")
   if ok and tools and tools[action] then
-    local opened=pcall(tools[action],win.client,tr("中","en")=="en")
+    local opened=pcall(tools[action],win.client,tr("中","en")=="en",pack)
     if opened then return end
   end
   editor.flashNotification(tr("無法開啟，請確認工作區工具已更新。","Unable to open. Check Workspace Kit updates."),"warning")
 end
-command.define{name="Workspace: Offline center",run=function() safety("offline-center","openOffline") end}
-command.define{name="Workspace: My shares",run=function() safety("share-center","openShares") end}
+command.define{name="Workspace: Offline center",run=function() workspaceTool("offline-center","openOffline") end}
+command.define{name="Workspace: My shares",run=function() workspaceTool("share-center","openShares") end}
+function kit.continuity()
+  local active=doc.documentElement.getAttribute("data-sb-theme") or ""
+  workspaceTool("continuity","openContinuity",active:find("CorgiSpace",1,true) and "CorgiSpace" or "KnowledgeBase")
+end
+function kit.dual() workspaceTool("dual-window","openDual") end
+command.define{name="Workspace: Continue workspace",run=kit.continuity}
+command.define{name="Workspace: Dual window",requireMode="rw",run=kit.dual}
 command.define{name="Workspace: Archive recovery",run=function() desk("recovery") end}
 command.define{name="Workspace: Review trash",requireMode="rw",run=function()
   local active=doc.documentElement.getAttribute("data-sb-theme") or ""

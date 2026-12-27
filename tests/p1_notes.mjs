@@ -13,7 +13,9 @@ import {installHomeProbe,readHomeProbe} from './home_probe.mjs'
 import {checkBlocks} from './block_drag.mjs'
 
 const minimal=process.env.HUB_TEST==='minimal'
-const hub=process.env.HUB_TEST==='safety'?await import('./safety.mjs'):
+const continuity=process.env.HUB_TEST==='continuity'
+const hub=continuity?await import('./continuity_ui.mjs'):
+  process.env.HUB_TEST==='safety'?await import('./safety.mjs'):
   process.env.HUB_TEST==='intake'?await import('./intake.mjs'):
   minimal?await import('./minimal_ui.mjs'):
   process.env.HUB_TEST==='heading'?await import('./dashboard_heading.mjs'):process.env.HUB_TEST==='4'?await import('./gestures.mjs'):process.env.HUB_TEST==='3'?await import('./phase3.mjs'):process.env.HUB_TEST==='2'?await import('./study_desk.mjs'):process.env.HUB_TEST==='1'?await import('./workspace_hub.mjs'):null
@@ -25,7 +27,7 @@ async function freePort(){
   await new Promise(resolve=>listener.close(resolve))
   return port
 }
-const port=Number(process.env.TEST_PORT||(minimal||process.env.HUB_TEST==='safety'?await freePort():19739))
+const port=Number(process.env.TEST_PORT||(minimal||continuity||process.env.HUB_TEST==='safety'?await freePort():19739))
 const rounds=Number(process.env.P1_RECONNECTS||0)
 assert(Number.isSafeInteger(rounds)&&rounds>=0,'expected a nonnegative repeat count')
 const exe=process.env.SB_BIN||'silverbullet', password=randomUUID()
@@ -70,7 +72,7 @@ function prepare(){
       fs.mkdirSync(path.join(root,'Databases/Example'),{recursive:true})
       hub.addHubFixtures(write,pack,fence,root)
     }
-    write('Test.md','Sample '+i+'\n')
+    write('Test.md','Sample '+i+'\n'+(continuity?'Scroll with the cursor at the top.\n\n'.repeat(360):''))
     write('Other.md','Temporary\n')
     write('Long.md','## Heading\n\nA paragraph with **bold**.\n\n- item\n\n'.repeat(2200))
     fs.mkdirSync(path.join(root,'附件'))
@@ -150,7 +152,20 @@ async function exercise(ctx,url,space,pack){
       if(offline)for(const s of sockets)s.destroy()
       await ctx.setOffline(offline)
     }
-    await hub.checkHub(p,open,pack,{write,persisted,offlineEdit,setOffline})
+    async function secondDevice(run){
+      const device=await browser.newContext({viewport:{width:390,height:844}})
+      try{
+        const page=await device.newPage()
+        page.on('pageerror',e=>errors.push(e.message.slice(0,180)))
+        const login=await page.request.post(url+'/.dashboard/api/login',{data:{username:'lab',password}})
+        assert(login.ok())
+        await page.goto(url+space.binding.prefix.replace(/\/$/,'')+'/Other')
+        await page.waitForFunction(()=>window.client?.fullIndexCompleted&&client.currentName()==='Other'&&
+          document.querySelector('.ps-save-status'),null,{timeout:60000})
+        await run(page)
+      }finally{await device.close()}
+    }
+    await hub.checkHub(p,open,pack,{write,persisted,offlineEdit,setOffline,secondDevice})
     assert.deepEqual(errors,[])
     return
   }
