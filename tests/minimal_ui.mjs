@@ -29,6 +29,28 @@ async function within(p,selector){
   }).map(el=>el.className))
   assert.deepEqual(bad,[],selector+' overflows: '+bad.join(', '))
 }
+// Compare the usable title bar edges, not the outer strip that also spans the docks.
+async function checkTop(p,label,dashboard=false){
+  const edges=await p.evaluate(home=>{
+    const bounds=(el,padded)=>{
+      const rect=el.getBoundingClientRect()
+      const style=getComputedStyle(el)
+      return [rect.left+(padded?parseFloat(style.paddingLeft):0),
+        rect.right-(padded?parseFloat(style.paddingRight):0)]
+    }
+    const top=document.querySelector('#sb-top .main .inner .wrapper')
+    const body=home?document.querySelector('#sb-editor .sb-page-slot :is(.jkb-dashboard,.corgispace-dashboard)'):
+      client.editorView.contentDOM
+    const title=document.querySelector('#sb-current-page')
+    return {width:innerWidth,top:bounds(top,true),body:bounds(body,!home),title:title.clientWidth}
+  },dashboard)
+  assert(edges.title>0,label+' title is hidden')
+  for(const i of [0,1]){
+    assert(Math.abs(edges.top[i]-edges.body[i])<=2,label+' misaligned '+JSON.stringify(edges))
+  }
+  console.log('Aligned',label,edges.width,edges.top)
+}
+
 async function checkButtons(p,pack,width){
   const home=p.locator('.psm-home')
   const nav=home.locator('.psm-nav'),toggle=home.locator('.psm-toggle:visible')
@@ -165,6 +187,11 @@ export async function checkHub(p,open,pack,{write,persisted,offlineEdit}){
     await classic.locator('.jfi').waitFor()
     assert.equal(await home.count(),0)
     await shot(p,pack,'original')
+    for(const width of [1366,1920,1060,801,800,390,320]){
+      await p.setViewportSize({width,height:850})
+      await checkTop(p,pack+' classic home',true)
+    }
+    await p.setViewportSize({width:1366,height:850})
     await put('stars',stars)
     await put('layout',layout)
     await put('tools.v1',tools)
@@ -220,6 +247,7 @@ export async function checkHub(p,open,pack,{write,persisted,offlineEdit}){
       for(const width of [1366,390,320]){
         await p.setViewportSize({width,height:width===320?700:844})
         await within(p,'.psm-home, .psm-recent, .psm-recent .psm-note')
+        await checkTop(p,pack+' minimal '+theme,true)
         await shot(p,pack,theme+'-'+width)
         if(width<=390&&theme==='Light')await checkButtons(p,pack,width)
       }
@@ -254,15 +282,43 @@ export async function checkHub(p,open,pack,{write,persisted,offlineEdit}){
     await focus.waitFor()
     const toolbar=p.locator('.ps-writing > .ps-write-row')
     await toolbar.waitFor()
+    await checkTop(p,pack+' editor')
     await shot(p,pack,'editor')
     await focus.click()
     await toolbar.waitFor({state:'hidden'})
     await p.locator('.psm-focus[aria-pressed=true]').waitFor()
     await status.waitFor()
+    await checkTop(p,pack+' focus')
     await shot(p,pack,'focus')
     await focus.click()
     await p.locator('.psm-focus[aria-pressed=false]').waitFor()
     await toolbar.waitFor()
+    await checkTop(p,pack+' exit focus')
+    const attr=pixel?'data-pixelspace-width':'data-corgispace-width'
+    const prior=await p.locator('html').getAttribute(attr)
+    try{
+      for(const mode of ['wide','narrow']){
+        await p.evaluate(([key,value])=>document.documentElement.setAttribute(key,value),[attr,mode])
+        await checkTop(p,pack+' '+mode)
+      }
+    }finally{
+      await p.evaluate(([key,value])=>{
+        if(value===null)document.documentElement.removeAttribute(key)
+        else document.documentElement.setAttribute(key,value)
+      },[attr,prior])
+    }
+    const tree=p.locator('.sb-nav-root [aria-label="Space tree actions"]').first()
+    const toggleTree=p.locator('.psw-tree-toggle').first()
+    await toggleTree.click()
+    await tree.waitFor()
+    await checkTop(p,pack+' with tree')
+    await p.setViewportSize({width:1060,height:850})
+    await tree.waitFor()
+    await checkTop(p,pack+' with tree')
+    await p.setViewportSize({width:1366,height:850})
+    await toggleTree.click()
+    await tree.waitFor({state:'hidden'})
+    await checkTop(p,pack+' tree closed')
     const marker='中文輸入測試'
     await write(marker)
     await persisted(marker)
@@ -303,6 +359,7 @@ export async function checkHub(p,open,pack,{write,persisted,offlineEdit}){
       await ime.send('Input.insertText',{text:'長文補充'})
     }finally{await ime.detach()}
     await p.waitForFunction(()=>client.editorView.state.sliceDoc(4,8)==='長文補充'&&!client.ui.viewState.unsavedChanges)
+    await checkTop(p,pack+' mobile editor')
     await shot(p,pack,'mobile-editor')
     await call(p,'editor.open','index')
     await home.waitFor()
@@ -325,6 +382,11 @@ export async function checkHub(p,open,pack,{write,persisted,offlineEdit}){
     }
     await open('Test')
     assert(!await focus.isVisible())
+    for(const width of [320,390,800,1060,1366]){
+      await p.setViewportSize({width,height:850})
+      await checkTop(p,pack+' classic editor')
+    }
+    await p.setViewportSize({width:390,height:844})
     await p.locator('.ps-writing > .ps-write-row .ps-write-more > button').waitFor()
     assert(await p.evaluate(m=>client.editorView.state.doc.toString().includes('**'+m+'**'),marker))
     console.log(pack,'long note, mobile settings, original restored with preferences and content PASS')

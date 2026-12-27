@@ -2584,7 +2584,28 @@ html[data-ps-ui=minimal] .ps-writing .psw-tabs button.psm-focus {min-width:34px}
   html[data-ps-ui=minimal] .ps-writing .psw-tabs button.psm-focus {min-width:44px;min-height:44px}
 }
 html[data-ps-ui=minimal] .ps-writing .psw-tabs .psw-chip[aria-current] {background:var(--panel-background-color);border-radius:6px;border-color:transparent}
-html[data-ps-ui=minimal] #sb-editor:has(.psm-focus[aria-pressed=true]) {--editor-width:720px}
+/* Keep the same native scrollbar gutter as the editor at phone widths.
+   The optional hamburger menu must still be able to fly out of the bar. */
+@media (max-width:600px) {
+  #sb-top .main:not(:has(.sb-actions.hamburger)) {overflow:hidden}
+}
+/* Share the active content width with Core's title bar. Keep its dock
+   spacers, scroll gutter and window control overlay in the native layout. */
+@media screen and (min-width:801px) {
+  /* Same column as the dashboard rule in WorkspaceKit. */
+  #sb-root:has(#sb-editor .sb-page-slot .corgispace-dashboard) #sb-top .main {
+    --editor-width:min(100%,clamp(1040px,84vw,1480px));
+  }
+}
+html[data-ps-ui=minimal]:has(#sb-editor .psm-focus[aria-pressed=true]) :is(#sb-editor,#sb-top .main) {
+  --editor-width:720px;
+}
+@media (max-width:1060px) {
+  /* Match the writing gutter from Editor.md unless Core needs its dock button. */
+  :where(#sb-root:has(#sb-editor[data-ps-writing])) #sb-top .main .inner .wrapper {
+    padding-inline-start:max(48px,var(--editor-padding-left,0px));
+  }
+}
 html[data-ps-ui=minimal] .ps-writing:has(.psm-focus[aria-pressed=true]) :is(.psw-tab-list,.psw-tree-toggle,.psw-add-note,.ps-write-row) {display:none}
 html[data-ps-ui=minimal] .ps-writing:has(.psm-focus[aria-pressed=true]) .psw-tabs {justify-content:flex-end}
 html[data-ps-ui=minimal] .psm-focus[aria-pressed=true] {color:var(--ui-accent-color);background:var(--panel-background-color)}
