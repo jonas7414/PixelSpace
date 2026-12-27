@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 export function addHubFixtures(write,pack,fence){
   const app=pack==='KnowledgeBase'?'jonasKB':'corgiSpace'
-  write('Library/Probe.md',fence+'space-lua\ncommand.define{name="Probe: Read",run=function() '+app+'.readMode() end}\n'+fence+'\n')
+  write('Library/Probe.md',fence+'space-lua\ncommand.define{name="Probe: Read",run=function() '+app+'.readMode() end}\ncommand.define{name="Probe: Settings",run=function() '+app+'.settings() end}\n'+fence+'\n')
   write('Source.md','# Example\n\nIncluded text\n')
 }
 export async function checkHub(p,open,pack){
@@ -32,18 +32,41 @@ export async function checkHub(p,open,pack){
   const action=name=>p.locator('.pge-menu').getByRole('button',{name,exact:true}).click()
   const form=p.locator('.pge-form')
   await set('One\n\nTwo\n\nThree')
-  for(const reducedMotion of ['no-preference','reduce']){
+  let previous='standard'
+  for(const [level,reducedMotion,enter,exit] of [
+    ['standard','no-preference',190,100],
+    ['light','no-preference',90,70],
+    ['none','no-preference',0,0],
+    ['standard','reduce',190,100],
+  ]){
+    await p.evaluate(()=>client.clientSystem.localSyscall('system.invokeCommand',['Probe: Settings']))
+    const settings=p.locator('.psw-settings')
+    await settings.getByText('首頁與外觀',{exact:true}).click()
+    const select=settings.getByLabel('動態效果')
+    assert.equal(await select.inputValue(),previous)
+    if(previous!==level)await select.selectOption(level)
+    await p.waitForFunction(value=>document.documentElement.dataset.psMotion===value,level)
+    previous=level
+    await settings.getByText('關閉',{exact:true}).click()
+    await settings.waitFor({state:'detached'})
+    if(level==='light'){
+      await p.reload()
+      await p.waitForFunction(()=>window.client?.fullIndexCompleted&&document.querySelector('.pge-toggle'),null,{timeout:60000})
+      assert.equal(await p.evaluate(()=>document.documentElement.dataset.psMotion),level)
+    }
     await p.emulateMedia({reducedMotion})
     const result=await p.evaluate(async()=>{
       const btn=document.querySelector('.pge-toggle')
       const panel=document.querySelector('.pge-outline')
       const popup=document.querySelector('.ps-write-menu')
-      const durations=[]
+      const durations=[],slides=[],scales=[]
       for(const el of [panel,popup]){
         const toggle=()=>el===panel?btn.click():popup.togglePopover()
         for(let i=0;i<2;i++){
           toggle()
           const anims=el.getAnimations()
+          scales.push(anims.some(a=>a.transitionProperty==='scale'))
+          slides.push(anims.some(a=>a.transitionProperty==='translate'))
           durations.push(anims.find(a=>a.transitionProperty==='opacity')?.effect.getTiming().duration||0)
           // Chromium can cancel the remaining transitions when display becomes none.
           if(anims.length){
@@ -59,13 +82,17 @@ export async function checkHub(p,open,pack){
         for(let i=0;i<6;i++){toggle();el.getAnimations()}
         await Promise.allSettled(el.getAnimations().map(a=>a.finished))
       }
-      return {durations,closed:panel.hidden&&!popup.matches(':popover-open')}
+      return {durations,slides,scales,closed:panel.hidden&&!popup.matches(':popover-open')}
     })
     assert.ok(result.closed)
-    assert.deepEqual(result.durations,reducedMotion==='reduce'?[0,0,0,0]:[150,100,150,100])
+    assert.deepEqual(result.durations,[enter,exit,enter,exit])
+    assert.deepEqual(result.slides,Array(4).fill(level==='standard'&&enter>0))
+    assert.deepEqual(result.scales,result.slides)
+    console.log(pack,level,reducedMotion,result.durations)
   }
   await p.emulateMedia({reducedMotion:'no-preference'})
-  console.log(pack,'open, close, rapid toggle and reduced motion PASS')
+  console.log(pack,'open, close, rapid toggle and motion preferences PASS')
+  await set('One\n\nTwo\n\nThree')
   await p.keyboard.press('Shift+F10')
   const menu=p.locator('.pge-menu')
   await menu.getByRole('button').first().waitFor()
