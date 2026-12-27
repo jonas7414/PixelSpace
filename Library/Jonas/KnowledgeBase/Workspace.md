@@ -707,6 +707,8 @@ preferences=function()
   end
   return {limit=limit and limit>=1 and limit<=4 and math.floor(limit) or 4,
     motion=motion,
+    homeTitle=type(saved.homeTitle)=="string" and saved.homeTitle or "",
+    homeSubtitle=type(saved.homeSubtitle)=="string" and saved.homeSubtitle or "",
     localOnly=saved.localOnly==true,folders=folders,
     previewOnly=saved.previewOnly~=false,includeText=saved.includeText~=false,lazyCharts=saved.lazyCharts~=false,
     taskView=(saved.taskView=="today" or saved.taskView=="late") and saved.taskView or "all",
@@ -1088,6 +1090,12 @@ local function openSmart(rule)
   end
 end
 
+function app.homeHeading()
+  local prefs=preferences()
+  local title,subtitle=app.defaultHomeHeading()
+  return prefs.homeTitle~="" and prefs.homeTitle or title,
+    prefs.homeSubtitle~="" and prefs.homeSubtitle or subtitle
+end
 function app.lazyCharts() return preferences().lazyCharts end
 function app.previewTables() return preferences().previewOnly end
 
@@ -1298,6 +1306,28 @@ function app.settings(customize,initial)
       dialog.close()
       if customize then customize() else app.customize() end
     end)},dom.small{dom.text(tr("調整首頁區塊順序與顯示。切換語言會重新載入。","Arrange dashboard sections. Switching language reloads the app."))})
+    if app.defaultHomeHeading then
+      local prefs=preferences()
+      local nameHint,subHint=app.defaultHomeHeading()
+      local nameLabel=tr("首頁標題","Dashboard title")
+      local subLabel=tr("首頁副標題","Dashboard subtitle")
+      local name=input(nameLabel,prefs.homeTitle,nameHint)
+      local sub=input(subLabel,prefs.homeSubtitle,subHint)
+      panel.appendChild(field(nameLabel,name))
+      panel.appendChild(field(subLabel,sub))
+      panel.appendChild(dom.small{dom.text(tr("欄位留空並儲存即可恢復預設文字。","Leave a field blank and save to restore its default."))})
+      panel.appendChild(dom.div{class="psw-row",primary(tr("儲存首頁文字","Save dashboard text"),function()
+        local current=preferences()
+        current.homeTitle=clean(name.value)
+        current.homeSubtitle=clean(sub.value)
+        if save(current) then
+          name.value=current.homeTitle
+          sub.value=current.homeSubtitle
+          status.textContent=tr("首頁文字已儲存。","Dashboard text saved.")
+          changed()
+        end
+      end)})
+    end
     local label=tr("動態效果","Motion effects")
     local selected=preferences().motion
     local motion=dom.select{["aria-label"]=label}

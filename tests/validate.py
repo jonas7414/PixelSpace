@@ -66,6 +66,19 @@ body="${jonasKB.dashboard()}"; assert(home.content()==nil)
 current=last; assert(home.content()==nil)
 body=""; assert(home.content().class=="jkb-dashboard")
 result=jonasKB.dashboard().content()
+do
+  local get=clientStore.get
+  local prefs={homeTitle="我的 <筆記>",homeSubtitle="研究 & 開發"}
+  clientStore.get=function(k) if k=="jonas.PixelSpace.workspace.v1.tools.v1" then return prefs end; return get(k) end
+  local hero=nodes(home.content(),"jkb-hero")[1]
+  assert(hero[2][1]==prefs.homeTitle and hero[3][1]==prefs.homeSubtitle,"custom dashboard heading")
+  prefs.homeTitle=""
+  hero=nodes(home.content(),"jkb-hero")[1]
+  assert(hero[2][1]=="PixelSpace" and hero[3][1]==prefs.homeSubtitle)
+  prefs.homeSubtitle=false
+  assert(nodes(home.content(),"jkb-subtitle")[1][1]=="技術筆記與專案知識")
+  clientStore.get=get
+end
 assert(#nodes(result,"jkb-empty")==2)
 assert(#nodes(result,"jkb-action")==5)
 assert(#nodes(result,"jkb-pixel-scene")==1)

@@ -188,6 +188,10 @@ local function folderIndex(inventory,dirs,top)
   return host
 end
 
+function jonasKB.defaultHomeHeading()
+  return "PixelSpace",tr("技術筆記與專案知識","Technical notes and projects")
+end
+
 function jonasKB.dashboardNode(nativeHome,forceListing)
   if not forceListing and jonasKB.pendingHome then
     local pending=jonasKB.pendingHome(nativeHome)
@@ -198,6 +202,7 @@ function jonasKB.dashboardNode(nativeHome,forceListing)
   local inventory,dirs
   inventory,dirs=space.listFiles(),space.listFolders and space.listFolders() or {}
   local rows = jonasKB.homeRows(inventory,true,forceListing)
+  local title,subtitle=(jonasKB.homeHeading or jonasKB.defaultHomeHeading)()
   local top = contents("",inventory,dirs)
   if jonasKB.rememberHome then jonasKB.rememberHome(#rows,#top.folders) end
   return dom.div {
@@ -212,8 +217,8 @@ function jonasKB.dashboardNode(nativeHome,forceListing)
       dom.span { class = "jkb-pixel-cat" },
       dom.span { class = "jkb-pixel-spark" }
     },
-      dom.h1 { "PixelSpace" },
-      dom.div { class = "jkb-subtitle", tr("技術筆記與專案知識","Technical notes and projects") },
+      dom.h1 { dom.text(title) },
+      dom.div { class = "jkb-subtitle", dom.text(subtitle) },
       dom.div {
         class = "jkb-actions",
         action("folder",tr("資料夾","Folders"), function() editor.invokeCommand("Navigate: Tree") end),
@@ -353,7 +358,7 @@ end
   --jkb-screen: var(--jkb-pixel-screen, var(--subtle-background-color));
 }
 .jkb-hero { display: grid; grid-template-columns: minmax(0, 1fr) 150px; gap: 2px 16px; align-items: start; }
-.jkb-hero h1, .jkb-subtitle { grid-column: 1; }
+.jkb-hero h1, .jkb-subtitle { grid-column: 1; min-width: 0; overflow-wrap: anywhere; }
 .jkb-hero h1 { grid-row: 1; }
 .jkb-subtitle { grid-row: 2; }
 .jkb-actions { grid-column: 1 / -1; margin-top: 14px; }
