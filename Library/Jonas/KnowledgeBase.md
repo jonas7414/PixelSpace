@@ -27,6 +27,8 @@ files:
 - today.js
 - inbox.js
 - attachment-index.js
+- database-index.js
+- database-calculations.js
 - KnowledgeBase/Language.md
 - KnowledgeBase/Core.md
 - KnowledgeBase/Workspace.md

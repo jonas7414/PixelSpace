@@ -17,6 +17,7 @@ const continuity=process.env.HUB_TEST==='continuity'
 const planner=process.env.HUB_TEST==='planner'
 const hub=planner?await import('./productivity.mjs'):
   continuity?await import('./continuity_ui.mjs'):
+  process.env.HUB_TEST==='relations'?await import('./database_relations.mjs'):
   process.env.HUB_TEST==='documents'?await import('./documents.mjs'):
   process.env.HUB_TEST==='safety'?await import('./safety.mjs'):
   process.env.HUB_TEST==='intake'?await import('./intake.mjs'):

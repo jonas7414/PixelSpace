@@ -27,6 +27,8 @@ files:
 - today.js
 - inbox.js
 - attachment-index.js
+- database-index.js
+- database-calculations.js
 - CorgiSpace/Language.md
 - CorgiSpace/Core.md
 - CorgiSpace/Workspace.md

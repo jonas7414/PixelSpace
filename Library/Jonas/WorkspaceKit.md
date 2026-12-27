@@ -292,8 +292,11 @@ event.listen{name="service-worker:file-sync-complete",run=function() if state=="
 event.listen{name="service-worker:space-sync-complete",run=function() change("done") end}
 event.listen{name="service-worker:sync-error",run=function() change("error") end}
 local function openDatabase(projectsOnly)
-  local ok,tools=pcall(js.importFromSpace,"Library/Jonas/database-studio.js?v=2.6.39-pages2")
-  if not ok or not tools or not tools.open then
+  local ok,tools=pcall(js.importFromSpace,"Library/Jonas/database-studio.js?v=records4")
+  local hasCalculations,calculations=pcall(js.importFromSpace,"Library/Jonas/database-calculations.js?v=1")
+  local hasIndex,indexes=pcall(js.importFromSpace,"Library/Jonas/database-index.js?v=1")
+  if not ok or not tools or not tools.open or not hasCalculations or not calculations or not calculations.compute
+    or not hasIndex or not indexes or not indexes.createIndex then
     editor.flashNotification(tr("無法載入資料庫，請重新整理。","Could not load Database Studio."),"warning")
     return
   end
@@ -304,7 +307,7 @@ local function openDatabase(projectsOnly)
     if type(path)=="string" and path:match("^Databases/[^/]+/R%-[a-f0-9%-]+$") and space.fileExists(path..".md") then
       editor.navigate({path=path..".md"})
     end
-  end,projectsOnly,preview==true)
+  end,projectsOnly,preview==true,calculations,indexes)
 end
 local desk
 local function attachmentIndex()
@@ -624,6 +627,13 @@ dialog.jsd::backdrop { background:#0005; }
 .jds .jds-row { margin-bottom:10px; }
 .jds-tools { padding-bottom:4px; }
 .jds-output { min-width:0; }
+.jds .jds-links { display:grid; gap:6px; min-width:0; }
+.jds .jds-links select[multiple] { width:100%; height:auto; min-height:8em; }
+.jds [data-db-link],.jds [data-db-value] { max-width:22em; white-space:normal; overflow-wrap:anywhere; }
+.jds [data-db-value] { display:block; font-variant-numeric:tabular-nums; }
+.jds .jds-form [hidden],.jds .jds-row[hidden] { display:none!important; }
+.jds .jds-page { display:grid; gap:6px; min-width:0; }
+.jds .jds-day .jds-row { gap:2px; flex-wrap:wrap; font-size:.86em; }
 .jds-scroll { overflow:auto; max-height:54dvh; border:1px solid var(--line); border-radius:10px; }
 .jds table { border-spacing:0; width:100%; margin:0; text-align:left; }
 .jds :is(th,td) { padding:5px; border:0; border-bottom:1px solid var(--line); min-width:119px; }
