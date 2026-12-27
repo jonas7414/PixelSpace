@@ -1,5 +1,7 @@
 # PixelSpace
 
+區塊多選、分欄、頁籤與 Codex 草稿請見 [編輯操作指南](docs/EditorGestures.md)。
+
 第三階段功能與離線 OCR 請見 [工作區操作指南](docs/Phase3.md)。
 ## 參考側欄與多篇問答
 

@@ -51,7 +51,7 @@ export function reorder(doc,items,index,gap){
 
 export function mount(client,signal,english=false){
   const view=client.editorView,page=client.currentName()
-  if(!view||client.isReadOnlyMode())return
+  if(!view||client.isReadOnlyMode()||view.state.readOnly)return
   const tr=(zh,en)=>english?en:zh
   mountToggles(client,view,signal,tr)
   const layer=document.createElement('div'),marker=document.createElement('div')
@@ -106,6 +106,7 @@ export function mount(client,signal,english=false){
     cancelAnimationFrame(scrollFrame)
     if(layer.hasPointerCapture(id))layer.releasePointerCapture(id)
     marker.hidden=true
+    marker.style.cssText=''
     layer.classList.remove('ps-moving')
     schedule()
   }
@@ -136,7 +137,8 @@ export function mount(client,signal,english=false){
         if(current!==view.state.doc&&!signal.aborted)queueEdit()
       }
     }
-    if(!valid()||items.length<2||!view.contentDOM.isConnected)return
+    tools.refresh()
+    if(!valid()||items.length<1||!view.contentDOM.isConnected)return
     const box=view.scrollDOM.getBoundingClientRect(),content=view.contentDOM.getBoundingClientRect()
     const x=Math.max(box.left+2,content.left+parseFloat(getComputedStyle(view.contentDOM).paddingLeft)-49)
     const seen=new Set(),top=view.documentTop
@@ -164,6 +166,7 @@ export function mount(client,signal,english=false){
         b.setAttribute('aria-label',tr('移動區塊 ','Move block ')+(i+1))
         b.onpointerdown=e=>begin(e,i)
         b.onkeydown=e=>{
+          if(e.key==='Enter'||e.key===' '){e.preventDefault();tools.select(i);return}
           if(e.altKey||e.ctrlKey||e.metaKey||e.shiftKey||!['ArrowUp','ArrowDown'].includes(e.key))return
           e.stopPropagation()
           e.preventDefault()
@@ -178,8 +181,21 @@ export function mount(client,signal,english=false){
     for(const [i,b] of handles)if(!seen.has(i)){b.remove();handles.delete(i)}
     nearest()
   }
+  const tools=editing(client,view,signal,tr,()=>items,valid)
   function move(index,gap){
-    if(!valid())return
+    if(!valid()||view.state.readOnly)return
+    const range=tools.range(index)
+    if(!range)return
+    const [a,b]=range
+    if(b>a){
+      if(gap>a&&gap<=b+1)return
+      const spans=items.slice()
+      spans.splice(a,b-a+1,{from:items[a].from,to:items[b].to})
+      const changes=reorder(doc,spans,a,gap>b?gap-b+a:gap)
+      if(changes)view.dispatch({changes,userEvent:'move.block'})
+      schedule()
+      return
+    }
     const changes=reorder(doc,items,index,gap)
     if(!changes)return
     view.dispatch({changes,userEvent:'move.block'})
@@ -188,7 +204,8 @@ export function mount(client,signal,english=false){
   function begin(e,index){
     if(drag||!valid()||!e.isPrimary||e.button!==0)return
     e.preventDefault()
-    drag={id:e.pointerId,index,y:e.clientY,x:e.clientX,start:e.clientY}
+    if(!e.shiftKey)tools.anchor(index)
+    drag={selecting:e.shiftKey,id:e.pointerId,index,y:e.clientY,x:e.clientX,start:e.clientY}
     pointer=null
     reveal(handles.get(index))
     layer.setPointerCapture(e.pointerId)
@@ -202,9 +219,10 @@ export function mount(client,signal,english=false){
     const left=Math.max(box.left,content.left),right=Math.min(box.right,content.right)
     if(y<box.top-12||y>box.bottom+12||x<box.left||x>box.right){
       marker.hidden=true
-      drag.gap=null
+      drag.gap=null;drag.column=null;drag.end=null
       return
     }
+    drag.column=null
     const top=view.documentTop
     let lo=0,hi=items.length
     while(lo<hi){
@@ -213,6 +231,28 @@ export function mount(client,signal,english=false){
       if(y<top+center)hi=mid
       else lo=mid+1
     }
+    if(drag.selecting){
+      const line=view.lineBlockAtHeight(Math.max(0,y-top))
+      const i=Math.min(items.length-1,Math.max(0,lo-(lo&&line.from<=items[lo-1].to?1:0)))
+      drag.end=i
+      const first=items[Math.min(i,drag.index)],last=items[Math.max(i,drag.index)]
+      const start=Math.max(box.top,top+view.lineBlockAt(first.from).top)
+      const end=Math.min(box.bottom,top+view.lineBlockAt(last.to).bottom)
+      marker.hidden=false
+      marker.style.cssText='left:'+left+'px;top:'+start+'px;width:'+(right-left)+'px;height:'+Math.max(1,end-start)+'px;opacity:.18'
+      return
+    }
+    const rightHalf=x>left+(right-left)*.8,leftHalf=x>left+(right-left)*.05&&x<left+(right-left)*.18
+    const hit=rightHalf||leftHalf?[drag.index-1,drag.index+1].find(i=>items[i]&&y>=top+view.lineBlockAt(items[i].from).top&&y<=top+view.lineBlockAt(items[i].to).bottom):-1
+    drag.column=hit>=0&&tools.pair(hit,drag.index)?hit:null
+    drag.leftHalf=leftHalf
+    if(drag.column!=null){
+      drag.gap=null
+      marker.hidden=false
+      Object.assign(marker.style,{left:(leftHalf?left:(left+right)/2)+'px',width:(right-left)/2+'px',top:top+view.lineBlockAt(items[hit].from).top+'px',height:'5px'})
+      return
+    }
+    marker.style.height=''
     drag.gap=lo
     const at=lo<items.length?view.lineBlockAt(items[lo].from).top:view.lineBlockAt(items.at(-1).to).bottom
     marker.style.left=left+'px'
@@ -241,9 +281,12 @@ export function mount(client,signal,english=false){
       position()
     }
     if(!drag)return
-    const {index,gap}=drag
+    const {index,gap,column,started,selecting,end,leftHalf}=drag
     cancel()
-    if(gap!=null)move(index,gap)
+    if(selecting){if(!started||end!=null)tools.select(end??index);return}
+    if(column!=null)tools.pair(leftHalf?index:column,leftHalf?column:index,true)
+    else if(gap!=null)move(index,gap)
+    else if(!started)tools.select(index)
   }
   layer.onpointercancel=cancel
   layer.onlostpointercapture=e=>{if(e.target===layer)cancel()}
@@ -381,4 +424,382 @@ function mountToggles(client,view,signal,tr){
     if(toggle||el.querySelector('.cm-foldPlaceholder'))return fold(line)
     enterBody(line)
   },{capture:true,signal})
+}
+
+// Use editor transactions only. Keep paths and viewport offsets in this tab.
+const positions=new WeakMap(), outlines=new WeakSet()
+export function callouts(root,text=''){
+  // Two blank headers identify a layout. Both separator widths add up to
+  // 100 dashes, so other Markdown readers can still use an ordinary table.
+  const layouts=[...root.querySelectorAll('table')].filter(t=>t.rows[0]?.cells.length===2&&!t.rows[0].textContent.trim())
+  const specs=[...text.matchAll(/^\| *\| *\| *\n\| *(-{3,}) *\| *(-{3,}) *\| *$/gm)]
+  if(layouts.length===specs.length)layouts.forEach((t,i)=>{
+    const [,a,b]=specs[i]
+    const width=a.length+b.length===100&&a.length>=20&&b.length>=20?a.length:50
+    t.style.width='100%';t.style.tableLayout='fixed'
+    t.rows[0].cells[0].style.width=width+'%'
+    t.dataset.columns=String(width)
+  })
+  for(const el of root.querySelectorAll('blockquote')){
+    const match=el.textContent.trim().match(/^\[!(NOTE|TIP|WARNING|IMPORTANT|CAUTION)\]/i)
+    if(match)el.dataset.psCallout=match[1].toLowerCase()
+  }
+}
+export function readGrid(text){
+  const rows=text.split('\n').map(line=>{
+    if(!/^\s*\|.*\|\s*$/.test(line)||/\\\||\x60/.test(line))throw Error('table')
+    return line.trim().slice(1,-1).split('|').map(v=>v.trim())
+  })
+  const [head,align]=rows
+  if(!align||head.length>20||rows.length>102||rows.some(r=>r.length!==head.length)||!align.every(x=>/^:?-{3,}:?$/.test(x)))throw Error('table')
+  return rows
+}
+export function writeGrid(rows){
+  return rows.map(r=>'| '+r.map(cell=>{
+    if(/[|\r\n\x60]/.test(cell)||cell.endsWith('\\'))throw Error('cell')
+    return cell
+  }).join(' | ')+' |').join('\n')
+}
+function editing(client,v,signal,tr,get,valid){
+  const page=client.currentName(),space=client.space,base=document.baseURI
+  const alive=()=>!signal.aborted&&client.space===space&&client.editorView===v&&page===client.currentName()&&
+    base===document.baseURI&&!client.isReadOnlyMode()&&!v.state.readOnly&&!v.composing
+  const node=(tag,text,cls)=>{
+    const n=document.createElement(tag)
+    if(text!=null)n.textContent=text
+    if(cls)n.className=cls
+    return n
+  }
+  const button=(name,fn,title=name)=>{
+    const b=node('button',name)
+    b.type='button';b.title=title;b.setAttribute('aria-label',title)
+    b.onclick=fn
+    return b
+  }
+  const warn=()=>client.ui.flashNotification(tr('內容已變更或格式不支援，請重新選取。','Content changed or unsupported. Select again.'),'warning')
+  const on=(where,type,fn,capture=false)=>where.addEventListener(type,fn,{signal,capture})
+  const tools=node('div',null,'pge-menu'),outline=node('aside',null,'pge-outline')
+  tools.hidden=outline.hidden=true
+  tools.setAttribute('role','toolbar')
+  tools.onmousedown=e=>e.preventDefault()
+  document.body.append(tools,outline)
+  let anchor,frame,menuDoc,mode,dialog,drag,observed
+  const hide=()=>{tools.hidden=true;mode=null;menuDoc=null}
+  const range=i=>{
+    const items=get(),s=v.state.selection.main
+    if(!items[i])return
+    if(s.empty||s.from>items[i].from||s.to<items[i].to)return [i,i]
+    const a=items.findIndex(x=>x.from===s.from),b=items.findIndex(x=>x.to===s.to)
+    return a<0||b<a?[i,i]:[a,b]
+  }
+  function select(i){
+    if(!valid()||!alive())return
+    if(anchor?.doc!==v.state.doc)anchor={doc:v.state.doc,i}
+    const a=get()[Math.min(anchor.i,i)],b=get()[Math.max(anchor.i,i)]
+    if(!a||!b)return
+    v.dispatch({selection:{anchor:a.from,head:b.to},userEvent:'select'})
+    v.focus();popup()
+  }
+  function change(doc,from,to,insert){
+    if(!alive()||doc!==v.state.doc)return warn()
+    hide()
+    v.dispatch({changes:{from,to,insert},selection:{anchor:from+insert.length},userEvent:'input.pge'})
+    v.focus()
+  }
+  function pair(left,right,apply=false){
+    if(!alive()||!valid()||Math.abs(left-right)!==1)return false
+    const items=get(),doc=v.state.doc
+    const [x,y]=[items[left],items[right]]
+    if(!x||!y||range(right)[0]!==range(right)[1]||range(left)[0]!==range(left)[1])return false
+    const cells=[x,y].map(item=>doc.sliceString(item.from,item.to))
+    if(![x,y].every(t=>['Image','Paragraph'].includes(t.type))||cells.some(c=>/[|\n\x60]/.test(c)||c.endsWith('\\')))return false
+    if(apply)change(doc,Math.min(x.from,y.from),Math.max(x.to,y.to),writeGrid([['',''],['---','---'],cells]))
+    return true
+  }
+  function form(title){
+    dialog?.remove()
+    const d=dialog=node('dialog',null,'pge-form')
+    const close=button('×',()=>d.close(),tr('關閉','Close'))
+    d.append(close,node('strong',title))
+    d.onclose=()=>{d.remove();if(dialog===d)dialog=null}
+    d.onkeydown=e=>e.stopPropagation()
+    document.body.append(d)
+    d.showModal()
+    return d
+  }
+  function grid(doc,pos){
+    let start=doc.lineAt(pos).number,end=start
+    const tableLine=n=>/^\s*\|/.test(doc.line(n).text)
+    let rows=[['A','B'],['---','---'],['','']],from=pos,to=pos
+    const existing=tableLine(start)
+    if(existing){
+      while(start>1&&tableLine(start-1))start--
+      while(end<doc.lines&&tableLine(end+1))end++
+      from=doc.line(start).from;to=doc.line(end).to
+      try{rows=readGrid(doc.sliceString(from,to))}catch{return warn()}
+    }
+    const d=form(tr('編輯表格','Edit table')),wrap=node('div'),t=node('table')
+    const slider=node('input'),size=node('label')
+    slider.type='range';slider.min=20;slider.max=80
+    slider.value=rows[1][0].length+rows[1][1]?.length===100?rows[1][0].length:50
+    const caption=node('span')
+    size.append(caption,slider)
+    function width(){
+      caption.textContent=tr('左欄 ','Left column ')+slider.value+'%'
+      if(t.rows[0])t.rows[0].cells[0].style.width=slider.value+'%'
+    }
+    slider.oninput=()=>{
+      rows[1]=['-'.repeat(+slider.value),'-'.repeat(100-slider.value)]
+      width()
+    }
+    wrap.append(t);d.append(wrap,size)
+    function draw(){
+      t.replaceChildren()
+      size.hidden=rows[0].length!==2||rows[0].some(Boolean)||rows[1].some(v=>v.includes(':'))
+      t.style.tableLayout=size.hidden?'auto':'fixed'
+      t.style.width=size.hidden?'auto':'min(600px,76vw)'
+      rows.forEach((r,i)=>{
+        if(i===1)return
+        const line=t.insertRow()
+        r.forEach((val,j)=>{
+          const field=node('input')
+          field.setAttribute('aria-label',(i?i-1:0)+' / '+(j+1))
+          field.value=val;field.oninput=()=>{
+            r[j]=field.value
+            if(!i)size.hidden=r.length!==2||r.some(Boolean)||rows[1].some(v=>v.includes(':'))
+          }
+          field.onpaste=e=>{
+            const text=e.clipboardData.getData('text/plain').replace(/\r\n?/g,'\n').replace(/\n$/,'')
+            if(!text.includes('\t'))return
+            e.preventDefault()
+            const pasted=text.split('\n').map(x=>x.split('\t'))
+            if(pasted.length+i>101||pasted.some(a=>a.length+j>20))return warn()
+            pasted.forEach((a,k)=>{
+              const index=i?i+k:k?k+1:0
+              while(rows.length<=index)rows.push(Array(rows[0].length).fill(''))
+              while(rows[0].length<j+a.length)rows.forEach((row,n)=>row.push(n===1?'---':''))
+              a.forEach((v,l)=>{rows[index][j+l]=v})
+            })
+            draw()
+          }
+          const cell=line.insertCell()
+          cell.append(field)
+          if(!i&&r.length>1)cell.append(button('−',()=>{rows.forEach(row=>row.splice(j,1));draw()},tr('移除欄','Remove column')))
+        })
+        if(i)line.insertCell().append(button('−',()=>{rows.splice(i,1);draw()},tr('移除列','Remove row')))
+      })
+      if(!size.hidden)width()
+    }
+    draw()
+    d.append(button(tr('加列','Add row'),()=>{if(rows.length<102){rows.push(Array(rows[0].length).fill(''));draw()}}),
+      button(tr('加欄','Add column'),()=>{if(rows[0].length<20){rows.forEach((r,i)=>r.push(i===1?'---':''));draw()}}),
+      button(tr('套用','Apply'),()=>{
+        let insert
+        try{insert=writeGrid(rows)}catch{return warn()}
+        d.close();change(doc,from,to,existing?insert:'\n\n'+insert+'\n\n')
+      }))
+  }
+  const safe=s=>s&&s.split('/').every(x=>x&&x===x.trim()&&!/^[._]|^(config|library|system|settings|ps-recycle|databases|@eadir)$|[\x00-\x1f\\#@^|$<>:{}[\]%]/i.test(x))
+  function reference(doc,pos){
+    const d=form(tr('引用已儲存的章節','Embed a saved section'))
+    const path=node('input'),heading=node('input')
+    path.placeholder=tr('頁面路徑','Page path');heading.placeholder=tr('章節標題','Heading')
+    d.append(path,heading,button(tr('插入引用','Embed'),async()=>{
+      const name=path.value.trim(),title=heading.value.trim()
+      try{
+        if(!safe(name)||!safe(title)||name.toLowerCase()===page.toLowerCase()||!alive())throw Error()
+        const result=await space.readPage(name)
+        if(!d.open||!alive())return
+        if(result.meta?.name!==name||result.text.split('\n').filter(x=>/^#{1,6} /.test(x)&&x.replace(/^#+ /,'').trim()===title).length!==1)throw Error()
+        d.close();change(doc,pos,pos,'\n\n![['+name+'#'+title+']]\n\n')
+      }catch{if(d.open)warn()}
+    }))
+    path.focus()
+  }
+  function popup(e){
+    if(!alive()||v.state.selection.ranges.length!==1)return
+    const doc=v.state.doc,s=v.state.selection.main
+    if(!e&&s.empty)return hide()
+    const point=e?v.posAtCoords({x:e.clientX,y:e.clientY}):s.head
+    if(point==null)return
+    const inside=!s.empty&&point>=s.from&&point<=s.to
+    const from=inside?s.from:point,to=inside?s.to:point
+    const rect=e||v.coordsAtPos(s.head)
+    if(!rect)return
+    const text=doc.sliceString(from,to)
+    mode=e?'menu':'selection';menuDoc=doc
+    tools.replaceChildren()
+    const action=(name,fn,label)=>tools.append(button(name,()=>{
+      if(!alive()||doc!==v.state.doc){hide();return warn()}
+      hide();fn()
+    },label))
+    if(text){
+      for(const [symbol,mark,label] of [['B','**',tr('粗體','Bold')],['I','*',tr('斜體','Italic')],['S','~~',tr('刪除線','Strike')],['<>','\x60',tr('行內程式碼','Code')]]){
+        action(symbol,()=>change(doc,from,to,mark+text+mark),label)
+      }
+      action(tr('複製','Copy'),()=>navigator.clipboard.writeText(text).catch(warn))
+      action(tr('複製一份','Duplicate'),()=>change(doc,to,to,'\n\n'+text))
+      action(tr('刪除','Delete'),()=>change(doc,from,to,''))
+    }
+    if(e){
+      const i=valid()?get().findIndex(x=>x.from<=point&&point<=x.to):-1
+      if(i>=0){
+        action(tr('選取區塊','Select block'),()=>{anchor=null;select(i)})
+        if(pair(i,i+1))action(tr('與下段並排','Pair below'),()=>pair(i,i+1,true))
+      }
+      action(tr('表格','Table'),()=>grid(doc,point))
+      action(tr('章節引用','Embed section'),()=>reference(doc,point))
+      action(tr('提示框','Callout'),()=>{
+        const d=form(tr('提示框','Callout'))
+        for(const type of ['NOTE','TIP','IMPORTANT','WARNING','CAUTION'])d.append(button(type,()=>{
+          d.close()
+          const a=doc.lineAt(from).from,b=doc.lineAt(to).to
+          change(doc,a,b,'> [!'+type+']\n'+doc.sliceString(a,b).split('\n').map(x=>'> '+x).join('\n'))
+        }))
+      })
+      action(tr('側邊大綱','Outline'),toggleOutline)
+    }
+    tools.hidden=false
+    tools.style.left=Math.max(4,Math.min(innerWidth-tools.offsetWidth-6,e?e.clientX:Math.max(rect.left-tools.offsetWidth/2,v.contentDOM.getBoundingClientRect().left+parseFloat(getComputedStyle(v.contentDOM).paddingLeft))))+'px'
+    tools.style.top=Math.max(4,Math.min(innerHeight-tools.offsetHeight-6,e?e.clientY:rect.top-tools.offsetHeight-7))+'px'
+  }
+  on(v.contentDOM,'contextmenu',e=>{
+    if(e.shiftKey||e.target.closest('a,button,input,textarea,video,img,[contenteditable=false]'))return
+    e.preventDefault();popup(e)
+  })
+  on(document,'pointerdown',e=>{
+    if(!tools.contains(e.target))hide()
+    if(!e.target.closest('.ps-block-grip')&&!tools.contains(e.target))anchor=null
+  },true)
+
+
+  on(v.contentDOM,'keydown',e=>{if(e.key==='Escape'||mode)hide()})
+  on(v.scrollDOM,'scroll',hide)
+  on(window,'resize',hide)
+  on(window,'blur',hide)
+  on(document,'keydown',e=>{if(e.key==='Escape')hide()},true)
+
+  function redraw(){
+    if(outline.hidden||!valid())return
+    const doc=v.state.doc
+    if(observed!==doc){
+      observed=doc
+      outline.replaceChildren(button(tr('收起大綱','Hide outline'),toggleOutline))
+      for(const item of get()){
+        const raw=doc.lineAt(item.from).text
+        const h=raw.match(/^(#{1,6})\s+(.+)/)
+        if(!h)continue
+        const b=button(h[2],()=>{
+          if(alive()&&v.state.doc===doc){
+            v.dispatch({selection:{anchor:item.from},scrollIntoView:true})
+            v.focus()
+          }
+        })
+        b.dataset.at=item.from;b.style.paddingInlineStart=h[1].length*10+'px'
+        outline.append(b)
+      }
+      if(outline.childElementCount===1)outline.append(node('small',tr('尚無標題','No headings')))
+    }
+    const top=v.lineBlockAtHeight(v.scrollDOM.scrollTop+12).from
+    let active
+    for(const b of outline.querySelectorAll('[data-at]')){
+      if(+b.dataset.at>top)break
+      active=b
+    }
+    const prior=outline.querySelector('[aria-current]')
+    if(prior!==active){prior?.removeAttribute('aria-current');active?.setAttribute('aria-current','true')}
+  }
+  function toggleOutline(){
+    outline.hidden=!outline.hidden
+    if(outline.hidden)outlines.delete(space)
+    else outlines.add(space)
+    redraw()
+  }
+  if(outlines.has(space))toggleOutline()
+  on(v.scrollDOM,'scroll',()=>{
+    if(!outline.hidden&&!frame)frame=requestAnimationFrame(()=>{frame=0;redraw()})
+  })
+  const tabs=document.querySelector('.psw-tab-list')
+  const cache=positions.get(space)||new Map()
+  positions.set(space,cache)
+  if(tabs){
+    const toggle=button('☷',toggleOutline,tr('側邊大綱','Outline'))
+    toggle.className='pge-toggle'
+    tabs.before(toggle)
+    signal.addEventListener('abort',()=>toggle.remove(),{once:true})
+    on(tabs,'click',e=>{
+      const tab=e.target.closest('[data-note]')
+      if(!tab||tab.firstElementChild!==e.target.closest('button')||tab.dataset.note===page+'.md'||!alive())return
+      cache.delete(page)
+      cache.set(page,{scroll:v.scrollDOM.scrollTop,head:v.state.selection.main.head})
+      if(cache.size>12)cache.delete(cache.keys().next().value)
+      cache.destination=tab.dataset.note.slice(0,-3)
+    },true)
+    if(cache.destination===page){
+      cache.destination=null
+      const prev=cache.get(page)
+      if(prev&&prev.head<=v.state.doc.length){
+        v.dispatch({selection:{anchor:prev.head}})
+        v.scrollDOM.scrollTop=prev.scroll
+      }
+    }else cache.destination=null
+    on(tabs,'dragstart',e=>{
+      const tab=e.target.closest('[data-note]')
+      if(!tab||!alive())return
+      drag=tab
+      e.dataTransfer.effectAllowed='copyMove'
+      e.dataTransfer.setData('application/x-ps-note','tab')
+    })
+    const destination=e=>e.composedPath().find(el=>el?.matches?.('#sb-codex'))?.shadowRoot?.querySelector('textarea')
+    on(document,'dragover',e=>{
+      if(!drag||!alive())return
+      if(tabs.contains(e.target)||destination(e)){
+        e.preventDefault();e.dataTransfer.dropEffect=tabs.contains(e.target)?'move':'copy'
+      }
+    },true)
+    on(document,'drop',async e=>{
+      if(!drag||!alive())return
+      const tab=drag;drag=null
+      const input=destination(e)
+      if(!input&&!tabs.contains(e.target))return
+      e.preventDefault();e.stopPropagation()
+      if(!tab.isConnected)return
+      if(!input){
+        const target=e.target.closest('[data-note]')
+        if(!target||tab===target)return
+        const box=target.getBoundingClientRect()
+        if(e.clientX>box.left+box.width/2)target.after(tab)
+        else target.before(tab)
+        tabs.dispatchEvent(new Event('ps-tab-order'))
+        return
+      }
+      const name=tab.dataset.note.slice(0,-3)
+      if(input.disabled||!safe(name))return warn()
+      try{
+        const result=await space.readPage(name)
+        if(!alive()||!input.isConnected||input.disabled||result.meta?.name!==name)return warn()
+        const text=page===name?v.state.doc.toString():result.text
+        if(!text||text.length>32000||/api[_ -]?key|bearer\s+\S+|(?:password|secret|access_token|authorization)\s*[:=]|-----BEGIN .*PRIVATE KEY/i.test(text))return warn()
+        const d=form(tr('加入 Codex 草稿，尚未送出','Add to Codex draft without sending'))
+        const area=node('textarea')
+        area.value=text;area.rows=10;area.style.width='100%'
+        d.append(node('p',name),area,button(tr('加入草稿','Add to draft'),()=>{
+          const s='\n[['+name+']]\n'+area.value+'\n'
+          if(!alive()||!input.isConnected||input.disabled||!area.value||(input.maxLength>=0&&input.value.length+s.length>input.maxLength))return warn()
+          input.value+=s
+          input.dispatchEvent(new Event('input',{bubbles:true}))
+          d.close();input.focus()
+        }))
+      }catch{warn()}
+    },true)
+    on(document,'dragend',()=>{drag=null},true)
+  }
+  signal.addEventListener('abort',()=>{
+    cancelAnimationFrame(frame)
+    tools.remove();outline.remove();dialog?.remove()
+  },{once:true})
+  return {anchor:i=>{anchor={doc:v.state.doc,i}},select,range,pair,refresh:()=>{
+    if(menuDoc&&menuDoc!==v.state.doc)hide()
+    if(observed!==v.state.doc)redraw()
+  }}
 }

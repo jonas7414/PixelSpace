@@ -778,7 +778,7 @@ local function mount()
       end
       -- Clipboard parsing must be ready for the browser's paste event.
       local imagesReady=pcall(function()
-        clipboard.tools=js.importFromSpace(themePath.."image-tools.js?v=measure4-"..(corgiSpace.version or "2.6.32"))
+        clipboard.tools=js.importFromSpace(themePath.."image-tools.js?v=measure4-"..(corgiSpace.version or "2.6.33"))
       end)
       if ctrl.signal.aborted then return end
       if not imagesReady then warn(tr("無法載入圖片與圖表工具。","Could not load image and chart tools.")) end
@@ -788,13 +788,13 @@ local function mount()
         if ctrl.signal.aborted then return end
         if win.CSS and win.CSS.highlights then
           local loaded=pcall(function()
-            local syntax=js.importFromSpace(themePath.."export.js?v=2.6.32")
+            local syntax=js.importFromSpace(themePath.."export.js?v=2.6.33")
             if not ctrl.signal.aborted then syntax.mountGroovy(win.client.editorView,ctrl.signal) end
           end)
           if not loaded and not ctrl.signal.aborted then warn(tr("Groovy 上色載入失敗。","Could not load Groovy highlighting.")) end
         end
         local loaded=pcall(function()
-          local blocks=js.importFromSpace(themePath.."block-drag.js?v=idle2-"..(corgiSpace.version or "2.6.32"))
+          local blocks=js.importFromSpace(themePath.."block-drag.js?v=idle2-"..(corgiSpace.version or "2.6.33"))
           if not ctrl.signal.aborted then blocks.mount(win.client,ctrl.signal,corgiSpace.english) end
         end)
         if not loaded and not ctrl.signal.aborted then warn(tr("區塊拖曳工具載入失敗。","Could not load block handles.")) end
@@ -1117,4 +1117,29 @@ body:has(.ps-write-menu:popover-open) .ps-write-pop { display:none; }
 @media (prefers-reduced-motion:no-preference) {
   .ps-write-row button { transition:background-color .13s ease,color .13s ease; }
 }
+body:has(.pge-menu:not([hidden])) :is(.ps-write-pop,.sb-selection-bubble) {display:none!important}
+.pge-menu,.pge-outline,.pge-form {background:var(--panel-background-color,Canvas); color:var(--root-color,CanvasText); border:1px solid var(--ui-surface-border-color,#9995); border-radius:10px; box-shadow:0 5px 22px #0002; font:14px/1.5 system-ui; padding:5px}
+.pge-menu:not([hidden]) {display:flex;position:fixed;z-index:10050;flex-wrap:wrap;gap:2px;max-width:min(340px,94vw)}
+.pge-menu button,.pge-outline button,.pge-form button,.psw-tabs .pge-toggle {border:none;background:transparent;color:inherit;font:inherit;padding:5px 8px;cursor:pointer;border-radius:6px}
+.pge-menu button:hover,.pge-outline button:hover,.pge-form button:hover,.pge-outline [aria-current=true],.pge-toggle:hover {background:color-mix(in srgb,currentColor 12%,transparent)}
+.pge-outline {position:fixed;right:12px;top:18vh;max-height:65vh;overflow:auto;z-index:85;width:min(220px,65vw)}
+.pge-outline button {display:block;width:100%;text-align:start;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pge-outline [aria-current=true] {font-weight:700}
+.pge-form {max-width:90vw;max-height:75vh;padding:16px}
+.pge-form::backdrop {background:#1114}
+.pge-form strong {display:block;margin-bottom:10px}
+.pge-form>button:first-child {float:right}
+.pge-form>div {max-width:80vw;overflow:auto;max-height:50vh}
+.pge-form input,.pge-form textarea {font:inherit;color:inherit;background:var(--root-background-color,Canvas);border:1px solid #8886;border-radius:5px;padding:6px}
+.pge-form table[style*="fixed"] input {width:calc(100% - 32px);box-sizing:border-box}
+.pge-form table[style*="fixed"] td:last-child {width:30px}
+.pge-form td {white-space:nowrap}
+.pge-form tr:first-child input {font-weight:bold}
+.psw-article [data-ps-callout] {--hue:#4084db;border-left:4px solid var(--hue);padding:10px 16px;border-radius:6px;background:color-mix(in srgb,var(--hue) 10%,transparent)}
+.psw-article [data-ps-callout=tip] {--hue:#0a9875}
+.psw-article [data-ps-callout=warning] {--hue:#c48414}
+.psw-article [data-ps-callout=important] {--hue:#9862dc}
+.psw-article [data-ps-callout=caution] {--hue:#d95452}
+@media print {body:has(.pge-menu:not([hidden])) :is(.ps-write-pop,.sb-selection-bubble) {display:none!important}
+.pge-menu,.pge-outline,.pge-form {display:none!important}}
 ```

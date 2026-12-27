@@ -66,7 +66,11 @@ local function update(key,path,action)
   if index then table.remove(list,index) end
   if action=="pin" then table.insert(list,1,path)
   elseif action=="add" or (action=="toggle" and not index) then table.insert(list,path) end
-  if key=="tabs" and #list>12 then table.remove(list,1) end
+  if key=="tabs" and #list>12 then
+    local pins=entries("tabPins")
+    for i,v in ipairs(list) do if not locate(pins,v) then table.remove(list,i);break end end
+  end
+  if key=="closedTabs" and #list>12 then table.remove(list,1) end
   clientStore.set(prefix..key,list)
   if key=="stars" then changed() end
   return list
@@ -262,7 +266,7 @@ if event and event.listen then
     if not saved or not e then return end
     local name=type(e.data)=="table" and e.data[2] and e.data[2].name or e.data
     if name~=saved.page then return end
-    local tools=js.importFromSpace("Library/Jonas/KnowledgeBase/export.js?v=2.6.32")
+    local tools=js.importFromSpace("Library/Jonas/KnowledgeBase/export.js?v=2.6.33")
     tools.syncSaved(js.window.client,saved.page,saved.text,function()
       return shareRender(saved.page,saved.text)
     end,app.english)
@@ -276,7 +280,7 @@ function app.shareNote()
   end
   local source=editor.getText()
   local ok=pcall(function()
-    local tools=js.importFromSpace("Library/Jonas/KnowledgeBase/export.js?v=2.6.32")
+    local tools=js.importFromSpace("Library/Jonas/KnowledgeBase/export.js?v=2.6.33")
     local canShare,data=pcall(shareRender,page,source)
     if not canShare then data={} end
     if page~=editor.getCurrentPage() or source~=editor.getText() then return flash(tr("筆記已變更，請重試。","Note changed. Try again.")) end
@@ -307,7 +311,7 @@ function app.exportNote()
   local ok=pcall(function()
     local source=editor.getText()
     local base="Library/Jonas/KnowledgeBase/"
-    local tools=js.importFromSpace(base.."export.js?v=2.6.32")
+    local tools=js.importFromSpace(base.."export.js?v=2.6.33")
     local html=markdown.markdownToHtml(exportMarkdown(source,page))
     local pele=nil
     if html:find('data-lang="mermaid"',1,true) then pele=app.flowEngine() end
@@ -329,16 +333,20 @@ function app.readMode(other)
     content.appendChild(markdown.renderToDom(text))
     local groovy=nil
     if content.querySelector('pre[data-lang="groovy" i],pre[data-lang="jenkinsfile" i],pre[data-lang="gradle" i]') then
-      local ok,mod=pcall(js.importFromSpace,"Library/Jonas/KnowledgeBase/export.js?v=2.6.32")
+      local ok,mod=pcall(js.importFromSpace,"Library/Jonas/KnowledgeBase/export.js?v=2.6.33")
       if ok then groovy=mod; groovy.readGroovy(content) end
     end
     if content.textContent:find("▸ ",1,true) then
-      js.importFromSpace("Library/Jonas/KnowledgeBase/export.js?v=2.6.32").readToggles(content)
+      js.importFromSpace("Library/Jonas/KnowledgeBase/export.js?v=2.6.33").readToggles(content)
     end
     enhance(content)
+    if content.querySelector("blockquote,table") then
+      local module=js.importFromSpace("Library/Jonas/KnowledgeBase/block-drag.js?v=idle2-2.6.33")
+      module.callouts(content,text)
+    end
     if content.querySelector('pre[data-lang="svg"],pre[data-lang="html-diagram"]') then
       local ok=pcall(function()
-        js.importFromSpace("Library/Jonas/KnowledgeBase/export.js?v=2.6.32").readFigures(content,tr("中","en")=="en")
+        js.importFromSpace("Library/Jonas/KnowledgeBase/export.js?v=2.6.33").readFigures(content,tr("中","en")=="en")
       end)
       if not ok then flash(tr("圖形載入失敗，保留原始碼。","Diagram unavailable.")) end
     end
@@ -1427,12 +1435,24 @@ function app.tabs(signal)
       local close=js.window.document.querySelector('.sb-nav-root:has([aria-label="Space tree actions"]) .sb-nav-close')
       if close then close.click() else editor.invokeCommand("Navigate: Tree") end
     end})
+  local pins=entries("tabPins")
+  local function reopen()
+    local closed=entries("closedTabs")
+    for i=#closed,1,-1 do
+      local path=closed[i]
+      update("closedTabs",path,"remove")
+      if not locate(entries("tabs"),path) and space.fileExists(path) then jump(path);return end
+    end
+    flash(tr("沒有可還原的頁籤","No tabs to reopen"))
+  end
   local function tab(path)
     local label=path:match("([^/]+)%.md$") or path
-    local b=btn(label,function() if active~=path then jump(path) end end,path)
+    local b=btn((locate(pins,path) and "◆ " or "")..label,function() if active~=path then jump(path) end end,path)
     b.oncontextmenu=app.context(path)
     local chip
     local close=btn("×",function()
+      update("closedTabs",path,"add")
+      update("tabPins",path,"remove")
       local keep=update("tabs",path,"remove")
       chip.remove()
       if active==path then
@@ -1441,11 +1461,49 @@ function app.tabs(signal)
       end
     end,"關閉 "..path)
     chip=dom.div{class="psw-chip",["aria-current"]=active==path and "page" or nil,b,close}
+    if chip.setAttribute then
+      chip.setAttribute("data-note",path)
+      chip.setAttribute("draggable","true")
+      b.oncontextmenu=function(e)
+        e.preventDefault()
+        local current=entries("tabPins")
+        local pin=locate(current,path)
+        local picked=editor.filterBox(label,{
+          {name=pin and tr("取消固定","Unpin") or tr("固定頁籤","Pin tab"),value="pin"},
+          {name=tr("還原頁籤","Reopen tab"),value="restore"},
+          {name=tr("管理筆記","Manage note"),value="manage"}})
+        if not picked then return end
+        if picked.value=="manage" then app.pageMenu(path)
+        elseif picked.value=="restore" then reopen()
+        elseif picked.value=="pin" and chip.isConnected then
+          if not pin and #current>=10 then return flash(tr("最多固定十個","Pin up to ten tabs")) end
+          update("tabPins",path,"toggle")
+          b.textContent=(pin and "" or "◆ ")..label
+          if not pin then
+            update("tabs",path,"pin")
+            chip.parentNode.prepend(chip)
+          end
+        end
+      end
+    end
     return chip
   end
   local tabs=dom.div{class="psw-tab-list"}
   for _,path in ipairs(list) do tabs.appendChild(tab(path)) end
   strip.appendChild(tabs)
+  if tabs.addEventListener then
+    tabs.addEventListener("ps-tab-order",function()
+      local nodes=tabs.querySelectorAll("[data-note]")
+      local prior=entries("tabs")
+      local ordered={}
+      for i=0,nodes.length-1 do
+        local name=nodes.item(i).getAttribute("data-note")
+        if not locate(prior,name) or locate(ordered,name) then return end
+        table.insert(ordered,name)
+      end
+      if #ordered==#prior then clientStore.set(prefix.."tabs",ordered) end
+    end)
+  end
   strip.appendChild(dom.button{type="button",class="psw-add-note",
     title=tr("新增筆記","New note"),["aria-label"]=tr("新增筆記","New note"),
     onclick=function() app.addChild(active:match("^(.*/)") or "",false) end,"＋"})
@@ -1471,6 +1529,7 @@ function app.tabs(signal)
       table.insert(options,{name=name,value=name})
       actions[name]=fn
     end
+    item(tr("還原頁籤","Reopen tab"),reopen)
     item(tr("管理本頁","Manage page"),function() app.pageMenu(active) end)
     item(tr("目錄","Outline"),app.outline)
     item(tr("閱讀","Read"),app.readMode)
@@ -1504,7 +1563,7 @@ function app.tabs(signal)
   return strip
 end
 -- One page-docked renderer per library. Keep inline widgets only for old notes.
-app.version="2.6.32"
+app.version="2.6.33"
 
 -- Keep a single progress row outside the page-top slot that SilverBullet
 -- replaces during sync. Only the currently connected anchor may render.
