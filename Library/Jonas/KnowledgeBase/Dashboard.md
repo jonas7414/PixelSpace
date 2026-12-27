@@ -197,7 +197,7 @@ function jonasKB.dashboardNode(nativeHome,forceListing)
   -- right-hand expressions together in a multiple assignment.
   local inventory,dirs
   inventory,dirs=space.listFiles(),space.listFolders and space.listFolders() or {}
-  local rows = jonasKB.homeRows(inventory,true)
+  local rows = jonasKB.homeRows(inventory,true,forceListing)
   local top = contents("",inventory,dirs)
   if jonasKB.rememberHome then jonasKB.rememberHome(#rows,#top.folders) end
   return dom.div {

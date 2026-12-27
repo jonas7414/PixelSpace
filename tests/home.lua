@@ -149,6 +149,48 @@ do
   page="Team/Start"
   local oldQuery=query
   local inventory={{name="Team/Start.md"},{name="Library/Secret.md"},{name=".hidden.md"},{name="PS-Recycle/X.md"},{name="Home.md"},{name="Work/B.md",lastModified=1700000000000},{name="Work/A.md",lastModified=1700000010}}
+  do
+    -- The first index pass can have nonempty but still incomplete results.
+    local client=js.window.client
+    local oldList,oldLayout=space.listFiles,app.layout
+    local calls,lists,shown=0,0
+    local files={table.unpack(inventory)}
+    for _,name in ipairs({"Config.md","Work/Config.md","Work/.private/X.md","Work/_plug/A.md",
+      "Work/@eaDir/A.md","Work/_hidden.md","Work/A.pdf","Jonas/Home.md","Clay/Home.md"}) do
+      table.insert(files,{name=name})
+    end
+    space.listFiles=function() lists=lists+1; return files end
+    app.layout=function(folders,recent,rows,native)
+      shown=rows
+      return oldLayout(folders,recent,rows,native)
+    end
+    query=function() calls=calls+1; return {{name="IndexedOnly",lastModified="2026-12-16"}} end
+    client.pageListSource="listing"
+    client.fullIndexCompleted=false
+    assert(layout(app.dashboardNode(true,true)))
+    local recent=app.homeRecent(shown)
+    assert(calls==0 and lists==1 and #shown==2 and recent[1].name=="Work/A" and recent[2].name=="Work/B",
+      "cold preview must use the filtered file listing once, even with a partial index")
+    assert(app.homeRows({})[1].name=="IndexedOnly" and calls==1)
+    assert(app.homeRows(files,true)[1].name=="IndexedOnly" and calls==2)
+    client.fullIndexCompleted=nil
+    assert(layout(app.dashboardNode(true,true)) and calls==3 and shown[1].name=="IndexedOnly")
+    client.fullIndexCompleted=true
+    assert(layout(app.dashboardNode(true,true)) and calls==4 and shown[1].name=="IndexedOnly")
+    client.fullIndexCompleted=false
+    space.listFiles=function()
+      client.pageListSource="index"
+      return files
+    end
+    assert(layout(app.dashboardNode(true,true)) and calls==5 and shown[1].name=="IndexedOnly",
+      "a source transition during the listing must select the index")
+    client.fullIndexCompleted=true
+    assert(layout(home.content()) and calls==6 and #shown==1 and shown[1].name=="IndexedOnly",
+      "the indexed mount must replace the listing preview")
+    client.pageListSource,client.fullIndexCompleted=nil,nil
+    space.listFiles,app.layout,query=oldList,oldLayout,oldQuery
+    print("PASS: "..ownerName.." filtered incomplete-index preview, direct queries and index handoff")
+  end
   for _,probe in ipairs({function() return {} end,function() error("index not ready") end}) do
     query=probe
     local recent=app.homeRows(inventory)

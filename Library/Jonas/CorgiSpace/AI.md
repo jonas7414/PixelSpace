@@ -21,11 +21,32 @@ local actions = {
   {tr("AI 搜尋","AI search"), "AI: Search"}
 }
 
+local function canInvoke()
+  return system and system.listCommands and editor and editor.invokeCommand
+end
+
 local function available()
-  if not system or not system.listCommands or not editor or not editor.invokeCommand then return {} end
+  if not canInvoke() then return {} end
   local ok, commands = pcall(system.listCommands)
   if ok and type(commands) == "table" then return commands end
   return {}
+end
+
+-- The home button only needs a boolean. Read the live registry on each
+-- render and keep the public API check in the click handler.
+local function hasAssistant()
+  if not canInvoke() then return false end
+  local ok, found = pcall(function()
+    local client = js and js.window and js.window.client
+    local sys = client and client.clientSystem
+    local hook = sys and sys.commandHook
+    if hook and hook.buildAllCommands then
+      local commands = hook.buildAllCommands()
+      if commands and commands.has then return commands.has(openAI) end
+    end
+  end)
+  if ok and type(found) == "boolean" then return found end
+  return available()[openAI]
 end
 
 local function control(item, css)
@@ -444,9 +465,12 @@ local function inlineProfile()
 end
 
 function corgiSpace.aiControls(compact)
+  if compact then
+    if not hasAssistant() then return nil end
+    return control(actions[1],"corgispace-button ps-ai-open")
+  end
   local commands = available()
   if not commands[openAI] then return nil end
-  if compact then return control(actions[1],"corgispace-button ps-ai-open") end
   local buttons = {}
   for _, item in ipairs(actions) do
     if commands[item[2]] then

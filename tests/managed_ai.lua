@@ -67,6 +67,43 @@ local function get(node,k)
   for _,child in ipairs(node) do local v=get(child,k); if v then return v end end
 end
 assert(not get(adapter.aiControls(true),"AI 設定"))
+do
+  local name="AI: Open Assistant"
+  local list=system.listCommands
+  local copies,lookups,loaded=0,0,false
+  system.listCommands=function()
+    copies=copies+1
+    if loaded then return list() end
+    return {}
+  end
+  local hook={buildAllCommands=function()
+    lookups=lookups+1
+    local present=loaded
+    return {has=function(key) assert(key==name); return present end}
+  end}
+  js.window.client={clientSystem={commandHook=hook}}
+  assert(adapter.aiControls(true)==nil and copies==0)
+  loaded=true
+  local button=adapter.aiControls(true)
+  assert(button and button.title==name and copies==0 and lookups==2)
+  loaded=false
+  button.onclick()
+  assert(last:find("尚未載入功能",1,true),"removed command must not run")
+  assert(adapter.aiControls(true)==nil and lookups==3)
+  loaded=true
+  button.onclick()
+  assert(last==name)
+  copies=0
+  hook.buildAllCommands=function() return {} end
+  assert(adapter.aiControls(true) and copies==1,"missing has must use public API")
+  hook.buildAllCommands=function() error("hook unavailable") end
+  assert(adapter.aiControls(true) and copies==2,"hook errors must use public API")
+  system.listCommands=function() error("not ready") end
+  assert(adapter.aiControls(true)==nil)
+  js.window.client=nil
+  system.listCommands=list
+  print("PASS: compact AI live command lookup, click recheck and fallback")
+end
 _G.assert=function(value,message) check(value,message) end
 local assert=check
 local inline=get(adapter.aiControls(false),"ps-profile-entry")

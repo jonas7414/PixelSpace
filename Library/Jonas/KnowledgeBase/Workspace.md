@@ -597,18 +597,25 @@ end
 local function listingDate(row)
   return row.stamp>0 and os.date("%Y-%m-%d",row.stamp) or ""
 end
-function app.homeRows(inventory,deferListing)
+function app.homeRows(inventory,deferListing,forceListing)
   local homePath=app.indexName()
   local function include(name)
     return name~=homePath and name~="Jonas/Home" and name~="Corgi/Home" and name~="Clay/Home"
   end
-  local ok,rows=pcall(function()
-    return query[[
-      from p = index.contentPages()
-      order by p.lastModified desc
-      select {name = p.name, lastModified = p.lastModified}
-    ]]
-  end)
+  -- A partial index can already contain rows. Recheck after listing I/O
+  -- so only the temporary preview skips a known incomplete index.
+  local client=forceListing==true and js and js.window and js.window.client
+  local preview=client and client.pageListSource=="listing" and client.fullIndexCompleted==false
+  local ok,rows
+  if not preview then
+    ok,rows=pcall(function()
+      return query[[
+        from p = index.contentPages()
+        order by p.lastModified desc
+        select {name = p.name, lastModified = p.lastModified}
+      ]]
+    end)
+  end
   local out={}
   if ok and type(rows)=="table" and #rows>0 then
     for _,row in ipairs(rows) do
