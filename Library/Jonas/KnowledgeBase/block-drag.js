@@ -504,7 +504,7 @@ function editing(client,v,signal,tr,get,valid){
   tools.onmousedown=e=>e.preventDefault()
   document.body.append(tools,outline)
   let anchor,frame,menuDoc,mode,dialog,drag,observed
-  const hide=()=>{tools.hidden=true;mode=null;menuDoc=null}
+  const hide=()=>{tools.inert=tools.hidden=true;mode=null;menuDoc=null}
   const range=i=>{
     const items=get(),s=v.state.selection.main
     if(!items[i])return
@@ -541,7 +541,18 @@ function editing(client,v,signal,tr,get,valid){
     const d=dialog=node('dialog',null,'pge-form')
     const close=button('×',()=>d.close(),tr('關閉','Close'))
     d.append(close,node('strong',title))
-    d.onclose=()=>{d.remove();if(dialog===d)dialog=null}
+    d.onclose=()=>{
+      if(d.open)return
+      d.inert=true
+      const remove=()=>{
+        if(d.open)return
+        d.remove()
+        if(dialog===d)dialog=null
+      }
+      const closing=d.getAnimations?.().filter(a=>a.transitionProperty==='opacity')||[]
+      if(closing.length)Promise.allSettled(closing.map(a=>a.finished)).then(remove)
+      else remove()
+    }
     d.onkeydown=e=>e.stopPropagation()
     document.body.append(d)
     d.showModal()
@@ -683,7 +694,7 @@ function editing(client,v,signal,tr,get,valid){
       })
       action(tr('側邊大綱','Outline'),toggleOutline)
     }
-    tools.hidden=false
+    tools.inert=tools.hidden=false
     for(const b of tools.children)b.tabIndex=keyboard?-1:0
     const x=keyboard?rect.left:e?e.clientX:null
     const y=keyboard?rect.bottom+4:e?e.clientY+8:null
@@ -767,7 +778,7 @@ function editing(client,v,signal,tr,get,valid){
     if(prior!==active){prior?.removeAttribute('aria-current');active?.setAttribute('aria-current','true')}
   }
   function toggleOutline(){
-    outline.hidden=!outline.hidden
+    outline.inert=outline.hidden=!outline.hidden
     toggle?.setAttribute('aria-expanded',String(!outline.hidden))
     if(outline.hidden||narrow.matches)outlines.delete(space)
     else outlines.add(space)

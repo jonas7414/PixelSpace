@@ -32,6 +32,40 @@ export async function checkHub(p,open,pack){
   const action=name=>p.locator('.pge-menu').getByRole('button',{name,exact:true}).click()
   const form=p.locator('.pge-form')
   await set('One\n\nTwo\n\nThree')
+  for(const reducedMotion of ['no-preference','reduce']){
+    await p.emulateMedia({reducedMotion})
+    const result=await p.evaluate(async()=>{
+      const btn=document.querySelector('.pge-toggle')
+      const panel=document.querySelector('.pge-outline')
+      const popup=document.querySelector('.ps-write-menu')
+      const durations=[]
+      for(const el of [panel,popup]){
+        const toggle=()=>el===panel?btn.click():popup.togglePopover()
+        for(let i=0;i<2;i++){
+          toggle()
+          const anims=el.getAnimations()
+          durations.push(anims.find(a=>a.transitionProperty==='opacity')?.effect.getTiming().duration||0)
+          // Chromium can cancel the remaining transitions when display becomes none.
+          if(anims.length){
+            const sample=anims.find(a=>a.transitionProperty==='opacity')
+            if(!sample)throw Error(el.className+' missing opacity transition')
+            sample.currentTime=sample.effect.getTiming().duration/2
+            const opacity=Number(getComputedStyle(el).opacity)
+            if(!(opacity>0&&opacity<1))throw Error(el.className+' missing intermediate opacity')
+            await Promise.allSettled(anims.map(a=>a.finished))
+          }
+          if((getComputedStyle(el).display==='none')!==Boolean(i))throw Error(el.className+' wrong final state')
+        }
+        for(let i=0;i<6;i++){toggle();el.getAnimations()}
+        await Promise.allSettled(el.getAnimations().map(a=>a.finished))
+      }
+      return {durations,closed:panel.hidden&&!popup.matches(':popover-open')}
+    })
+    assert.ok(result.closed)
+    assert.deepEqual(result.durations,reducedMotion==='reduce'?[0,0,0,0]:[150,100,150,100])
+  }
+  await p.emulateMedia({reducedMotion:'no-preference'})
+  console.log(pack,'open, close, rapid toggle and reduced motion PASS')
   await p.keyboard.press('Shift+F10')
   const menu=p.locator('.pge-menu')
   await menu.getByRole('button').first().waitFor()
@@ -87,6 +121,7 @@ export async function checkHub(p,open,pack){
   await p.evaluate(()=>client.clientSystem.localSyscall('system.invokeCommand',['Probe: Read']))
   await p.locator('.psw-article table[data-columns="65"]').waitFor()
   await p.locator('.psw-reading').getByText('返回編輯',{exact:true}).click()
+  await p.locator('.psw-reading').waitFor({state:'detached'})
   await set('Text')
   await context(2);await action('表格')
   await form.locator('input').first().fill('Field')
@@ -115,6 +150,7 @@ export async function checkHub(p,open,pack){
   await p.evaluate(()=>client.clientSystem.localSyscall('system.invokeCommand',['Probe: Read']))
   await p.locator('.psw-article [data-ps-callout=tip]').waitFor()
   await p.locator('.psw-reading').getByText('返回編輯',{exact:true}).click()
+  await p.locator('.psw-reading').waitFor({state:'detached'})
   console.log(pack,'context, columns, grid, embed and callout PASS')
   await set('# First\n\nText\n\n## Next\n\nBody')
   await p.locator('.pge-toggle').click()
@@ -126,8 +162,8 @@ export async function checkHub(p,open,pack){
   const tab=name=>tabs.locator('[data-note="'+name+'.md"]')
   await tab('Test').locator('button').first().click()
   await p.waitForFunction(()=>client.currentName()==='Test'&&document.querySelector('.pge-toggle'))
-  assert.equal(await p.locator('.pge-toggle').count(),1)
   await p.waitForFunction(()=>client.editorView.state.selection.main.head===15)
+  assert.equal(await p.locator('.pge-toggle').count(),1)
   const target=tab('Other')
   await target.locator('button').first().click({button:'right'})
   await p.getByText('固定頁籤',{exact:true}).last().click()
@@ -186,7 +222,7 @@ export async function checkHub(p,open,pack){
     await p.waitForFunction(()=>document.querySelector('.psw-tab-list').offsetWidth>=60)
     await p.locator('.pge-toggle').click()
     await p.locator('.pge-outline').getByText('End',{exact:true}).click()
-    assert.equal(await p.locator('.pge-outline').isVisible(),false)
+    await p.locator('.pge-outline').waitFor({state:'hidden'})
     assert.equal(await p.evaluate(()=>client.editorView.state.selection.main.head),15)
     assert.equal(await p.evaluate(()=>document.documentElement.scrollWidth),width)
     console.log(pack,'tab width',width,await tabs.evaluate(t=>t.offsetWidth))

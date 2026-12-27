@@ -788,7 +788,7 @@ local function mount()
       end
       -- Clipboard parsing must be ready for the browser's paste event.
       local imagesReady=pcall(function()
-        clipboard.tools=js.importFromSpace(themePath.."image-tools.js?v=measure4-"..(jonasKB.version or "2.6.34"))
+        clipboard.tools=js.importFromSpace(themePath.."image-tools.js?v=measure4-"..(jonasKB.version or "2.6.35"))
       end)
       if ctrl.signal.aborted then return end
       if not imagesReady then warn(tr("無法載入圖片與圖表工具。","Could not load image and chart tools.")) end
@@ -798,13 +798,13 @@ local function mount()
         if ctrl.signal.aborted then return end
         if win.CSS and win.CSS.highlights then
           local loaded=pcall(function()
-            local syntax=js.importFromSpace(themePath.."export.js?v=2.6.34")
+            local syntax=js.importFromSpace(themePath.."export.js?v=2.6.35")
             if not ctrl.signal.aborted then syntax.mountGroovy(win.client.editorView,ctrl.signal) end
           end)
           if not loaded and not ctrl.signal.aborted then warn(tr("Groovy 上色載入失敗。","Could not load Groovy highlighting.")) end
         end
         local loaded=pcall(function()
-          local blocks=js.importFromSpace(themePath.."block-drag.js?v=idle2-"..(jonasKB.version or "2.6.34"))
+          local blocks=js.importFromSpace(themePath.."block-drag.js?v=idle2-"..(jonasKB.version or "2.6.35"))
           if not ctrl.signal.aborted then blocks.mount(win.client,ctrl.signal,jonasKB.english) end
         end)
         if not loaded and not ctrl.signal.aborted then warn(tr("區塊拖曳工具載入失敗。","Could not load block handles.")) end
@@ -1098,7 +1098,8 @@ body:has(.ps-write-pop:not([hidden])) .sb-selection-bubble,body:has(.ps-write-me
   overflow:auto; overscroll-behavior:contain; background:var(--root-background-color); color:var(--root-color);
   border:1px solid var(--ui-surface-border-color); border-radius:10px; box-shadow:0 5px 24px #0002,0 1px 4px #0001;
 }
-.ps-write-menu:popover-open { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:2px; }
+.ps-write-menu:popover-open { display:grid; }
+.ps-write-menu { grid-template-columns:repeat(2,minmax(0,1fr)); gap:2px; }
 .ps-write-menu small { grid-column:1/-1; font-size:11px; color:var(--subtle-color); padding:5px 7px; }
 .ps-write-menu small:not(:first-child) { margin-top:4px; padding-top:9px; border-top:1px solid var(--ui-surface-border-color); }
 .ps-write-menu :is(button,select) { text-align:start; width:100%; min-width:0; white-space:normal; height:auto; }
@@ -1133,7 +1134,8 @@ body:has(.ps-write-pop:not([hidden])) .sb-selection-bubble,body:has(.ps-write-me
 }
 body:has(.pge-menu:not([hidden])) :is(.ps-write-pop,.sb-selection-bubble) {display:none!important}
 .pge-menu,.pge-outline,.pge-form {background:var(--panel-background-color,Canvas); color:var(--root-color,CanvasText); border:1px solid var(--ui-surface-border-color,#9995); border-radius:10px; box-shadow:0 5px 22px #0002; font:14px/1.5 system-ui; padding:5px}
-.pge-menu:not([hidden]) {display:flex;position:fixed;z-index:10050;flex-wrap:wrap;gap:2px;max-width:min(340px,94vw)}
+.pge-menu:not([hidden]) {display:flex}
+.pge-menu {position:fixed;z-index:10050;flex-wrap:wrap;gap:2px;max-width:min(340px,94vw)}
 .pge-menu button,.pge-outline button,.pge-form button,.psw-tabs .pge-toggle {border:none;background:transparent;color:inherit;font:inherit;padding:5px 8px;cursor:pointer;border-radius:6px}
 .pge-menu button:hover,.pge-outline button:hover,.pge-form button:hover,.pge-outline [aria-current=true],.pge-toggle:hover {background:color-mix(in srgb,currentColor 12%,transparent)}
 .pge-outline {position:fixed;right:12px;top:18vh;max-height:65vh;overflow:auto;z-index:85;width:min(220px,65vw)}
@@ -1183,10 +1185,10 @@ body:has(.pge-menu:not([hidden])) :is(.ps-write-pop,.sb-selection-bubble) {displ
   .ps-writing .psw-tab-actions>button:last-child {font-size:0!important;width:44px}
   .ps-writing .psw-tab-actions>button:last-child::after {content:"";width:16px;height:16px;transform:none;border:0;margin:0;background:linear-gradient(currentColor,currentColor) 0 3px/16px 1.5px no-repeat,linear-gradient(currentColor,currentColor) 0 8px/12px 1.5px no-repeat,linear-gradient(currentColor,currentColor) 0 13px/8px 1.5px no-repeat}
   .ps-writing>.ps-write-row {padding-block:0;justify-content:space-evenly}
-  .pge-outline:not([hidden]),.pge-switcher[open] {position:fixed;inset:auto 8px max(64px,env(safe-area-inset-bottom));width:auto;max-width:none;max-height:46dvh;overflow:auto;border-radius:16px;padding:10px;margin:0;box-shadow:0 -4px 32px #0003}
-  .pge-outline:not([hidden]) {z-index:120;overscroll-behavior:contain}
+  .pge-outline,.pge-switcher {position:fixed;inset:auto 8px max(64px,env(safe-area-inset-bottom));width:auto;max-width:none;max-height:46dvh;overflow:auto;border-radius:16px;padding:10px;margin:0;box-shadow:0 -4px 32px #0003}
+  .pge-outline {z-index:120;overscroll-behavior:contain}
   .pge-outline button,.pge-menu button {min-height:44px}
   .pge-outline button:first-child {position:sticky;top:0;background:var(--panel-background-color);text-align:center;color:var(--ui-accent-color)}
-  .pge-menu:not([hidden]) {max-width:calc(100vw - 22px)}
+  .pge-menu {max-width:calc(100vw - 22px)}
 }
 ```

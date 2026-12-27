@@ -10,6 +10,14 @@ pageDecoration:
 corgiSpace=corgiSpace or {}
 local tr=corgiSpace.tr or function(zh) return zh end
 local app=corgiSpace
+-- Native close releases focus first. Keep only the noninteractive exit frame.
+local function finishDialog(d)
+  if d.open then return end
+  d.inert=true
+  if d.getAnimations and d.getAnimations().length>0 then
+    js.window.setTimeout(function() if not d.open then d.remove() end end,120)
+  else d.remove() end
+end
 local prefix="jonas.CorgiSpace.workspace.v1."
 -- Client.getIndexRef() is what SilverBullet 3.0.1 actually navigates to.
 -- Read only the path, never export the boot configuration.
@@ -166,7 +174,7 @@ local function enhance(article)
       size.value="100"
     end
     size.addEventListener("input",function() img.style.width=size.value.."%" end)
-    modal=dom.dialog{class="psw-dialog psw-reading",onclose=function() modal.remove() end,
+    modal=dom.dialog{class="psw-dialog psw-motion psw-reading",onclose=function() finishDialog(modal) end,
       dom.div{class="psw-row",btn(tr("上一張","Previous"),function() show(-1) end),btn(tr("下一張","Next"),function() show(1) end),
       btn(tr("關閉","Close"),function() modal.close() end)},size,dom.div{class="psw-zoom",img}}
     show(0)
@@ -266,7 +274,7 @@ if event and event.listen then
     if not saved or not e then return end
     local name=type(e.data)=="table" and e.data[2] and e.data[2].name or e.data
     if name~=saved.page then return end
-    local tools=js.importFromSpace("Library/Jonas/CorgiSpace/export.js?v=2.6.34")
+    local tools=js.importFromSpace("Library/Jonas/CorgiSpace/export.js?v=2.6.35")
     tools.syncSaved(js.window.client,saved.page,saved.text,function()
       return shareRender(saved.page,saved.text)
     end,app.english)
@@ -280,7 +288,7 @@ function app.shareNote()
   end
   local source=editor.getText()
   local ok=pcall(function()
-    local tools=js.importFromSpace("Library/Jonas/CorgiSpace/export.js?v=2.6.34")
+    local tools=js.importFromSpace("Library/Jonas/CorgiSpace/export.js?v=2.6.35")
     local canShare,data=pcall(shareRender,page,source)
     if not canShare then data={} end
     if page~=editor.getCurrentPage() or source~=editor.getText() then return flash(tr("筆記已變更，請重試。","Note changed. Try again.")) end
@@ -311,7 +319,7 @@ function app.exportNote()
   local ok=pcall(function()
     local source=editor.getText()
     local base="Library/Jonas/CorgiSpace/"
-    local tools=js.importFromSpace(base.."export.js?v=2.6.34")
+    local tools=js.importFromSpace(base.."export.js?v=2.6.35")
     local html=markdown.markdownToHtml(exportMarkdown(source,page))
     local pele=nil
     if html:find('data-lang="mermaid"',1,true) then pele=app.flowEngine() end
@@ -333,20 +341,20 @@ function app.readMode(other)
     content.appendChild(markdown.renderToDom(text))
     local groovy=nil
     if content.querySelector('pre[data-lang="groovy" i],pre[data-lang="jenkinsfile" i],pre[data-lang="gradle" i]') then
-      local ok,mod=pcall(js.importFromSpace,"Library/Jonas/CorgiSpace/export.js?v=2.6.34")
+      local ok,mod=pcall(js.importFromSpace,"Library/Jonas/CorgiSpace/export.js?v=2.6.35")
       if ok then groovy=mod; groovy.readGroovy(content) end
     end
     if content.textContent:find("▸ ",1,true) then
-      js.importFromSpace("Library/Jonas/CorgiSpace/export.js?v=2.6.34").readToggles(content)
+      js.importFromSpace("Library/Jonas/CorgiSpace/export.js?v=2.6.35").readToggles(content)
     end
     enhance(content)
     if content.querySelector("blockquote,table") then
-      local module=js.importFromSpace("Library/Jonas/CorgiSpace/block-drag.js?v=idle2-2.6.34")
+      local module=js.importFromSpace("Library/Jonas/CorgiSpace/block-drag.js?v=idle2-2.6.35")
       module.callouts(content,text)
     end
     if content.querySelector('pre[data-lang="svg"],pre[data-lang="html-diagram"]') then
       local ok=pcall(function()
-        js.importFromSpace("Library/Jonas/CorgiSpace/export.js?v=2.6.34").readFigures(content,tr("中","en")=="en")
+        js.importFromSpace("Library/Jonas/CorgiSpace/export.js?v=2.6.35").readFigures(content,tr("中","en")=="en")
       end)
       if not ok then flash(tr("圖形載入失敗，保留原始碼。","Diagram unavailable.")) end
     end
@@ -363,10 +371,10 @@ function app.readMode(other)
     side=render(space.readPage(other:sub(1,-4)))
     side.prepend(dom.strong{dom.text(other)})
   end
-  dialog=dom.dialog{class="psw-dialog psw-reading"..(side and " psw-split" or ""),onclose=function()
+  dialog=dom.dialog{class="psw-dialog psw-motion psw-reading"..(side and " psw-split" or ""),onclose=function()
       if printer then printer.abort() end
       for _,fn in ipairs(flushers) do fn(false) end
-      dialog.remove()
+      finishDialog(dialog)
     end,
     dom.div{class="psw-row",dom.strong{dom.text(editor.getCurrentPage())},btn(tr("返回編輯","Back to editor"),function() dialog.close() end),
       btn(tr("列印 / PDF","Print / PDF"),function() flush(); js.window.print() end),btn(tr("匯出本頁","Export page"),app.exportNote)},content}
@@ -762,7 +770,7 @@ local function report(title,text,refs,positions)
     local target,position=path,positions and positions[i]
     links.appendChild(btn(target,function() dialog.close(); jump(target,position) end))
   end
-  dialog=dom.dialog{class="psw-dialog",onclose=function() dialog.remove() end,
+  dialog=dom.dialog{class="psw-dialog psw-motion",onclose=function() finishDialog(dialog) end,
     dom.div{class="psw-row",dom.strong{dom.text(title)},btn(tr("關閉","Close"),function() dialog.close() end)},
     dom.div{class="psw-answer",dom.text(text)},links}
   js.window.document.body.appendChild(dialog)
@@ -963,7 +971,7 @@ function app.customize(onSaved)
     list.replaceChildren(rows)
   end
   draw()
-  dialog=dom.dialog{class="psw-dialog",onclose=function() dialog.remove() end,
+  dialog=dom.dialog{class="psw-dialog psw-motion",onclose=function() finishDialog(dialog) end,
     dom.h2{tr("自訂首頁","Customize dashboard")},list,dom.div{class="psw-row",
       btn(tr("還原預設","Restore defaults"),function() prefs={order={table.unpack(defaults)},hidden={}}; draw() end),
       btn(tr("取消","Cancel"),function() dialog.close() end),
@@ -1249,7 +1257,7 @@ function app.settings(customize,initial)
   tab("ai",tr("資料夾問答","Folder Q&A"))
   tab("modules",tr("功能與效能","Features & performance"))
   tab("home",tr("首頁與語言","Home & language"))
-  dialog=dom.dialog{class="psw-dialog psw-settings",["aria-label"]=title,onclose=function() dialog.remove() end,
+  dialog=dom.dialog{class="psw-dialog psw-motion psw-settings",["aria-label"]=title,onclose=function() finishDialog(dialog) end,
     onkeydown=function(e)
       if e.key=="Escape" and not e.isComposing then e.preventDefault();e.stopPropagation();dialog.close() end
     end,
@@ -1327,7 +1335,7 @@ end
 
 function app.focusClock()
   local dialog
-  dialog=dom.dialog{class="psw-dialog",onclose=function() dialog.remove() end,
+  dialog=dom.dialog{class="psw-dialog psw-motion",onclose=function() finishDialog(dialog) end,
     app.timer(),dom.div{class="psw-row",btn(tr("返回編輯","Back to editor"),function() dialog.close() end)}}
   js.window.document.body.appendChild(dialog)
   dialog.showModal()
@@ -1568,7 +1576,7 @@ function app.tabs(signal)
   return strip
 end
 -- One page-docked renderer per library. Keep inline widgets only for old notes.
-app.version="2.6.34"
+app.version="2.6.35"
 
 -- Keep a single progress row outside the page-top slot that SilverBullet
 -- replaces during sync. Only the currently connected anchor may render.
@@ -2081,6 +2089,39 @@ dialog.ps-export {box-sizing:border-box;width:min(410px,94vw);max-height:90dvh;p
 .psw-level-3 { opacity:.78; }
 @keyframes corgispace-bob { 50% { translate:0 -3px; } }
 @keyframes corgispace-cheer { 45% { translate:0 -10px; } }
+
+@media screen and (prefers-reduced-motion:no-preference) {
+  @supports (transition-behavior:allow-discrete) {
+    :is(.ps-write-menu,.pge-menu,.pge-outline,dialog.pge-form,dialog.psw-motion) {
+      --ps-offset:0 -4px;
+      transition:opacity 100ms ease-in,translate 100ms ease-in,
+        display 100ms allow-discrete,overlay 100ms allow-discrete;
+    }
+    .pge-outline {--ps-offset:8px 0}
+    dialog:is(.psw-motion,.pge-form) {--ps-offset:0 6px}
+    @media (max-width:700px) {
+      .pge-outline,dialog.pge-switcher {--ps-offset:0 12px}
+    }
+    :is(.ps-write-menu:popover-open,.pge-menu:not([hidden]),.pge-outline:not([hidden]),dialog:is(.psw-motion,.pge-form)[open]) {
+      opacity:1;
+      translate:0 0;
+      transition-duration:150ms;
+      transition-timing-function:cubic-bezier(.2,.75,.25,1);
+    }
+    :is(.ps-write-menu:not(:popover-open),.pge-menu[hidden],.pge-outline[hidden],dialog:is(.psw-motion,.pge-form):not([open])) {
+      opacity:0;
+      translate:var(--ps-offset);
+      pointer-events:none;
+      interactivity:inert;
+    }
+    @starting-style {
+      :is(.ps-write-menu:popover-open,.pge-menu:not([hidden]),.pge-outline:not([hidden]),dialog:is(.psw-motion,.pge-form)[open]) {
+        opacity:0;
+        translate:var(--ps-offset);
+      }
+    }
+  }
+}
 @media (prefers-reduced-motion:no-preference) {
   [data-corgispace-action=typing] .corgispace-scene:not(.corgispace-motion-off) .corgispace-pet-toggle { animation:corgispace-bob .55s steps(3) infinite; }
   [data-corgispace-action=saved] .corgispace-scene:not(.corgispace-motion-off) .corgispace-pet-toggle { animation:corgispace-cheer .5s steps(5); }
