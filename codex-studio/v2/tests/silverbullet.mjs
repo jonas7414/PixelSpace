@@ -290,6 +290,7 @@ try{
   if (step.startsWith("legacy chart edit cases")||step.endsWith('menu 0')||step.endsWith('menu 1')) console.log(e.message.split('\n')[0].slice(0,160))
   if(stagePage&&!stagePage.isClosed()){
     // Never print private login or token response data. Only emit UI state.
+    if(step.startsWith('widget replaced')) console.log(e.message.slice(0,140))
     if(e.name==='TimeoutError')console.log(String(e.message).split('\n').filter(s=>s.includes('locator(')).slice(0,1).join('').slice(0,150))
     const report=await stagePage.evaluate(()=>{
       const ui=document.getElementById('sb-codex')?.shadowRoot

@@ -53,7 +53,8 @@ try{
   lab.router.on('request',router.listeners('request')[0])
   for(const w of lab.workers){
     const p=await lab.pageFor(w)
-    await p.waitForFunction(()=>!document.querySelector('#sb-codex').shadowRoot.querySelector('#refresh').disabled)
+    // The fixture loads its profile asynchronously before mounting the panel.
+    await p.locator('#sb-codex #refresh:enabled').waitFor({state:'attached'})
     assert.equal(await p.locator('main[data-next]').count(),0)
     assert(await p.locator('#studio2').isHidden())
     assert(await p.locator('section textarea').isEnabled())

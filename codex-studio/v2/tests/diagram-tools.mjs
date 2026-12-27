@@ -45,6 +45,21 @@ export async function checkTools(page,worker,i,mark){
       })
       assert(kept,'Same-page refresh retired an open chart menu')
     }
+    if(title==='時序圖'){
+      mark('widget replaced at identical source position')
+      const same=await page.evaluate(async()=>{
+        const menu=document.querySelector('.ps-image-menu')
+        const chart=document.querySelector('#sb-editor .psx-mermaid')
+        const v=client.editorView
+        const before=v.state.doc,from=v.posAtDOM(chart,0)
+        const replaced=chart.cloneNode(true)
+        chart.replaceWith(replaced)
+        await new Promise(resolve=>requestAnimationFrame(()=>requestAnimationFrame(resolve)))
+        return {doc:before===v.state.doc,position:v.posAtDOM(replaced,0)===from,
+          active:menu?.isConnected&&menu.contains(document.activeElement)}
+      })
+      assert.deepEqual(same,{doc:true,position:true,active:true})
+    }
     const kept=await page.evaluate(async()=>{
       const item=document.querySelector('.ps-image-menu')
       const other=document.createElement('aside')

@@ -132,10 +132,10 @@ export function mount(client, host, signal, english=false, getPele) {
         view.focus()
       }
     }))
-    showMenu(anchor,active)
+    showMenu(anchor,active,ref)
   }
-  function showMenu(anchor,active) {
-    owner={anchor,active}
+  function showMenu(anchor,active,chartRef) {
+    owner={anchor,active,chartRef}
     layer.append(menu)
     placeMenu(anchor)
     menu.firstChild.focus({preventScroll:true})
@@ -159,10 +159,12 @@ export function mount(client, host, signal, english=false, getPele) {
     for (const image of widgets) {
       const chart=image.classList.contains('psx-mermaid')
       const r = image.getBoundingClientRect()
-      if (r.bottom < top+30 || r.top > innerHeight-30 || !(chart?flowTarget(view,image):target(view,image))) continue
-      seen.set(image,{chart,r})
+      if (r.bottom < top+30 || r.top > innerHeight-30) continue
+      const ref=chart?flowTarget(view,image):target(view,image)
+      if (ref) seen.set(image,{chart,r,ref})
     }
-    for (const [image,{chart,r}] of seen) {
+    let chartAnchor
+    for (const [image,{chart,r,ref}] of seen) {
       let anchor = markers.get(image)
       if (!anchor) {
         anchor = button('⋯',()=>chart?flowMenu(image,anchor):open(image,anchor))
@@ -174,6 +176,11 @@ export function mount(client, host, signal, english=false, getPele) {
       }
       anchor.style.left = Math.min(innerWidth-34,Math.max(4,r.right-34))+'px'
       anchor.style.top = Math.max(top,r.top+4)+'px'
+      // SilverBullet can replace only the rendered node. Follow the
+      // identical fence in the same immutable document, never its text.
+      const original=owner?.chartRef
+      if (chart && original && original.doc===ref.doc &&
+          original.from===ref.from && original.to===ref.to) chartAnchor=anchor
     }
     for (const [image,anchor] of markers) if (!seen.has(image)) {
       sizes.unobserve(image)
@@ -184,7 +191,8 @@ export function mount(client, host, signal, english=false, getPele) {
     // and CodeMirror adjusting the viewport after a preview. Keep focus
     // until the active target actually changes or leaves the viewport.
     if (owner) {
-      if (!owner.anchor.isConnected || !owner.active()) dismiss()
+      if (owner.chartRef) owner.anchor=chartAnchor
+      if (!owner.anchor?.isConnected || !owner.active()) dismiss()
       else placeMenu(owner.anchor)
     }
   }
