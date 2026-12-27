@@ -320,7 +320,7 @@ local function hub(health)
   local active=doc.documentElement.getAttribute("data-sb-theme") or ""
   local app=active:find("CorgiSpace",1,true) and corgiSpace or jonasKB
   local include=not app or not app.includeText or app.includeText()
-  local ok,tools=pcall(js.importFromSpace,"Library/Jonas/workspace-hub.js?v=documents3")
+  local ok,tools=pcall(js.importFromSpace,"Library/Jonas/workspace-hub.js?v=documents4")
   if not ok or not tools or not tools.openHub then
     editor.flashNotification(tr("請檢查工作區工具是否完整安裝。","Check Workspace Kit installation."),"warning")
     return
@@ -470,7 +470,7 @@ desk=function(mode,request)
   local searchTools=nil
   if mode=="reference" or mode=="attachments" then attachments=attachmentIndex() end
   if mode=="attachments" then
-    local ready,mod=pcall(js.importFromSpace,"Library/Jonas/workspace-hub.js?v=documents3")
+    local ready,mod=pcall(js.importFromSpace,"Library/Jonas/workspace-hub.js?v=documents4")
     if not ready or not mod or not mod.findAttachments then
       editor.flashNotification(tr("請更新工作區搜尋工具。","Update Workspace search tools."),"warning")
       return
@@ -492,7 +492,8 @@ command.define{name="Workspace: Archive folder",requireMode="rw",run=kit.archive
 function kit.search() hub(false) end
 function kit.health() hub(true) end
 local function workspaceTool(moduleName,action,pack)
-  local ok,tools=pcall(js.importFromSpace,"Library/Jonas/"..moduleName..(moduleName=="curate" and ".js?v=curate2" or ".js?v=safety1"))
+  local version=moduleName=="curate" and "curate3" or moduleName=="knowledge-audit" and "audit2" or "safety1"
+  local ok,tools=pcall(js.importFromSpace,"Library/Jonas/"..moduleName..".js?v="..version)
   if ok and tools and tools[action] then
     local opened=pcall(tools[action],win.client,tr("中","en")=="en",pack)
     if opened then return end
@@ -543,7 +544,7 @@ local function assist(mode)
       local tool=js.importFromSpace("Library/Jonas/ai-documents.js?v=1")
       return tool.openDocuments(win.client,en,index,ai.askScopedCodex)
     end
-    local source=js.importFromSpace("Library/Jonas/curate.js?v=curate2")
+    local source=js.importFromSpace("Library/Jonas/curate.js?v=curate3")
     if mode=="insights" then
       local tool=js.importFromSpace("Library/Jonas/ai-insights.js?v=1")
       return tool.openInsights(win.client,en,source.noteAccess,ai.askScopedCodex)

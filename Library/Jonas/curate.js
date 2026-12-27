@@ -61,14 +61,18 @@ export async function writeVersion(send,read,prior,expected,text){
   return verified
 }
 async function capped(response,limit){
-  const reader=response.body.getReader(),buf=new Uint8Array(limit)
-  let size=0
+  // Bound actual bytes without allocating the full file limit on every
+  // identity, directory and paragraph read. Flush to reject truncated UTF-8.
+  const reader=response.body.getReader()
+  const decoder=new TextDecoder('utf-8',{fatal:true,ignoreBOM:true})
+  let size=0,text=''
   try{
     for(;;){
       const {value,done}=await reader.read()
-      if(done)return decode(buf.subarray(0,size))
-      must(size+value.length<=limit)
-      buf.set(value,size);size+=value.length
+      if(done)return text+decoder.decode()
+      size+=value.byteLength
+      must(size<=limit)
+      text+=decoder.decode(value,{stream:true})
     }
   }finally{await reader.cancel().catch(()=>{})}
 }

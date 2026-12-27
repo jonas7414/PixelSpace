@@ -108,7 +108,12 @@ export function analyze(pages,paths,attachments){
     const seen=new Set()
     for(const [from,to] of prose){
       if(result.mention.length>=250||examined>=100000){result.capped=true;break}
-      for(const match of text.slice(from,to).matchAll(mention)){
+      // Reuse the title matcher instead of cloning it for each prose
+      // range. A separate slice keeps matches inside the parser's bounds.
+      const chunk=text.slice(from,to)
+      mention.lastIndex=0
+      let match
+      while((match=mention.exec(chunk))!==null){
         if(++examined>100000){result.capped=true;break}
         const value=match[0],other=titles.get(value.toLowerCase()),pos=from+match.index
         if(!other||other===path||seen.has(other)||word(value[0])&&word(text[pos-1])||word(value.at(-1))&&word(text[pos+value.length]))continue

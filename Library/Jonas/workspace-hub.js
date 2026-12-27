@@ -26,13 +26,17 @@ export function inventory(files){
 }
 export function matchNames(rows,q,mode,folder=''){
   const key=q.toLowerCase(),prefix=folder.trim().replace(/\/+$/,'').toLowerCase()
-  const hits=[]
+  const hits=[],limit=40
+  const rank=(a,b)=>a.score-b.score||a.row.name.length-b.row.name.length
+  let cutoff
   for(const row of rows){
     if(mode!=='all'&&mode!==row.kind)continue
+    if(cutoff?.score===0&&row.name.length>=cutoff.row.name.length)continue
     const name=row.name.toLowerCase()
     if(prefix&&!name.startsWith(prefix+'/'))continue
-    let score=name.slice(name.lastIndexOf('/')+1).startsWith(key)?0:name.includes(key)?1:2
+    let score=name.startsWith(key,name.lastIndexOf('/')+1)?0:name.includes(key)?1:2
     if(score===2){
+      if(cutoff&&cutoff.score<2)continue
       let start=0
       for(const c of key){
         const i=name.indexOf(c,start)
@@ -40,9 +44,18 @@ export function matchNames(rows,q,mode,folder=''){
         start=i+c.length
       }
     }
-    if(score<3)hits.push({row,score})
+    if(score===3)continue
+    const hit={row,score}
+    if(cutoff&&rank(hit,cutoff)>=0)continue
+    hits.push(hit)
+    // Keep the best batch in stable order. Later ties cannot displace earlier rows.
+    if(hits.length===limit*2){
+      hits.sort(rank)
+      hits.length=limit
+      cutoff=hits[limit-1]
+    }
   }
-  return hits.sort((a,b)=>a.score-b.score||a.row.name.length-b.row.name.length).slice(0,40).map(x=>x.row)
+  return hits.sort(rank).slice(0,limit).map(x=>x.row)
 }
 export function excerpts(result,allowed){
   return (result.items??[]).filter(hit=>allowed.has(hit.page)).map(hit=>({
