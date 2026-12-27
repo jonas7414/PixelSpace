@@ -102,10 +102,28 @@ def assemble(src):
       if(line!==contextLine)line={text:contextLine.text,number:line.number,to:line.to}
     }""")
 
+    edit('<option value="edit">編輯</option>', '<option value="edit">編輯</option><option value="page" hidden disabled>頁面 MCP</option>')
+    edit('<div id="matches">', read('page.html') + '\n<div id="matches">')
+    edit('    <div id="proposal"', '''    <div id="pageApproval" hidden role="region" aria-label="傳送範圍">
+      <strong id="pageTotal"></strong><div id="pageList"></div>
+      <div class="row"><button id="pageBack">返回</button><button id="pageAllow">允許這一次</button></div>
+    </div>
+    <div id="proposal"''')
+    edit('<button id="cancel">', '<button id="pageRevise" hidden>續改</button><button id="cancel">')
+    edit('mode.onchange=()=>{target', 'mode.onchange=()=>{panel?.pageReset();target')
+    edit("    if(action==='ask'&&(proposal", "    if(action==='ask'&&panel?.enabled&&panel?.testPrompt(text)&&!proposal)return panel.send()\n    if(action==='ask'&&(proposal")
+    edit('    const job=proposal\n    ensure(job&&', '    const job=proposal\n    if(job?.pageScope)return panel.pageApply(job)\n    ensure(job&&')
+    edit('if(!job.block)button(', 'if(!job.block&&!job.pageScope)button(')
+    edit("      card.scrollTop=0", "      if(job.pageScope)panel.pagePicture(job,body)\n      card.scrollTop=0")
+    edit('return {connect,disconnect,tool,restore,', """return {connect,disconnect,tool,restore,get epoch(){return epoch},
+    async check(){
+      const list=await rpc('tools/list',{})
+      return ['read','search','edit'].every(n=>list.tools?.some(t=>t.name===n))
+    },""")
     # Use the same allow-list as the install's export and note widgets.
     cards = replace(read('cards.js'), '/* FIGURE_HELPERS */', figure_helpers())
     panel = read('panel.js')
-    for name in ['history', 'edit', 'review', 'generation', 'language']:
+    for name in ['history', 'edit', 'review', 'page-blocks', 'page-scope', 'page-review', 'generation', 'language']:
         panel = replace(panel, '/* ' + name.upper() + ' */', read(name + '.js'))
     code = '\n\n'.join([read('transport.js'), cards, panel])
     edit('  const skillKey=attachSkills', code + '\n  const skillKey=attachSkills')

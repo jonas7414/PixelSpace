@@ -149,6 +149,7 @@ function createStudioPanel(){
     $('#ref span').textContent=ref?t('參考','Reference')+' · '+ref.kind+(ref.pos?' #'+ref.pos:''):''
     $('#new').disabled=blocked
     if(ref?.private&&mode.value==='chat')clearRef()
+    pageControls()
   }
   function panes(show){
     drawer.hidden=show!==drawer
@@ -161,6 +162,8 @@ function createStudioPanel(){
   function clearRef(){ref=null;$('#ref').hidden=true;$('#ref span').textContent=''}
   $('#ref button').onclick=()=>{clearRef();controls()}
   function dropNotes(){
+    pageAbort?.()
+    pageClear()
     for(const node of log.querySelectorAll('[data-private]'))node.remove()
     turns=[]
     if(ref?.private)clearRef()
@@ -168,6 +171,7 @@ function createStudioPanel(){
     cards.close()
   }
   function wipe(){
+    pageReset()
     cards.clear()
     panes()
     clearRef()
@@ -183,6 +187,10 @@ function createStudioPanel(){
     tracking=true
   }
   function reset(){
+    pageAbort?.()
+    pageEnabled=false
+    pageMode.hidden=pageMode.disabled=true
+    $('#pageTools').hidden=true
     io?.close()
     io=null
     requestId=null
@@ -198,6 +206,7 @@ function createStudioPanel(){
     markUI(false)
   }
   function dispose(){
+    pageDispose()
     reset()
     resize.disconnect()
     styleObserver.disconnect()
@@ -209,15 +218,25 @@ function createStudioPanel(){
   /* HISTORY */
   /* EDIT */
   /* REVIEW */
+  /* PAGE-BLOCKS */
+  /* PAGE-SCOPE */
+  /* PAGE-REVIEW */
   /* GENERATION */
   /* LANGUAGE */
   async function syncStatus(data){
     if(data.version!==2||!ready||!data.binding){if(io)reset();return}
+    pageEnabled=data.pageTools===1
+    if(!pageEnabled&&mode.value==='page'){
+      pageClear()
+      discard()
+      mode.value='chat'
+      notice.textContent=t('頁面工具已停用，請重新選擇操作。','Page tools were disabled. Select a new action.')
+    }
     images=data.images===true
     if(images)input.imageSkill={name:'image',title:t('生成圖片','Generate image'),
       description:t('使用圖片額度。確認後才加入附件。','Uses image allowance. Confirm to attach.'),aliases:'illustration 封面 插圖'}
     saved=!!data.draft
-    if(io){follow();return}
+    if(io){refresh();follow();return}
     io=studioTransport(data.binding)
     markUI(true)
     prefs={...defaults,...data.prefs}
@@ -237,6 +256,7 @@ function createStudioPanel(){
   }
   function key(e){
     if(e.key==='Escape'){
+      if(approveCancel){approveCancel();return true}
       if($('#expandFigure')?.open)return true
       if(!drawer.hidden||!options.hidden||!stageBox.hidden){
         panes()
@@ -255,6 +275,7 @@ function createStudioPanel(){
   return {sync:syncStatus,changed:data=>!!io&&data.binding!==io.owner,
     get enabled(){return !!io},get queueable(){return canQueue},controls:refresh,dispose,reset,key,
     newChat:()=>startChat(false),send:()=>run(),enqueue,resumed,dropNotes,clearRef,
+    pageApply,pagePicture,pageReset,testPrompt,
     rememberWrite,signedOut:()=>channel?.postMessage('logout'),revokeDraft:async()=>{
       channel?.postMessage('revoke')
       clearReviews()

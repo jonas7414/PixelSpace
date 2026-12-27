@@ -8,7 +8,8 @@ export function requireField(value, status=400, code='invalid') {
   if (!value) throw new Fault(status,code)
 }
 
-// One JSON-RPC process per private worker. Neither stderr nor RPC payloads
+// A usual chat shares a process. Page work gets a separate temporary CLI.
+// Neither stderr nor RPC payloads
 // belong in access logs. Never pass the worker secret to a child.
 export class AppServer {
   constructor({bin='codex',cwd='/work',home='/data',args=[],env={},rpcTimeout=30000}={}) {
@@ -16,6 +17,10 @@ export class AppServer {
     this.pending=new Map()
     this.seq=0
     this.images=false
+  }
+  scoped(args) {
+    return new AppServer({bin:this.bin,cwd:this.cwd,home:this.home,
+      args:[...this.args,...args],env:this.env,rpcTimeout:this.rpcTimeout})
   }
   async connect() {
     if (this.connecting) return this.connecting

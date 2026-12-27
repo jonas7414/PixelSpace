@@ -15,6 +15,9 @@ function studioTransport(owner) {
     rpc_timeout:'模型服務逾時。請先確認紀錄再重試。',
     too_long:'內容過長。請分段或只選取需要的文字。',
     storage:'儲存對話失敗。請確認可用空間及紀錄狀態。',
+    page_scope:'授權區塊格式或大小不符，請縮小範圍。',
+    page_tools:'頁面 MCP 未就緒，請檢查連線。',
+    page_unread:'模型未讀取授權內容，沒有產生提案。請說明要讀取哪一段。',
     unsupported:'目前的 Codex 不支援這個操作。',
   }
   function fail(code) {
@@ -121,5 +124,14 @@ function studioTransport(owner) {
     }
     fail('timeout')
   }
-  return {owner,post,generate,alive,fail,close:()=>controller.abort()}
+  // A page switch or F5 can abort the stream itself. An independent, small
+  // keepalive only requests cancellation. Never replay a turn or a write.
+  function cancelPage(request){
+    fetch(base+'.codex-studio',{method:'POST',keepalive:true,redirect:'error',cache:'no-store',
+      credentials:'same-origin',headers:{'Content-Type':'application/json','X-Studio':'1'},
+      body:JSON.stringify({action:'stop',request,user,binding:owner})}).then(r=>{
+        if(!r.ok&&r.status!==404&&alive())notice.textContent='尚未確認停止，請檢查連線。'
+      },()=>{if(alive())notice.textContent='尚未確認停止，請檢查連線。'})
+  }
+  return {owner,post,generate,alive,fail,cancelPage,close:()=>controller.abort()}
 }

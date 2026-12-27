@@ -1,5 +1,34 @@
 # Codex Studio 2.0 驗證記錄
 
+## 頁面 MCP 增量驗收
+
+本節記錄開發驗證。下方其餘數據屬於原 Studio 2.0 基線。全部筆記、URL 內的測試路徑、頁面名稱和預覽內容都使用合成資料。實際 NAS 的狀態與站台登入需另行驗證。
+
+| 範圍 | 結果 | 方法 |
+|---|---|---|
+| 工具與隔離 | PASS | 新增 10 項 Node 測試。檢查單次授權、工具清單、取消、逾時、重連、舊提案、不同帳號及 Space、未綁定和個別停用。 |
+| 側欄 | PASS | 兩套主題交錯各 30 輪。涵蓋明暗色、桌面、390 和 320 像素寬度。測試只送所選、兩張相同圖、再次修改、拒絕不符的預覽、連點套用、遺失寫入回應和切頁。 |
+| 原生筆記 | PASS | 隔離 SilverBullet 3.0.1，實際 OAuth 和原生 MCP，模型用替身。各 30 輪只改第二張圖，每輪核對預覽前的磁碟、套用後原文、另一個 Space、重新整理後編輯器與歷史。 |
+| 真實模型抽驗 | PASS | 已授權的 CLI 0.180.0、`gpt-6.3-astra` 低推理。單次讀取、改圖、查閱節錄、待辦分別為 22.27、20.16、37.95、28.92 秒。實際編輯器的 PixelSpace、CorgiSpace 預覽各抽驗一次，25.33、23.01 秒，皆取消並核對原文。沒有外推模型正確率。 |
+| 長時間 | PASS | 兩站各完成 48 輪一般對話，閒置 300 秒無背景請求。 |
+| 安裝與回退 | PASS | 替身模擬三個 Docker 服務分別失敗、程式切換中斷、已綁定及未綁定、拒絕版本漂移。另以不同磁碟裝置測試程式與回退檔分開放置。 |
+| 正式帳號端到端 | NOT TESTED | 合成測試不讀寫正式筆記。正式容器探針只確認已綁定 Worker 的 CLI 能呼叫合成工具。 |
+
+三個曾重現的問題值得保留測試。連續修改後重整可能讀到舊的本機副本，現在會透過 SilverBullet 請求單檔同步並核對內容。縮小到單一區塊後續改可能附帶上一層標題，現在只保留已核准的單一區塊。NAS 不同共用資料夾可能無法直接以 rename 替換，暫存區已改在各自的目標檔案系統上。
+
+在下方「重跑方式」完成合成環境初始化後，另執行以下驗收。`STUDIO_PREV_KIT` 指向升級前的 Studio 2.0 程式發行目錄，`KIT` 指向依[頁面工具發行說明](PAGE-MCP.md#發行與回退)建立的候選目錄。請先確認兩者皆為本機審核過的程式。
+
+```sh
+node --test v2/tests/server.test.mjs v2/tests/page.test.mjs
+PAGE_ROUNDS=30 node v2/tests/page-browser.mjs
+STUDIO_PAGE=30 node v2/tests/silverbullet.mjs
+python3 -I -B v2/tests/page_upgrade_test.py "$KIT"
+```
+
+真實模型測試另需明確授權，會使用額度。`page-live.mjs` 讀取登入中的測試 CLI，要求 `STUDIO_LIVE_AUTHORIZED=1`。加入 `STUDIO_PAGE_EXTRA=1` 可測節錄與待辦。`silverbullet.mjs` 的合成站分支需同時指定 `STUDIO_PAGE=1`、`STUDIO_PAGE_LIVE=1` 和 `STUDIO_LIVE_AUTHORIZED=1`。若測試帳號另有舊版 SilverBullet MCP 設定，`STUDIO_TEST_NATIVE=1` 只在測試子程序停用該註冊。探測到其他可用工具會拒絕繼續。
+
+## Studio 2.0 原始驗證
+
 2026-12-27，兩套主題的相同核心程式，隔離環境使用合成的身分、頁面、圖表及登入資料。正式啟用容器和外部代理驗證另記，不能從本機測試推定已上線。
 
 | 驗證範圍 | 結果 | 方法與限制 |
