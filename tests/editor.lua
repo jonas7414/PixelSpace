@@ -20,13 +20,14 @@ editor={
  indentMore=function() history="indent" end,indentLess=function() history="outdent" end
 }
 system={getMode=function() return mode end,getConfig=function() return configHome end,
- listCommands=function() return {["AI: Open Assistant"]={}} end,
- invokeFunction=function(name,args)
-  assert(name=="silverbullet-ai.chat" and not args.useTools and args.messages[1].content=="abc")
+ listCommands=function() error("should not enumerate commands") end}
+app.codexAvailable=function() return true end
+app.codexAsk=function(args)
+  assert(not args.useTools and args.messages[1].content=="abc")
   called=true
   if changed then docText="other" end
   return {response="新內容"}
- end}
+ end
 local perform=app.formatSelection
 for k,v in pairs({bold="**",italic="_",highlight="==",strike="~~",code=string.char(96)}) do
   prepare("x繁中y",1,7); perform(k)
@@ -139,10 +140,7 @@ do
     return false
   end
   assert(hasButton(),"compatibility fallback should show assistant")
-  js.window.client={clientSystem={commandHook={buildAllCommands=function()
-    return {has=function(key) assert(key=="AI: Open Assistant"); return available end}
-  end}}}
-  system.listCommands=function() error("duplicated command registry scan") end
+  app.codexAvailable=function() return available end
   events["editor:pageLoaded"](); frame()
   assert(not hasButton(),"removed assistant should disappear")
   available=true

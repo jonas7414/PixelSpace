@@ -50,8 +50,8 @@ function prepare(){
     }
     const write=(p,s)=>fs.writeFileSync(path.join(root,p),s)
     write('Library/Config.md',fence+'space-lua\n-- boot: true\nconfig.set("theme","Library/Jonas/'+pack+'/'+(i?'Dark':'Light')+'")\n'+fence+'\n')
-    // Expose the optional toolbar command without installing an AI provider.
-    write('Library/FakeAssistant.md',fence+'space-lua\ncommand.define{name="AI: Open Assistant",run=function() end}\n'+fence+'\n')
+    // A harmless optional Studio module makes toolbar tools available.
+    write('Library/Jonas/codex-studio.js','export function openStudio(){}')
     write('index.md','<!-- '+(i?'corgispace':'pixelspace')+'-home -->\n')
     if(hub){
       space.revisions=i?'disabled':'managed'

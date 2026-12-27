@@ -1,0 +1,15 @@
+<div id="pickers" hidden>
+  <select id="model" aria-label="模型" title="模型"></select>
+  <select id="effort" aria-label="推理程度" title="推理程度"></select>
+  <select id="speed" aria-label="快速設定" title="快速設定">
+    <option value="">自訂</option><option value="quick">快速</option><option value="normal">平衡</option><option value="deep">深入</option>
+  </select>
+</div>
+<div id="imageOptions" class="strip" hidden>
+  <select id="ratio" aria-label="畫面比例"><option value="1:1">1:1</option><option value="16:9">16:9</option><option value="9:16">9:16</option><option value="4:3">4:3</option></select>
+  <select id="pictureStyle" aria-label="圖片風格"><option>極簡插畫</option><option>寫實</option><option>扁平向量風</option><option>自行描述</option></select>
+  <small>使用圖片額度</small>
+</div>
+<div id="ref" class="strip" hidden><span></span><button title="移除參考" aria-label="移除參考">×</button></div>
+<div id="queued" class="strip" hidden><span></span><button id="editQueue">編輯</button><button id="clearQueue">取消</button></div>
+<div id="contextLine" hidden></div>

@@ -1,0 +1,8 @@
+# Optional Docker Compose override. The router has no image capability.
+services:
+  jonas-private:
+    environment:
+      STUDIO_IMAGES: "1"
+  clay-private:
+    environment:
+      STUDIO_IMAGES: "1"

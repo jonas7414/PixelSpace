@@ -1,3 +1,4 @@
+import {installCodexFixture} from './codex_fixture.mjs'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import path from 'node:path'
@@ -55,17 +56,14 @@ export async function checkHub(p,open,pack){
   await click(tools,'找出引用片段')
   const prompt=await tools.locator('pre').innerText()
   assert(prompt.includes('Staging/First')&&prompt.includes('Staging/Second')&&!prompt.includes('EXAMPLE_ONLY')&&!prompt.includes('space-lua'))
+  await installCodexFixture(p)
   await p.evaluate(()=>{
-    const sys=client.clientSystem,original=sys.localSyscall.bind(sys)
-    sys.localSyscall=(k,args)=>{
-      if(k==='system.invokeFunction'&&args[0]==='silverbullet-ai.chat'){
-        window.probeSafe=args[1].useTools===false
-        return Promise.resolve({response:'See [1] [99] <img src=x>'})
-      }
-      return original(k,args)
+    window.codexReply=async({instruction,input})=>{
+      window.probeSafe=instruction.includes('禁止使用工具')&&input.includes('Needle')&&!input.includes('EXAMPLE_ONLY')
+      return {response:'See [1] [99] <img src=x>'}
     }
   })
-  await click(tools,'確認送至 AI')
+  await click(tools,'確認送至 Codex')
   await tools.locator('.jsd-answer mark').waitFor()
   assert(await p.evaluate(()=>window.probeSafe))
   assert.equal(await tools.locator('.jsd-answer img').count(),0)

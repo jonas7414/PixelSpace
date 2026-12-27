@@ -84,11 +84,10 @@ do
   print("PASS: graph, references, aliases, excluded files, orphan, attachment, history, saved filters and templates")
 end
 do
-  local original=system.invokeFunction
+  local original=app.codexAsk
   local sent,answer,calls=nil,"reply",0
-  system.invokeFunction=function(cmd,args)
-    if cmd=="index.renamePageCommand" then return original(cmd,args) end
-    assert(cmd=="silverbullet-ai.chat" and not args.useTools)
+  app.codexAsk=function(args)
+    assert(not args.useTools)
     calls=calls+1
     sent=args.messages
     return {response=answer}
@@ -134,9 +133,7 @@ do
   history[1][2].onclick()
   chat[6][3].onclick(); dialog[2][1][1].onclick(); dialog[2][6].onclick()
   assert(chat[4].value:find("技術摘要") or chat[4].value:find("整理重點"))
-  chat[1][4].onclick(); assert(dialog[2][2][1]:find("未連接"))
-  app.gatewayUsage=function() return {tokens=127,cost_usd=0.12,period="test"} end
-  chat[1][4].onclick(); assert(dialog[2][2][1]:find("127 tokens"))
+  chat[1][4].onclick(); assert(dialog[2][2][1]:find("Codex"))
   local plan={{path="Work/Other.md",body="driver"}}
   local function move(reply) app.archiveReview(plan,{"Dest/"},reply) end
   move("1:9"); move("1:1\n1:1"); move("../"); assert(docs["Work/Other.md"]=="driver")
@@ -144,22 +141,15 @@ do
   docs["Dest/Other.md"]="existing"; move("1:1"); assert(docs["Dest/Other.md"]=="existing")
   docs["Dest/Other.md"]=nil; docs["Work/Other.md"]="edit"; move("1:1"); assert(not docs["Dest/Other.md"])
   docs["Work/Other.md"]="driver"; move("1:1"); assert(docs["Dest/Other.md"]=="driver" and not docs["Work/Other.md"],lastMsg)
-  system.invokeFunction=function() error("offline") end
+  app.codexAsk=function() error("offline") end
   actions[3].onclick(); assert(lastMsg:find("無法取得回答"))
-  system.invokeFunction=original
-  print("PASS: chat consent, multi-turn, folders, partial diff, stale guard, tasks, history, billing, archive validation and offline handling")
+  app.codexAsk=original
+  print("PASS: chat consent, multi-turn, folders, partial diff, stale guard, tasks, history, usage, archive validation and offline handling")
 end
 do
   local chat=app.assistant()
   chat[4].value="apiKey = fake"
   chat[7][1].onclick()
   assert(lastMsg:find("敏感欄位"))
-  local oldNew=js.new
-  js.new=function() return {decode=function(bytes) assert(bytes=="bytes"); return "fixture" end} end
-  js.window.JSON={parse=function(text) assert(text=="fixture"); return {tokens=42,cost_usd=0.01,period="demo"} end}
-  app.gatewayUsage=nil
-  docs["Library/justyns/GatewayUsage.json"]="bytes"
-  chat[1][4].onclick(); assert(dialog[2][2][1]:find("42 tokens",1,true))
-  js.new=oldNew
-  print("PASS: sensitive-field rejection and per-Space Gateway aggregate file adapter")
+  print("PASS: sensitive-field rejection without provider access")
 end

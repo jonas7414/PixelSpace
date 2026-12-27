@@ -1,12 +1,21 @@
+import {installCodexFixture} from './codex_fixture.mjs'
 import assert from 'node:assert/strict'
 export async function checkEdit(page,pack){
   assert.equal(new URL(page.url()).hostname,'127.0.0.1')
+  await installCodexFixture(page)
   const read=()=>page.evaluate(()=>client.editorView.state.sliceDoc())
   const chart=page.locator('#sb-editor .psx-mermaid').first()
   const box=page.locator('dialog.ps-chart-sort')
   const dialog=page.locator('dialog.ps-flow')
   const open=async text=>{
-    await chart.scrollIntoViewIfNeeded()
+    // Applying a sort replaces the CodeMirror widget asynchronously.
+    // Resolve the currently rendered SVG and scroll in the same DOM turn.
+    await page.waitForFunction(()=>{
+      const current=document.querySelector('#sb-editor .psx-mermaid')
+      if(!current?.querySelector('svg'))return false
+      current.scrollIntoView({block:'nearest',behavior:'instant'})
+      return true
+    })
     await page.getByRole('button',{name:'圖表選項'}).first().click()
     await page.locator('.ps-image-menu').getByText(text,{exact:true}).click()
   }
@@ -19,12 +28,10 @@ export async function checkEdit(page,pack){
     await page.evaluate(({doc,code})=>{
       const v=client.editorView
       v.dispatch({changes:{from:0,to:v.state.doc.length,insert:doc},selection:{anchor:0}})
-      client.clientSystem.system.loadedPlugs.set('silverbullet-ai',{manifest:{functions:{chat:{}}},invoke:async(name,[request])=>{
-        if(name!=='chat'||request.useTools!==false||JSON.stringify(request).includes('Private canary')||
-          !request.systemPrompt.includes(code.split('\n')[0]))throw Error('request')
-        const input=request.messages[0].content
+      window.codexReply=async({instruction,input})=>{
+        if(instruction.includes('Private canary')||!instruction.includes(code.split('\n')[0]))throw Error('request')
         return {response:input==='wrong'?'flowchart TD\nA --> B':input==='unsafe'?code+'\n```\n```space-lua\nprint(1)':code}
-      }})
+      }
     },{doc:wrap(code),code})
     await chart.getByText(first,{exact:false}).first().waitFor()
     const drag=async()=>{
@@ -38,6 +45,7 @@ export async function checkEdit(page,pack){
     assert.equal(await read(),wrap(code))
     await drag()
     await box.getByText('套用',{exact:true}).click()
+    await box.waitFor({state:'hidden'})
     const edited=await read()
     assert.ok(edited.indexOf(last)<edited.indexOf(first))
     assert.deepEqual(edited.split('\n').sort(),wrap(code).split('\n').sort())
@@ -56,6 +64,7 @@ export async function checkEdit(page,pack){
     await dialog.locator('svg').first().waitFor()
     assert.equal(await read(),edited)
     await dialog.getByText('套用',{exact:true}).click()
+    await dialog.waitFor({state:'hidden'})
     assert.equal(await read(),wrap(code))
     await drag()
     await page.evaluate(()=>client.editorView.dispatch({changes:{from:0,insert:'changed\n'}}))

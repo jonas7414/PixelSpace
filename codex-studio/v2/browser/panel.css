@@ -1,0 +1,132 @@
+#studio2,#pickers,#contextLine{font-size:12px}
+#studio2{--accent:var(--ui-accent-color,#12766b);--ink:var(--root-color,CanvasText);--paper:var(--root-background-color,Canvas)}
+#studio2 button,#pickers select{font-size:12px}
+#studio2 button{min-height:28px;display:inline-flex;align-items:center;justify-content:center;gap:6px}
+#studio2 button:is(:hover,[aria-pressed=true]),#pickers select:focus{background:#49978925}
+#sessionBar,.strip,#pickers,.msg-actions,.viz-tools{display:flex;align-items:center;gap:4px}
+#sessionBar{padding:3px 8px;border-bottom:1px solid #8883}
+#topic{display:block!important;flex:1;min-width:0;text-align:left;overflow:hidden;text-overflow:ellipsis;font-weight:600}
+#temporary{color:inherit;border:1px solid #8884}
+#drawer,#options{position:absolute;z-index:8;inset:48px 6px auto;max-height:calc(100% - 64px);overflow:auto;background:var(--paper);color:var(--ink);padding:12px;border-radius:14px;border:1px solid #8885;box-shadow:0 8px 24px #0002;overscroll-behavior:contain}
+#drawer b,#options b{flex:1;font-size:14px}
+#options input,#options textarea,#options select,#pickers select,#findChat{background:transparent;color:inherit;border:1px solid #8885;font:inherit;min-width:0;padding:5px 6px;border-radius:7px;max-width:100%}
+#studio2 option,#pickers option{background:Canvas;color:CanvasText}
+#options p{opacity:.78;line-height:1.55}
+#options label{display:flex;justify-content:space-between;align-items:center;margin:8px 0}
+#personal{width:100%;resize:vertical}
+#studio2 #saveSettings{margin-left:auto;background:#23655b;color:white}
+#findChat{width:100%;margin:10px 0}
+.session-row{display:flex;align-items:center;border-radius:9px;margin-block:4px;gap:4px}
+.session-row.active{background:#49978918}
+.session-row>button:first-child{display:block!important;flex:1;text-align:left;overflow:hidden;text-overflow:ellipsis}
+.session-row select{width:58px;color:inherit;background:transparent;border:1px solid #8884;border-radius:6px;min-height:26px;font-size:12px}
+#pickers{margin-top:5px;flex-wrap:wrap}
+#model{flex:2 1 94px}
+#effort{flex:1 1 53px}
+#speed{flex:0 1 63px}
+#contextLine{font-size:11px;opacity:.8;margin-top:5px;overflow-wrap:anywhere}
+main[data-next] #hint{display:none}
+main[data-next] #tools{border-bottom:0}
+main[data-next] summary{overflow:hidden;white-space:nowrap;text-overflow:ellipsis;max-width:100%}
+main[data-next] #log{display:block;scrollbar-width:thin;padding:12px 14px}
+main[data-next] #log:empty{display:flex;align-items:center;justify-content:center}
+main[data-next] article{margin-bottom:16px}
+main[data-next] article.mine{margin-left:auto;width:fit-content}
+main[data-next] article:not(.mine){white-space:normal}
+main[data-next] article .text,main[data-next] article.stream{white-space:pre-wrap;overflow-wrap:anywhere}
+main[data-next] article.stream:after{display:inline-block;content:"";border-right:2px solid #359087;height:1em;width:3px;vertical-align:middle}
+main[data-next] article pre{overflow:auto;white-space:pre;font:12px/1.6 ui-monospace,monospace;background:#8881;border:1px solid #8884;border-radius:9px;padding:10px;max-height:310px}
+main[data-next] article code{font:12px/1.55 ui-monospace,monospace;white-space:pre-wrap;background:#8882;padding:2px 4px;border-radius:4px}
+main[data-next] article table{border-collapse:collapse;width:100%;font-size:12px}
+main[data-next] article th,main[data-next] article td{padding:4px;border:1px solid #8884;text-align:left}
+main[data-next] article h4{margin:7px 0}
+main[data-next] article .tabular{overflow:auto}
+.msg-actions,.viz-tools{margin-top:5px;flex-wrap:wrap}
+.msg-actions button,.viz-tools button,#moreTurns,#jump{border:1px solid #8884;font-size:11px;padding:4px 8px}
+.viz{padding:8px;background:#8881;border-radius:12px;border:1px solid #8884;margin-block:8px;overflow:hidden}
+.viz img{display:block;max-width:100%;margin:auto;border-radius:6px;cursor:zoom-in;background:white}
+.viz .legend{font-size:11px;opacity:.8;margin-bottom:5px}
+.viz details{padding:4px 0;border-bottom:0;max-height:none}
+#jump{position:sticky;bottom:5px;display:block;margin-inline:auto;color:white;background:#23655b}
+main[data-next] footer{margin-top:6px}
+main[data-next] footer>small{max-width:55%;font-size:11px}
+main[data-next] footer>small br{display:none}
+main[data-next] #stop{border:1px solid #c4685a66}
+main[data-next] #notice{max-height:4.8em;overflow:auto}
+main[data-next] #proposal:not([hidden]){max-height:28%;overflow:auto}
+main[data-next] #send{padding:6px 13px}
+#expandFigure{background:var(--root-background-color,Canvas);color:inherit;max-width:min(94vw,1300px);max-height:92dvh;border:1px solid #8885;border-radius:14px;padding:12px}
+#expandFigure::backdrop{background:#0007}
+#expandFigure>div:last-child{max-width:88vw;max-height:73dvh;overflow:auto}
+#expandFigure img{display:block;background:white;max-width:none}
+#expandFigure iframe{display:block;aspect-ratio:2/1;width:min(88vw,960px);border:none;background:white}
+#resizer{position:absolute;z-index:9;inset:0 auto 0 0;width:6px;padding:0;cursor:ew-resize;touch-action:none}
+:host([data-side=left]) #resizer{left:auto;right:0}
+#resizer:hover{background:#49978955}
+:focus-visible{outline:2px solid #368b84;outline-offset:1px}
+@media(max-width:820px){#resizer{display:none}main[data-next] #tools{padding:3px 8px}main[data-next] section{margin:4px 6px;padding:5px 7px}main[data-next] #sessionBar{padding:1px 4px}#pickers select{padding:3px 4px;font-size:12px}main[data-next] details:not([open]){padding:3px 10px}main[data-next] footer{margin-top:2px}main[data-next] #notice{padding-inline:8px}}
+@media(max-height:700px) and (max-width:820px){main[data-next] #contextLine{margin-top:1px}main[data-next] header{padding-block:0}main[data-next] #tools{max-height:25%}main[data-next] footer>small{display:none}main[data-next] footer{justify-content:flex-end}main[data-next] summary{font-size:11px}}
+
+main[data-next] #legacyHint{display:none}
+main[data-next] #jump{position:absolute;left:50%;bottom:var(--jump-bottom,176px);transform:translateX(-50%);z-index:1}
+#stage{position:absolute;bottom:16px;left:12px;right:12px;z-index:6;box-shadow:0 4px 26px #0002;border:1px solid #8886;border-radius:14px;background:var(--root-background-color,Canvas);padding:12px;font-size:13px}
+#stage .strip{justify-content:space-between}
+#stage [data-at]{border:1px solid #8884;margin:3px}
+#imageOptions,#queued,#ref{font-size:12px;flex-wrap:wrap;margin-top:4px}
+#imageOptions select,#place{border:1px solid #8885;font:inherit;background:var(--root-background-color,Canvas);color:inherit;min-width:0;border-radius:6px;padding:4px}
+#queued span,#ref span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;flex:1}
+#queued button,#ref button{padding:2px 6px}
+#ref,#queued{border-radius:7px;background:#529f9314;padding-left:6px}
+#studio2 svg{flex-shrink:0}
+#sessionBar{min-width:0}
+#studio2{min-width:0}
+main[data-next] .movie button{border:1px solid #8886}
+main[data-next] #log:empty:before{content:'想討論什麼？輸入 / 查看繪圖和筆記工具。';max-width:17em;font-size:13px}
+main[data-next][lang=en] #log:empty:before{content:'Ask a question or type / to see drawing and note tools.'}
+main[data-next] #log{overflow-anchor:none}
+main[data-next] #tools{flex:0 1 auto}
+main[data-next] section{flex:0 0 auto}
+main[data-next] #stop{margin-left:auto}
+main[data-next] #send:disabled{opacity:.6}
+main[data-next] #tools #connect{max-width:100%}
+main[data-next] #tools #mode{max-width:130px}
+main[data-next] #tools label{white-space:normal}
+main[data-next] #log article [data-invalid]{border-color:#bb714b88}
+main[data-next] .viz pre{white-space:pre;overflow:auto}
+main[data-next] .msg-actions button:hover{background:#49978925}
+#drawer,#options{overscroll-behavior:contain}
+#expandFigure>div:last-child>img+img{border-top:2px solid #8886}
+@media(max-width:820px){main[data-next] section textarea{min-height:32px;height:35px}main[data-next] #log{padding:8px 10px}main[data-next] #sessionBar button{padding:3px 8px}main[data-next] #notice{font-size:11px}}
+@media(max-height:630px){main[data-next] #contextLine{margin-top:1px;max-height:2.8em;overflow:auto}main[data-next] #tools{max-height:24%}main[data-next] #tools small{display:none}main[data-next] header{padding-block:0}main[data-next] #log{min-height:45px}main[data-next]{overflow:auto}}
+@media(prefers-reduced-motion:no-preference){:host([data-motion=standard]) #drawer,:host([data-motion=standard]) #options,:host([data-motion=standard]) #stage{animation:studio-panel-in .16s ease-out}:host([data-motion=light]) #drawer,:host([data-motion=light]) #options{animation:studio-panel-in .09s ease-out}}
+@keyframes studio-panel-in{from{opacity:.5;transform:translateY(-3px)}}
+#new svg,#side svg,#min svg{width:17px;height:17px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linejoin:round;stroke-linecap:round;vertical-align:middle}
+#new,#min,#side{height:30px;line-height:1}
+#new:hover,#min:hover,#side:hover{background:#49978925}
+#reviewQueue:not([hidden]){padding:4px 10px;flex-wrap:wrap;font-size:12px}
+#reviewQueue button{border:1px solid #8885}
+#log [data-private]::after{content:'限定筆記 · 未存入歷史';font-size:10px;display:block;opacity:.68}
+#log .mine[data-private]::after{display:none}
+main[lang=en] #log [data-private]::after{content:'Note only · not saved'}
+#proposal>.row{gap:3px}
+#keepDraft{border:1px solid #8884}
+#options textarea::placeholder,section textarea::placeholder{color:inherit;opacity:.56}
+main[data-next] section textarea:focus-visible{outline:none}
+main[data-next] section:focus-within{box-shadow:0 0 0 2px #49978925}
+main[data-next] #tools{padding:5px 11px}
+#sessionBar{padding-block:4px}
+#sessionBar #topic{letter-spacing:.01em}
+#log article:not(.mine) .text h4{font-size:1.05em}
+#log article:not(.mine) .text p{margin:.2em 0 .6em}
+#log .msg-actions button{padding:4px 6px;font-size:11px}
+main[data-next] details[open]#accountDetails{padding-bottom:12px}
+main[data-next]>header{padding-block:6px}
+main[data-next] #pickers option{color:CanvasText;background:Canvas}
+main[data-next] #log article .msg-actions{gap:4px}
+main[data-next] #log .stream{min-height:1.5em}
+main[data-next] .row #send{margin-left:auto}
+#tools #connect{font-size:11px}
+main[data-next] [disabled]{cursor:default}
+main[data-next] .viz .legend{line-height:1.5}
+main[data-next] footer{display:flex;flex-wrap:wrap;gap:4px}
+@media(max-width:420px){#reviewQueue:not([hidden]){font-size:11px;gap:0}#sessionBar{padding-block:2px}main[data-next]>header{padding-block:3px}}

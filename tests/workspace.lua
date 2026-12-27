@@ -200,7 +200,7 @@ do
   print("PASS: reading comparison, print dispatch, code, callout style, gallery and zoom")
 end
 do
-  local originalFilter,originalInvoke=editor.filterBox,system.invokeFunction
+  local originalFilter,originalInvoke=editor.filterBox,app.codexAsk
   local sent,requests=nil,0
   docs={["Notes/a.md"]="kernel driver",["Notes/Sub/b.md"]="kernel driver",["Notes2/c.md"]="kernel forbidden",
     ["Library/settings.md"]="kernel forbidden",["Notes/.private/a.md"]="kernel forbidden",["Notes/Config.md"]="kernel forbidden"}
@@ -208,8 +208,8 @@ do
     if title=="知識工具" then return {value=action} end
     return {value="Notes/"}
   end
-  system.invokeFunction=function(cmd,args)
-    assert(cmd=="silverbullet-ai.chat" and args.useTools==false)
+  app.codexAsk=function(args)
+    assert(args.useTools==false)
     sent=args.messages[1].content
     requests=requests+1
     return {response="answer [1]"}
@@ -237,17 +237,17 @@ do
   assert(requests==1 and not sent:find("forbidden") and #dialog[3]==2 and dialog[2][1]=="answer [1]")
   manual="absent"; app.knowledge(); assert(requests==1)
   action="tags"; app.knowledge(); assert(requests==2 and docs["Notes/a.md"]=="kernel driver")
-  system.invokeFunction=function() error("offline") end
+  app.codexAsk=function() error("offline") end
   app.knowledge()
   action="usage"; app.knowledge(); assert(dialog[2][1]:find("3 次，失敗 1 次",1,true))
   editor.getText=oldText
-  editor.filterBox,system.invokeFunction=originalFilter,originalInvoke
+  editor.filterBox,app.codexAsk=originalFilter,originalInvoke
   print("PASS: related, exact duplicate, nested folder boundary, cancellation, no matches, tags and usage")
 end
 
 do
   local previous=docs
-  local prompt,choose,approve,invoke,native=editor.prompt,editor.filterBox,editor.confirm,system.invokeFunction,search
+  local prompt,choose,approve,invoke,native=editor.prompt,editor.filterBox,editor.confirm,app.codexAsk,search
   local options,allowed,payload,preview,requests={},true,nil,nil,0
   local get=clientStore.get
   clientStore.get=function(k)
@@ -268,8 +268,8 @@ do
   end
   editor.prompt=function() return "needletest" end
   editor.confirm=function(s) preview=s; return allowed end
-  system.invokeFunction=function(n,args)
-    assert(n=="silverbullet-ai.chat" and args.useTools==false)
+  app.codexAsk=function(args)
+    assert(args.useTools==false)
     payload=args.messages[1].content
     assert(not payload:find("forbidden") and #payload<1800)
     requests=requests+1
@@ -325,7 +325,7 @@ do
   app.smartFolders()
   assert(count==85)
   clientStore.get=get
-  editor.prompt,editor.filterBox,editor.confirm,system.invokeFunction,search=prompt,choose,approve,invoke,native
+  editor.prompt,editor.filterBox,editor.confirm,app.codexAsk,search=prompt,choose,approve,invoke,native
   docs=previous
   print("PASS: live smart folders, 81st page, long excerpts, native allow-list, fallback, source position, limit and confirmation")
 end

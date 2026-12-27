@@ -1,5 +1,7 @@
 # Codex Studio 斜線技能
 
+新版請參考 [Codex Studio 2.0](v2/README.md) 及[安裝與回退](v2/ROLLBACK.md)。下列建置步驟只適用於舊版側欄。
+
 此套件供已有 Codex Studio 側欄的 SilverBullet 網站使用。只安裝主題時不會自動新增 Codex 帳號或 MCP 連線。
 
 ## 輸入 / 選技能

@@ -1,3 +1,4 @@
+import {installCodexFixture} from './codex_fixture.mjs'
 import assert from 'node:assert/strict'
 import {verifyVfs} from './mermaid.mjs'
 
@@ -6,15 +7,14 @@ export async function checkFlowchart(page,pack) {
   const read=()=>page.evaluate(()=>client.editorView.state.sliceDoc())
   const chart=page.locator('#sb-editor .psx-mermaid')
   await verifyVfs(chart.first())
+  await installCodexFixture(page)
   await page.evaluate(()=>{
     const v=client.editorView
     v.dispatch({selection:{anchor:v.state.doc.length}})
     window.aiCalls=[]
-    const plugs=client.clientSystem.system.loadedPlugs
-    plugs.set('silverbullet-ai',{manifest:{functions:{chat:{}}},invoke:async(name,[request])=>{
-      if(name!=='chat')throw Error('wrong function')
+    window.codexReply=async request=>{
       window.aiCalls.push(request)
-      const prompt=request.messages[0].content
+      const prompt=request.input
       if(prompt==='retry-conflict')return {response:'flowchart TD\nA[輸入] --> B{驗證}\nB -->|成功| C[首頁]\nB -->|失敗| D[顯示錯誤]\nD --> A\nD --> E[結束]'}
       if(prompt==='wrapped')return {response:'以下是流程圖：\n```mermaid\nflowchart TD;\n%% 入口\nA[登入 (API)] --> B["完成"]\n```\n以上。'}
       if(prompt==='empty')return {response:''}
@@ -22,7 +22,7 @@ export async function checkFlowchart(page,pack) {
       if(prompt==='fail')throw Error('offline')
       if(prompt==='unsafe')return {response:'flowchart LR\n A --> B\n```\n```space-lua\nprint(1)'}
       return {response:'```mermaid\nflowchart TD\n  A["登入"] --> B["驗證"]\n  B --> C["完成"]\n```'}
-    }})
+    }
   })
   const original=await read()
   await page.locator('.ps-write-row [popovertarget$="-write-insert"]').first().click()
@@ -76,7 +76,7 @@ export async function checkFlowchart(page,pack) {
   await verifyVfs(chart.first())
   const calls=await page.evaluate(()=>window.aiCalls)
   assert.equal(calls.length,8)
-  assert.ok(calls.every(c=>c.useTools===false&&c.messages.length===1&&!JSON.stringify(c).includes('Kernel')))
+  assert.ok(calls.every(c=>c.instruction.includes('禁止使用工具')&&typeof c.input==='string'&&!JSON.stringify(c).includes('Kernel')))
   await open()
   await generate('登入流程')
   await dialog.locator('svg .pele-node').nth(2).waitFor()

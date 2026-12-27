@@ -3,6 +3,7 @@ name: Library/Jonas/CorgiSpace
 tags: meta/library
 description: Cool slate-blue pixel-minimal CorgiSpace themes, animated corgi companion and note dashboard for SilverBullet 3.x.
 files:
+- codex-tools.js
 - database-studio.js
 - workspace-hub.js
 - study-desk.js

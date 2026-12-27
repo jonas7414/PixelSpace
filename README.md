@@ -250,7 +250,7 @@ PixelSpace 和 CorgiSpace 請一起更新各自的 Editor.md 和 Workspace.md。
 
 PixelSpace 和 CorgiSpace 請一起更新各自的 Editor.md 和 Workspace.md。編輯區寬度達 850 px 時，頁籤與格式工具合為一列。窄螢幕會把部分操作移至「⋯」。格式選單使用瀏覽器原生 Popover API。
 
-- 「＋」在同一資料夾新增筆記。「筆記工具」整合本頁管理、目錄、閱讀、並排、知識工具、AI 工作區、筆記管理和專注。
+- 「＋」在同一資料夾新增筆記。「筆記工具」整合本頁管理、目錄、閱讀、並排、知識工具、Codex 工作區、筆記管理和專注。
 - 「段落」包含標題、引用、清單和縮排。「插入」包含圖片、程式碼、表格和提示框。
 - 「⋯」可調整字型、字級、色彩、進階工具和收合狀態。收合後按 Aa 展開。
 - 工具圖示可懸停查看說明。點選選單外或按 Esc 關閉。反白工具列和頁籤仍可分別關閉。
@@ -339,14 +339,9 @@ Alternatively add the library catalog using the following Repository URI:
 github:jonas7414/PixelSpace@main/REPO.md
 ```
 
-## Optional AI in both libraries
+## Codex Studio in both libraries
 
-Install [justyns/silverbullet-ai](https://github.com/justyns/silverbullet-ai) separately and configure the provider in that plug. Run `AI: Connectivity Test` first. Update each installed library and run `System: Reload`. Select a PixelSpace or CorgiSpace theme and reopen the chat.
-
-- Open **AI 助理** from either dashboard or the Westie / Corgi companion. The plug owns the right panel. Close the chat before switching to another mode. Reopen the companion if needed.
-- The companion offers full screen, model and agent pickers, prompt templates and AI search when their commands exist. Search requires the plug's own embedding configuration. Templates must already exist. Use full screen on phones.
-- Only the active theme styles the plug's chat panel, including conversations opened directly with `AI: Open Assistant`. This requires panel Space Styles and compatible upstream HTML. A changed plug layout may retain default styling. The plug's own command, history, approval dialogs and credentials stay under its control. No automatic note submission, additional provider, MCP server or Cloudflare exception is introduced. Sending content through the plug may share it with your configured provider.
-- If the plug is absent, AI controls stay hidden. To revert the styling select a different theme and reopen chat. Each library installs independently. Maintain the shared adapter in `Library/Jonas/KnowledgeBase/AI.md`, run `python3 scripts/sync_ai.py`, then verify with `python3 scripts/sync_ai.py --check` and both validation scripts.
+[Codex Studio](codex-studio/v2/README.md) is optional. Install a separately registered sidebar in each Space. The editor, chart generator, research desk and folder tools use the authenticated same-origin Studio router. They do not need a provider plug, API key or embedding index. Use the toolbar's AI menu to open Codex. Requests from theme tools stay out of regular Studio chat history.
 
 ### 首頁資料夾索引
 
@@ -358,7 +353,7 @@ Install [justyns/silverbullet-ai](https://github.com/justyns/silverbullet-ai) se
 
 - 字型與 12–32 px 字級只套用到這台裝置上目前 Space 的編輯器。選「主題字型」及「預設字級」可還原。使用已安裝的字型，缺少時回退到系統字型，不下載外部字型。
 - 段落可改正文與 H1–H6。選取文字可套用粗體、斜體、刪除線、標記及行內程式碼。清單、引用、縮排以行為單位。插入圖片使用附件路徑或網址，不自動上傳。表格與分隔線插在選取內容後。復原及重做使用編輯器原生命令。
-- 若已載入 silverbullet-ai，可選取文字再按 AI 改寫、摘要、翻成繁中或解釋程式碼。確認後將選取內容送往目前設定的模型，可能產生費用。這些操作不啟用工具。預覽後再次確認才會替換。頁面或原文有變動時停止套用。敏感內容請勿傳送。
+- 安裝 Codex Studio 後，選取文字再用 AI 改寫、摘要、翻成繁中或解釋程式碼。傳送前確認，回覆後可選擇是否替換。
 - 工具列依賴 SilverBullet 3.0.1 的瀏覽器 DOM。更新 Core 後請驗證滑鼠選取、中文輸入、窄螢幕、長文捲動及 AI 確認流程。兩套 Library 可獨立安裝。修改 KnowledgeBase/Editor.md 後以 `python3 scripts/sync_editor.py` 同步，執行 `python3 tests/validate_editor.py` 進行模擬測試。
 
 ### 功能欄
@@ -392,19 +387,9 @@ Install [justyns/silverbullet-ai](https://github.com/justyns/silverbullet-ai) se
 
 本機執行 `python3 scripts/sync_workspace.py --check`、`python3 scripts/sync_editor.py --check`、`python3 scripts/sync_ai.py --check` 及 `python3 tests/validate.py`、`python3 tests/validate_corgispace.py`、`python3 tests/validate_editor.py`。這些測試使用 Lua 和模擬 API，二進位測試使用可逆的測試摘要替身，無法驗證 NAS 同步或瀏覽器 Web Crypto。Workspace.md 與 FolderActions.md 由 KnowledgeBase 產生 CorgiSpace 副本，修改後執行 `python3 scripts/sync_workspace.py`。
 
-### AI 設定
+### Codex 設定
 
-在 PixelSpace 或 CorgiSpace 的首頁按 **功能欄**，再展開 **AI 設定**。收合再展開會保留草稿，關閉或重建功能欄前請先儲存。右側面板只讀寫目前 Space。Jonas Notes 和 Clay Notes 需要分別更新主題和設定。使用前請備份設定頁。
-
-| 展開區域 | 儲存位置 | 用法 |
-| --- | --- | --- |
-| 連線與預設模型 | `Library/justyns/AISettings.md` | 選擇預設模型。Gateway 限本機 `http://127.0.0.1:連接埠/api/v1`，只有服務確實更換連接埠時才修改。 |
-| 模型清單與向量索引 | `Library/justyns/AIModels.md` | 每行一個模型 ID。新增後儲存並重開面板，再選為預設。移除前先切換預設模型。Gateway 必須允許該模型。啟用或更換向量模型可能傳送筆記並產生費用，開關不代表建索引進度。 |
-| 個人資料與全域指令 | `Library/justyns/AIInstructions.md` | 編輯 `local rules` 文字，保留外層載入程式。首次更改「關於我」且檔案未定義該欄位時，會附加 userInformation 設定。 |
-
-每區各自儲存。完成後按 **重新載入**，重開 **AI 設定** 按 **刷新 AI**，再開新對話核對模型。設定頁可由 Space 成員讀取，請勿在表單填寫金鑰。面板不顯示或編輯 apiKey、useProxy、fetchModels，也不修改插件。舊版 Library/Config 如果另有相同鍵，可能覆蓋這些設定，請確認只保留一份生效的設定。
-
-支援 space-lua 內的直接字串、布林值、純字串模型表及 Lua 長字串。缺檔、動態運算、重複欄位或混合格式可能停用相關區域。只在三個檔案都不存在時沿用舊版個人化面板。寫入前再次比對原文，請避免同時從不同裝置修改同一頁。
+從首頁或工具列的 AI 選單開啟 Codex。模型、推理程度、回答語言及個人指示都在側欄的「個人設定」。儲存的模型和偏好會套用到新對話及圖表、改寫、資料夾問答等單次工具。請勿將憑證放進筆記或個人指示。詳細操作見 [Codex Studio](codex-studio/v2/README.md)。
 
 ## PixelSpace folder deletion and Westie
 
@@ -492,7 +477,7 @@ See the shared 回收桶 section above. CorgiSpace uses the same safeguards, ret
 
 在頁籤列或首頁收藏區點「知識工具」。相關筆記以關鍵字比對，完全重複以整篇正文比對，只讀取已儲存的候選。每次最多檢查最近 80 篇、單篇上限 128 KiB，略過 Library、隱藏路徑、回收桶、常見設定頁、含 space-lua 或 apiKey 的候選。結果最多顯示 12 筆，並非全庫查重。
 
-資料夾問答會搜尋子目錄，每篇比對開頭 8000 字元，最多送出 4 段各 900 字元及路徑。分類和標籤僅建議，使用目前頁名及前 2400 字元。請在確認框逐一檢查內容，敏感資料請取消。模型引用需自行核對。需已設定 silverbullet-ai，使用當前 Space 的連線，工具調用關閉。用量只計此裝置的知識工具和編輯器選取文字請求次數與文字長度，不含其他聊天和索引。測試以模擬插件完成。
+資料夾問答會搜尋子目錄，每篇比對開頭 8000 字元，最多送出 4 段各 900 字元及路徑。分類和標籤僅建議，使用目前頁名及前 2400 字元。請在確認框逐一檢查內容，敏感資料請取消。模型引用需自行核對。請先在目前 Space 綁定 Codex Studio。單次操作會關閉工具調用。用量只計此裝置的知識工具和編輯器選取文字請求次數與文字長度，不含其他聊天和索引。資料夾和選取操作使用本機合成測試資料驗證。
 
 ### v2.3 · 個人化首頁（預覽）
 
@@ -521,13 +506,13 @@ for suite in tests/validate*.py; do python3 "$suite"; done
 
 按需掃描依路徑排序的前 300 篇，每篇最多 256 KiB。支援普通 Wiki 連結與 Markdown 連結，複雜錨點、相對路徑、同名檔案、程式碼及未讀頁面可能影響判讀。孤立、失效、未引用均為待檢查項目，請勿據此直接刪除檔案。
 
-### v2.6 · AI 工作區
+### v2.6 · Codex 工作區
 
-頁籤或功能欄點「AI 工作區」開啟右側面板。沿用目前 Space 的 silverbullet-ai.chat，停用工具呼叫。新面板和原生助理各自保留對話。沒有自動送出或自動持久化對話。一般對話帶最近四則訊息，每則最多 1800 字元。「目前頁」及「選擇範圍」使用已儲存內容，每次最多 8 篇、每篇前 1500 字元。標題建議讀取目前編輯內容，修改和 Log 分析只使用反白文字。送出前請檢查預覽，簡單欄位過濾無法識別所有秘密。
+頁籤或功能欄可開啟「Codex 工作區」整理多篇資料。只在確認後將指定的片段與問題送往 Codex，請核對送出的資料。一般持續對話請使用 Codex 側欄。
 
 - 修改選取可逐段接受，空白行分隔數不同時整段核對。內容有變動會阻止寫入。
 - 週報使用最近七天最新 8 篇。語意查重由模型比較選取片段，無需新建向量索引。歸檔限已存在的目錄與非目前編輯頁，保留檔名，最多列出 80 個候選目錄。確認路徑後逐筆搬移，有衝突即停，已完成的移動不會自動回滾。正式使用前請先備份並在隔離 Space 測試。
 - 提示詞可新增、改寫、套用。對話需手動另存，最多 30 筆，可搜尋、改名、收藏、轉成 Inbox 純文字程式碼區塊或刪除。歷史保留提問與回答，可能包含私人資訊。
-- 費用頁獨立計算新面板的請求次數。僅在本 Space 有 Gateway 匯出的 Library/justyns/GatewayUsage.json 時顯示帳務，亦可由各自 Space 的 gatewayUsage 函式提供相同資料。範例格式為 {"period":"2026-12","tokens":123,"cost_usd":0.001}。只提供該 Space 的彙總值，不可存金鑰。套件沒有部署 Gateway 匯出端，沒有來源時顯示未連接。
+- 「用量」統計本機工作區請求次數與失敗次數。實際用量請查閱 Codex 帳號。
 
 測試以 Lua 5.4、模擬 DOM、記憶體 Space 與假模型執行。NAS 實測請依序檢查原生 view、游標與拖曳、手機 RWD、模型登入與帳務、版本記錄、拋棄式測試筆記搬移。切勿用正式筆記做搬移測試。

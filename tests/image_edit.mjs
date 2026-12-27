@@ -41,7 +41,7 @@ export async function checkEdit(page, root) {
     await page.waitForFunction(n => {
       const text = client.editorView.state.doc.toString()
       return text.split('![[').length === n + 1 && !client.ui.viewState.unsavedChanges &&
-        document.querySelector('.ps-save-status')?.dataset.state === 'saved'
+        ['saved','local','synced'].includes(document.querySelector('.ps-save-status')?.dataset.state)
     }, 1, {timeout: 15000})
     const text = fs.readFileSync(note, 'utf8')
     const paths = [...text.matchAll(/!\[\[(開發\/附件\/image-[a-f0-9-]+\.png)\]\]/g)].map(m => m[1])

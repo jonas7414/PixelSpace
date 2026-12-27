@@ -25,7 +25,7 @@ assert manifest["tags"] == "meta/library"
 for package, mobile in (("CorgiSpace", "CorgiSpaceMobile.md"), ("KnowledgeBase", "PixelSpaceMobile.md")):
     folder = lib.parent / package
     listed = front(folder.with_suffix(".md"))["files"]
-    shared = {mobile, "save-status.js", "database-studio.js", "workspace-hub.js", "study-desk.js", "WorkspaceKit.md", "EditorStudio.md"}
+    shared = {mobile, "codex-tools.js", "save-status.js", "database-studio.js", "workspace-hub.js", "study-desk.js", "WorkspaceKit.md", "EditorStudio.md"}
     expected = shared | {f"{package}/{p.name}" for p in folder.iterdir() if p.suffix in {".md", ".js"}}
     assert len(listed) == len(set(listed)), f"Duplicate file in {package}"
     assert set(listed) == expected, (package, expected ^ set(listed))
@@ -205,73 +205,7 @@ dash=corgiSpace.dashboard().content()
 assert(#nodes(dash,"corgispace-folder")==0)
 assert(nodes(dash,"corgispace-date")[1][1]=="")
 
--- Test optional AI against the actual dashboard and companion DOM.
-do
-  local previousSystem = system
-  system = nil
-  assert(corgiSpace.aiControls(true)==nil)
-  local names = {"AI: Open Assistant", "AI: Open Assistant (Full Screen)", "AI: Select Text Model from Config", "AI: Select Agent", "AI: Execute AI Prompt from Custom Template", "AI: Search"}
-  local registry = {}
-  system = {listCommands=function() return registry end}
-  assert(corgiSpace.aiControls(false)==nil)
-  registry[names[1]] = {}
-  assert(#corgiSpace.aiControls(false)==2)
-  for _,name in ipairs(names) do registry[name]={} end
-  local launch=nodes(corgiSpace.dashboard().content(),"corgispace-button ps-ai-open")
-  assert(#launch==1)
-  launch[1].onclick(); assert(last==names[1])
-  local controls=nodes(corgiSpace.companion(),"ps-ai-button")
-  assert(#controls==6)
-  for i,control in ipairs(controls) do control.onclick(); assert(last==names[i]) end
-  local entry=nodes(corgiSpace.aiControls(false),"ps-profile-entry")
-  assert(#entry==1 and entry[1].tag=="details")
-  local profile=registered["jonas.CorgiSpace.aiProfile"]
-  assert(profile and profile.dock=="rhs" and profile.command=="CorgiSpace: AI Profile")
-  local originalConfig=config
-  local infoKey,instKey="ai.chat.userInformation","ai.chat.userInstructions"
-  local values={[infoKey]="existing",[instKey]="previous",["ai.chat.enableTools"]=true}
-  local writes=0
-  config={get=function(k,d) return values[k] or d end,persist=function(k,v)
-    assert(k==infoKey or k==instKey)
-    writes=writes+1
-    values[k]=v
-  end}
-  registry["AI: Refresh Config"]={}
-  local invoke,refreshed=editor.invokeCommand,false
-  editor.invokeCommand=function(n) refreshed=n=="AI: Refresh Config" end
-  local form=profile.content()
-  local info=nodes(form,"ps-profile-info")[1]
-  local instructions=nodes(form,"ps-profile-instructions")[1]
-  local actions=nodes(form,"ps-profile-action")
-  local save=nodes(form,"ps-profile-save")[1]
-  assert(info.value=="existing" and instructions.value=="previous")
-  actions[1].onclick()
-  assert(info.value=="I am a data analyst." and instructions.value:find("繁體中文") and writes==0)
-  assert(instructions.value:find("指標定義") and instructions.value:find("因果關係"))
-  actions[2].onclick()
-  assert(info.value=="existing" and instructions.value=="previous")
-  actions[1].onclick()
-  save.onclick()
-  assert(writes==2 and refreshed and values["ai.chat.enableTools"])
-  assert(nodes(profile.content(),"ps-profile-instructions")[1].value==instructions.value)
-  instructions.value='line one'..string.char(10)..'繁體中文 "quotes" ]]'
-  save.onclick()
-  assert(writes==3 and values[instKey]==instructions.value)
-  info.value=""
-  system.getMode=function() return "ro" end
-  save.onclick(); assert(writes==3)
-  system.getMode=nil
-  save.onclick(); assert(writes==4 and values[infoKey]=="")
-  values[instKey]="another edit"
-  save.onclick(); assert(writes==4)
-  editor.invokeCommand=invoke
-  config=originalConfig
-  registry[names[1]]=nil
-  controls[1].onclick(); assert(last:find("silverbullet-ai",1,true))
-  system.listCommands=function() error("not ready") end
-  assert(corgiSpace.aiControls(true)==nil)
-  system=previousSystem
-end
+assert(commands["CorgiSpace: Codex Studio"])
 -- Folder deletion regression: every write targets the in-memory mock only.
 local function file(name,perm,modified)
   return {name=name,perm=perm or "rw",lastModified=modified or 1,size=20}
