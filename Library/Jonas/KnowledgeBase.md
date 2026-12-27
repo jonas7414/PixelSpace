@@ -17,6 +17,8 @@ files:
 - KnowledgeBase/export.js
 - KnowledgeBase/projects.js
 - KnowledgeBase/note-tools.js
+- today.js
+- inbox.js
 - KnowledgeBase/Language.md
 - KnowledgeBase/Core.md
 - KnowledgeBase/Workspace.md

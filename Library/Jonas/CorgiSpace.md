@@ -17,6 +17,8 @@ files:
 - CorgiSpace/export.js
 - CorgiSpace/projects.js
 - CorgiSpace/note-tools.js
+- today.js
+- inbox.js
 - CorgiSpace/Language.md
 - CorgiSpace/Core.md
 - CorgiSpace/Workspace.md

@@ -1760,6 +1760,12 @@ function app.layout(folders,recent,rows,nativeHome,homeOptions)
   parts[1].appendChild(find)
   parts[1].appendChild(pins)
   if jonasWorkspaceKit then
+    if jonasWorkspaceKit.today then
+      parts[1].appendChild(jonasWorkspaceKit.button("today",tr("今日總覽","Today"),jonasWorkspaceKit.today))
+    end
+    if jonasWorkspaceKit.inbox and writableSpace() then
+      parts[1].appendChild(jonasWorkspaceKit.button("add",tr("快速收件匣","Quick inbox"),jonasWorkspaceKit.inbox))
+    end
     if jonasWorkspaceKit.projects then
       parts[1].appendChild(jonasWorkspaceKit.button("projects",tr("專案","Projects"),jonasWorkspaceKit.projects))
     end
@@ -1953,6 +1959,8 @@ function app.tabs(signal,currentMount)
     item(tr("目錄","Outline"),app.outline)
     item(tr("閱讀","Read"),app.readMode)
     if jonasWorkspaceKit then
+      if jonasWorkspaceKit.today then item(tr("今日總覽","Today"),jonasWorkspaceKit.today) end
+      if writableSpace() and jonasWorkspaceKit.inbox then item(tr("快速收件匣","Quick inbox"),jonasWorkspaceKit.inbox) end
       item(tr("參考側欄 · 筆記與 PDF","Reference pane · Notes & PDF"),jonasWorkspaceKit.reference)
       item(tr("多篇問答","Research notes"),jonasWorkspaceKit.research)
       item(tr("附件搜尋","Search attachments"),jonasWorkspaceKit.searchAttachments)

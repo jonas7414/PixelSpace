@@ -317,6 +317,78 @@ local function hub(health)
   end
   tools.openHub(win.client,tr("中","en")=="en",health,include,pagesWithTag)
 end
+-- Read all three task sources only on request. The existing boards own edits.
+local function markdownTasks()
+  local tasks=query[[
+    from t = index.tasks()
+    where t.done == false
+    limit 1001
+  ]]
+  local rows=js.new(win.Array)
+  for _,t in ipairs(tasks) do
+    local row=js.new(win.Array)
+    row.push(t.page or "",t.pos or -1,t.text or "",t.name or "",t.state or "",t.done==true,t.due or "",t.date or "")
+    rows.push(row)
+  end
+  return rows
+end
+function kit.today()
+  local ok,tools=pcall(js.importFromSpace,"Library/Jonas/today.js?v=1")
+  if not ok or not tools or not tools.openToday then
+    return editor.flashNotification(tr("請檢查今日總覽是否完整安裝。","Check Today installation."),"warning")
+  end
+  tools.openToday(win.client,tr("中","en")=="en",markdownTasks,function()
+    editor.navigate({path="",scrollTop=0})
+  end)
+end
+local function inbox(draft)
+  local client=win.client
+  if client.isReadOnlyMode() then error(tr("唯讀工作區","Read-only space")) end
+  local active=doc.documentElement.getAttribute("data-sb-theme") or ""
+  local pack=active:find("CorgiSpace",1,true) and "CorgiSpace" or "KnowledgeBase"
+  local guard=js.importFromSpace("Library/Jonas/"..pack.."/export.js?v=2.6.39")
+  local tools=js.importFromSpace("Library/Jonas/inbox.js?v=1")
+  local en=tr("中","en")=="en"
+  if not draft then return tools.openInbox(client,en,js.new(win.Object),guard.checkSharePaths) end
+  local handles=js.new(win.Array)
+  for _,file in ipairs(draft.files or {}) do
+    local fields=js.new(win.Array)
+    fields.push(file.handle,file.name,file.type,file.size)
+    handles.push(fields)
+  end
+  return tools.openShared(client,en,draft.title or "",draft.text or "",draft.url or "",handles,guard.checkSharePaths)
+end
+function kit.inbox()
+  local ok=pcall(inbox)
+  if not ok then
+    editor.flashNotification(tr("無法開啟快速收件匣，請檢查安裝及權限。","Check Quick inbox installation and permissions."),"warning")
+  end
+end
+command.define{name="Workspace: Today",run=kit.today}
+command.define{name="Workspace: Quick inbox",requireMode="rw",run=kit.inbox}
+-- A failed or cancelled native capture must remain pending in Core.
+if service and service.define then
+  service.define{
+    selector="capture",
+    match=function(draft)
+      if win.client.isReadOnlyMode() or #(draft.files or {})>4 then return nil end
+      local limit=config.get("maximumDocumentSize",10)
+      if type(limit)~="number" or limit<=0 then return nil end
+      local total=0
+      for _,f in ipairs(draft.files or {}) do
+        if f.type~="image/png" and f.type~="image/jpeg" then return nil end
+        if type(f.size)~="number" or f.size<=0 or f.size>limit*1048576 then return nil end
+        total=total+f.size
+      end
+      if total>8388608 then return nil end
+      return {name=tr("快速收件匣","Quick inbox"),description=tr("預覽後存到目前工作區的 Inbox","Preview and save to this Space's Inbox")}
+    end,
+    run=function(draft)
+      if inbox(draft)~=true then error(tr("未儲存，請保留草稿。","Not saved. Retain the draft.")) end
+    end
+  }
+end
+
 local function desk(mode)
   local ok,tools=pcall(js.importFromSpace,"Library/Jonas/study-desk.js?v=guard1")
   if not ok or not tools or not tools.openDesk then

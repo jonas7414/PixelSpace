@@ -1,5 +1,13 @@
 # PixelSpace
 
+## 今日總覽與快速收件匣
+
+在兩套主題的首頁或筆記工具選單中開啟。簡約首頁可從「更多工具」進入。
+
+- [今日總覽](docs/Today.md)（`Workspace: Today`）分開顯示首頁待辦、Project Studio 和一般 Markdown 任務。點選項目回到來源處理。
+- [快速收件匣](docs/Inbox.md)（`Workspace: Quick inbox`）可預覽文字、網址或圖片，確認目的工作區後儲存至 `Inbox/`。Android 的系統分享功能需由安裝的 SilverBullet 提供。未完成時請保留原草稿。
+- [桌面選文書籤及 iPhone、iPad 捷徑](docs/Clip.md)透過剪貼簿傳入。原有 `Workspace: Web clip` 仍可將剪藏直接插入編輯中的筆記。
+
 區塊多選、分欄、頁籤與 Codex 草稿請見 [編輯操作指南](docs/EditorGestures.md)。
 
 第三階段功能與離線 OCR 請見 [工作區操作指南](docs/Phase3.md)。

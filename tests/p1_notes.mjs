@@ -13,7 +13,8 @@ import {installHomeProbe,readHomeProbe} from './home_probe.mjs'
 import {checkBlocks} from './block_drag.mjs'
 
 const minimal=process.env.HUB_TEST==='minimal'
-const hub=minimal?await import('./minimal_ui.mjs'):
+const hub=process.env.HUB_TEST==='intake'?await import('./intake.mjs'):
+  minimal?await import('./minimal_ui.mjs'):
   process.env.HUB_TEST==='heading'?await import('./dashboard_heading.mjs'):process.env.HUB_TEST==='4'?await import('./gestures.mjs'):process.env.HUB_TEST==='3'?await import('./phase3.mjs'):process.env.HUB_TEST==='2'?await import('./study_desk.mjs'):process.env.HUB_TEST==='1'?await import('./workspace_hub.mjs'):null
 const host='127.0.0.1'
 async function freePort(){
