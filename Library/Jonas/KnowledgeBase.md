@@ -15,6 +15,8 @@ files:
 - KnowledgeBase/flow-editor.js
 - KnowledgeBase/image-tools.js
 - KnowledgeBase/export.js
+- offline-center.js
+- share-center.js
 - KnowledgeBase/projects.js
 - KnowledgeBase/note-tools.js
 - today.js

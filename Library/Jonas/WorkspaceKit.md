@@ -302,7 +302,7 @@ local function hub(health)
   local active=doc.documentElement.getAttribute("data-sb-theme") or ""
   local app=active:find("CorgiSpace",1,true) and corgiSpace or jonasKB
   local include=not app or not app.includeText or app.includeText()
-  local ok,tools=pcall(js.importFromSpace,"Library/Jonas/workspace-hub.js?v=2")
+  local ok,tools=pcall(js.importFromSpace,"Library/Jonas/workspace-hub.js?v=safety1")
   if not ok or not tools or not tools.openHub then
     editor.flashNotification(tr("請檢查工作區工具是否完整安裝。","Check Workspace Kit installation."),"warning")
     return
@@ -390,7 +390,7 @@ if service and service.define then
 end
 
 local function desk(mode)
-  local ok,tools=pcall(js.importFromSpace,"Library/Jonas/study-desk.js?v=guard1")
+  local ok,tools=pcall(js.importFromSpace,"Library/Jonas/study-desk.js?v=safety1")
   if not ok or not tools or not tools.openDesk then
     editor.flashNotification(tr("請確認已安裝參考工具。","Check Study Desk installation."),"warning")
     return
@@ -419,6 +419,22 @@ command.define{name="Workspace: Research notes",run=kit.research}
 command.define{name="Workspace: Archive folder",requireMode="rw",run=kit.archive}
 function kit.search() hub(false) end
 function kit.health() hub(true) end
+local function safety(moduleName,action)
+  local ok,tools=pcall(js.importFromSpace,"Library/Jonas/"..moduleName..".js?v=safety1")
+  if ok and tools and tools[action] then
+    local opened=pcall(tools[action],win.client,tr("中","en")=="en")
+    if opened then return end
+  end
+  editor.flashNotification(tr("無法開啟，請確認工作區工具已更新。","Unable to open. Check Workspace Kit updates."),"warning")
+end
+command.define{name="Workspace: Offline center",run=function() safety("offline-center","openOffline") end}
+command.define{name="Workspace: My shares",run=function() safety("share-center","openShares") end}
+command.define{name="Workspace: Archive recovery",run=function() desk("recovery") end}
+command.define{name="Workspace: Review trash",requireMode="rw",run=function()
+  local active=doc.documentElement.getAttribute("data-sb-theme") or ""
+  local app=active:find("CorgiSpace",1,true) and corgiSpace or jonasKB
+  if app and app.recycleBin then app.recycleBin() end
+end}
 command.define{name="Workspace: Unified Search",opensInput=true,key="Ctrl-Alt-k",mac="Cmd-Alt-k",run=kit.search}
 command.define{name="Workspace: Sync and History",run=kit.health}
 function kit.database() openDatabase(false) end

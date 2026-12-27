@@ -195,8 +195,15 @@ export function openHub(client,en,health,includeText=true,pagesWithTag){
       const offer=(host,name,label)=>{
         if(available.has(name))host.append(button(label,()=>run(name)))
       }
-      offer(actions,'Workbench: Maintenance',tr('檢查衝突與失效連結','Conflicts & broken links'))
-      offer(actions,'Git: Review conflicts',tr('Git 衝突','Git conflicts'))
+      offer(actions,'Workspace: Offline center',tr('同步與離線管理','Sync & offline'))
+      offer(actions,'Workspace: My shares',tr('我的分享','My shares'))
+      body.append(node('h3',tr('復原中心','Recovery center')))
+      const recovery=node('div',null,'jwk-row')
+      body.append(recovery)
+      offer(recovery,'Workspace: Review trash',tr('回收桶與還原預覽','Trash & restore preview'))
+      offer(recovery,'Workspace: Archive recovery',tr('核對中斷的歸檔','Inspect interrupted archive'))
+      offer(recovery,'Workbench: Maintenance',tr('檢查衝突與失效連結','Conflicts & broken links'))
+      offer(recovery,'Git: Review conflicts',tr('Git 衝突','Git conflicts'))
       if(restoreFocus)head.querySelector('button').focus()
       body.append(node('h3',tr('版本復原','Restore a version')))
       const versions=node('div',null,'jwk-row')

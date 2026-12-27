@@ -15,6 +15,8 @@ files:
 - CorgiSpace/flow-editor.js
 - CorgiSpace/image-tools.js
 - CorgiSpace/export.js
+- offline-center.js
+- share-center.js
 - CorgiSpace/projects.js
 - CorgiSpace/note-tools.js
 - today.js

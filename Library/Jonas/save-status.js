@@ -2,6 +2,12 @@
 // worker sync cycle alone does not acknowledge a particular revision.
 export function watchRevision(client, signal, refresh) {
   const path = client.currentPath()
+  if (client.psSafetySpace !== client.space || !client.psChangedPaths) {
+    client.psSafetySpace = client.space
+    client.psChangedPaths = new Set()
+    client.psOfflineErrors = new Map()
+  }
+  const changed = client.psChangedPaths, failures = client.psOfflineErrors
   let stream, hash, checked, confirmed, problem, generation = 0
   // The worker's offline flag can lag behind a newly opened event stream.
   // Revoke the old proof once, without dropping a fresh same-page revision.
@@ -48,6 +54,10 @@ export function watchRevision(client, signal, refresh) {
       refresh()
       return
     }
+    if (typeof data?.path === 'string' && (data.type === 'sync-error' || data.type === 'sync-conflict')) {
+      if (data.type === 'sync-conflict') failures.set(data.path,'conflict')
+      else if (!failures.has(data.path)) failures.set(data.path,'failed')
+    }
     if (data?.path !== path) return
     if (data.type === 'sync-conflict' || data.type === 'sync-error') {
       invalidate()
@@ -60,6 +70,8 @@ export function watchRevision(client, signal, refresh) {
       const bytes = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(text))
       if (!active() || ticket !== generation || client.contentManager.lastKnownDiskText !== text) return
       if (Array.from(new Uint8Array(bytes), b => b.toString(16).padStart(2,'0')).join('') === revision) {
+        changed.delete(path)
+        if (failures.get(path) !== 'conflict') failures.delete(path)
         confirmed = text
         problem = undefined
         refresh()
@@ -76,6 +88,7 @@ export function watchRevision(client, signal, refresh) {
   signal.addEventListener('abort', detach, {once:true})
   return kind => {
     if (!active()) return 'local'
+    if (kind === 'modified') changed.add(path)
     connect()
     // Reconnecting does not establish which changes occurred in the gap.
     const unavailable = client.ui?.viewState?.isOnline === false

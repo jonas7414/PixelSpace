@@ -207,3 +207,17 @@ test('a stale or different revision during worker lag cannot clear an error',asy
   await new Promise(resolve=>setImmediate(resolve))
   assert.equal(f.check(),'error')
 })
+
+test('remember cross-page failures only from our worker and edits until acknowledged',async t=>{
+  const f=setup(t)
+  f.check('modified')
+  assert(f.client.psChangedPaths.has('A.md'))
+  f.worker('sync-error','Wrong.md',{})
+  f.worker('sync-error','B.md')
+  f.worker('sync-conflict','C.md')
+  assert.deepEqual([...f.client.psOfflineErrors],[['B.md','failed'],['C.md','conflict']])
+  f.change('合成草稿')
+  await waitFor(()=>f.check()==='synced')
+  assert.equal(f.client.psChangedPaths.size,0)
+  assert.equal(f.client.psOfflineErrors.size,2)
+})

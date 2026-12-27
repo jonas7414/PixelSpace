@@ -224,7 +224,11 @@ function corgiSpace.recycleBin()
   local paths={}
   for _,f in ipairs(chosen) do table.insert(paths,f.path) end
   if corgiSpace.sharePathsAllowed and not corgiSpace.sharePathsAllowed(paths) then return end
-  if not editor.confirm("將 "..#chosen.." 個檔案還原至原路徑？同名檔案不會覆寫。") then return end
+  local preview={}
+  for _,f in ipairs(chosen) do table.insert(preview,f.path) end
+  table.sort(preview)
+  local prompt=tr("還原至下列原路徑？同名檔案不會覆寫。","Restore to these original paths? Existing files will not be overwritten.")
+  if not editor.confirm(prompt.." ("..#chosen..")\n"..table.concat(preview,"\n")) then return end
   withTransfer(function()
     local seen={}
     for _,row in ipairs(space.listFiles()) do seen[row.name:lower()]=true end

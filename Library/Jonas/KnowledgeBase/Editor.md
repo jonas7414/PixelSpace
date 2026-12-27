@@ -819,7 +819,7 @@ local function mount()
       if ctrl.signal.aborted then return end
       if badge and win.client.currentPath then
         local ok=pcall(function()
-          local monitor=js.importFromSpace("Library/Jonas/save-status.js?v=2")
+          local monitor=js.importFromSpace("Library/Jonas/save-status.js?v=safety1")
           if ctrl.signal.aborted or saveStatus~=badge then return end
           badge.track=monitor.watchRevision(win.client,ctrl.signal,function()
             if badge==saveStatus then updateSave("sync") end

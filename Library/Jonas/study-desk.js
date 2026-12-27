@@ -97,6 +97,37 @@ export function archivePlan(files,from,to,home){
     return {path:f.name,dest,size:f.size,stamp:f.lastModified}
   }).sort((a,b)=>a.path.localeCompare(b.path))
 }
+// This is an inspection aid only. Never replay a partially completed rename.
+async function fingerprint(scope,text){
+  const bytes=new TextEncoder().encode(JSON.stringify([scope,text]))
+  const sum=new Uint8Array(await crypto.subtle.digest('SHA-256',bytes))
+  return Array.from(sum,n=>n.toString(16).padStart(2,'0')).join('')
+}
+export async function moveReceipt(pairs,scope){
+  if(!scope||!pairs.length||pairs.length>100)throw Error('invalid batch')
+  const salt=crypto.randomUUID()
+  const digest=name=>fingerprint([scope,salt],name)
+  return JSON.stringify({salt,owner:await digest(''),pairs:await Promise.all(
+    pairs.map(p=>Promise.all([digest(p.path),digest(p.dest)])))})
+}
+export async function inspectMove(raw,files,scope,active=()=>true){
+  if(!scope||typeof raw!=='string'||raw.length>16000)throw Error('receipt')
+  const {owner,salt,pairs}=JSON.parse(raw)
+  const digest=name=>fingerprint([scope,salt],name)
+  if(typeof salt!=='string'||owner!==await digest('')||!Array.isArray(pairs)||
+    !pairs.length||pairs.length>100||pairs.some(p=>!Array.isArray(p)||p.length!==2||
+      p.some(x=>typeof x!=='string'||!/^[a-f0-9]{64}$/.test(x))))throw Error('scope')
+  const lookup=new Map(),wanted=new Set(pairs.flat())
+  for(let i=0;i<files.length;i+=32){
+    if(!active())throw Error('closed')
+    await Promise.all(files.slice(i,i+32).map(async({name})=>{
+      if(!safePath(name))return
+      const id=await digest(name)
+      if(wanted.has(id))lookup.set(id,name)
+    }))
+  }
+  return pairs.map(([a,b])=>({path:lookup.get(a)??null,dest:lookup.get(b)??null}))
+}
 export function insideFence(before){
   let fence=''
   for(const line of before.split('\n')){
@@ -134,7 +165,9 @@ export function openDesk(client,en,mode,home,checkShares){
   if(previous){previous.querySelector('input')?.focus();return}
   const panel=node(side?'aside':'dialog',null,'jsd')
   panel.id=id
-  const title={clip:tr('網頁剪藏','Web clip'),attachments:tr('附件搜尋','Search attachments'),reference:tr('參考側欄','Reference'),research:tr('多篇問答','Research'),archive:tr('批次歸檔','Archive folder')}[mode]
+  const scope=JSON.stringify([origin,client.bootConfig?.shareOwnerId||''])
+  const receiptKey='ps.archive.v1:'+scope
+  const title={recovery:tr('核對中斷的歸檔','Inspect interrupted archive'),clip:tr('網頁剪藏','Web clip'),attachments:tr('附件搜尋','Search attachments'),reference:tr('參考側欄','Reference'),research:tr('多篇問答','Research'),archive:tr('批次歸檔','Archive folder')}[mode]
   panel.setAttribute('aria-label',title)
   const status=node('small')
   status.setAttribute('role','status')
@@ -187,7 +220,7 @@ export function openDesk(client,en,mode,home,checkShares){
     await call('editor.open',{path:name+'.md',details:{type:'position',pos}})
   }
   async function init(){
-    const all=['archive','clip'].includes(mode)?[]:await files()
+    const all=['archive','clip','recovery'].includes(mode)?[]:await files()
     if(!live())return
     if(mode==='clip'){
       const page=client.currentName(),view=client.editorView,state=view.state
@@ -270,6 +303,39 @@ export function openDesk(client,en,mode,home,checkShares){
       body.append(row(query,search),node('small',tr('文字與 CSV 可直接搜尋。PDF 與圖片內文需選取本機索引。','Text and CSV are searchable. Select a local index for PDF and images.')),index,list)
       return
     }
+    if(mode==='recovery'){
+      const list=node('div',null,'jsd-list')
+      const refresh=button(tr('重新核對','Check again'),async()=>{
+        const ticket=++version
+        list.replaceChildren()
+        clear.disabled=true
+        try{
+          const raw=sessionStorage.getItem(receiptKey)
+          if(!raw){warn(tr('此分頁沒有未確認的歸檔紀錄。','No unconfirmed archive in this tab.'));return}
+          const current=()=>live()&&ticket===version&&sessionStorage.getItem(receiptKey)===raw
+          warn(tr('正在核對可見路徑…','Checking visible paths…'))
+          const report=await inspectMove(raw,await files(),scope,current)
+          if(!current())return
+          for(const {path,dest} of report){
+            const label=path&&dest?tr('兩邊都有','Both visible'):path?tr('僅來源','Source only'):
+              dest?tr('僅目標','Destination only'):tr('兩邊皆未找到','Neither found')
+            list.append(node('p',[label,path,dest].filter(Boolean).join(' · ')))
+          }
+          warn(tr('僅核對本機清單，無法證明內容相同或已同步。請先核對版本，再決定是否重新預覽搬移。','Local paths only. Content and sync are unverified. Review history before planning another move.'))
+          clear.disabled=false
+          clear.onclick=()=>{
+            if(current()&&confirm(tr('只清除此分頁的檢查紀錄？不會更動檔案。','Forget this check without changing files?'))){
+              sessionStorage.removeItem(receiptKey)
+              refresh.click()
+            }
+          }
+        }catch{if(version===ticket)failed()}
+      })
+      const clear=button(tr('清除檢查紀錄','Forget check'))
+      body.append(row(refresh,clear),list)
+      refresh.click()
+      return
+    }
     if(mode==='archive'){
       const from=field(tr('來源資料夾','Source folder')),to=field(tr('目標資料夾','Destination folder'))
       const list=node('div',null,'jsd-list')
@@ -301,14 +367,22 @@ export function openDesk(client,en,mode,home,checkShares){
             warn(tr('來源或目的地仍有同步分享。請先撤銷連結。','Revoke live links on the source or destination first.'))
             return
           }
+          const receipt=await moveReceipt(pairs,scope)
+          if(sessionStorage.getItem(receiptKey))throw Error('pending')
           if(JSON.stringify(archivePlan(await files(),a,b,home))!==JSON.stringify(pairs)||!ready()||plan!==job)throw Error('changed')
+          sessionStorage.setItem(receiptKey,receipt)
           done()
           const ok=await call('system.invokeFunction','index.renamePrefixCommand',{oldPrefix:a+'/',newPrefix:b+'/'})
           const after=new Set((await files()).map(f=>f.name))
           if(!ok||!pairs.every(p=>after.has(p.dest)&&!after.has(p.path)))throw Error('partial')
+          if(sessionStorage.getItem(receiptKey)===receipt)sessionStorage.removeItem(receiptKey)
           await call('editor.flashNotification',tr('已核對搬移後的路徑。','Destination paths verified.'))
-        }catch{
-          if(live()){reset();preview.disabled=from.disabled=to.disabled=false;warn(tr('清單已改變，請重新預覽。','List changed. Preview again.'))}
+        }catch(error){
+          if(live()){
+            reset();preview.disabled=from.disabled=to.disabled=false
+            warn(error.message==='pending'?tr('請先到同步與版本核對中斷的歸檔，清除檢查紀錄後再試。','Inspect and clear the previous archive in Sync & history first.'):
+              tr('清單已改變或無法暫存復原資訊，請檢查分頁儲存空間並重新預覽。','List changed or recovery storage unavailable. Check tab storage and preview again.'))
+          }
           else await call('editor.flashNotification',tr('已取消或搬移未確認，請核對兩邊路徑，勿重複執行。','Canceled or unconfirmed. Inspect both folders before retrying.'),'warning')
         }
       })
