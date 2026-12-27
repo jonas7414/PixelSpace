@@ -281,8 +281,55 @@ export async function checkHub(p,open,pack){
   await status.click()
   await p.locator('.jwh[open]').waitFor()
   await p.keyboard.press('Escape')
+  await p.locator('.jwh[open]').waitFor({state:'hidden'})
   await p.evaluate(()=>client.clientSystem.localSyscall('system.invokeCommand',['Workspace: Attachments']))
-  await p.locator('.jwk-files[open]').waitFor()
+  const files=p.locator('dialog.jwk-files:not(.jwh)[open]')
+  await files.waitFor()
+  await files.locator('input[type=search]').focus()
+  await files.evaluate(el=>el.querySelector('input').dispatchEvent(
+    new KeyboardEvent('keydown',{key:'Escape',isComposing:true,bubbles:true,cancelable:true})))
+  assert(await files.isVisible())
   await p.keyboard.press('Escape')
+  await p.locator('.jwk-files[open]').waitFor({state:'hidden'})
+  await p.locator('dialog:modal').first().waitFor({state:'hidden'})
   console.log(pack,'mobile outline, switcher, save details, attachment manager PASS')
+
+  await p.setViewportSize({width:1366,height:844})
+  await p.evaluate(()=>{
+    const sys=client.clientSystem
+    const original=sys.localSyscall
+    window.longParses=0
+    sys.localSyscall=function(name,args,...rest){
+      if(name==='markdown.parseMarkdown'&&args[0]?.length>32768)window.longParses++
+      return original.call(this,name,args,...rest)
+    }
+    window.restoreParser=()=>{sys.localSyscall=original}
+  })
+  try{
+    await open('Long')
+    await grip(0).waitFor()
+    const original=await read()
+    assert(original.length>32768)
+    assert.equal(await p.evaluate(()=>window.longParses),1)
+    await open('Other')
+    await open('Long')
+    await grip(0).waitFor()
+    assert.equal(await p.evaluate(()=>window.longParses),1)
+    assert.equal(await grip(0).getAttribute('data-kind'),'ATXHeading2')
+    await grip(0).focus()
+    await p.waitForFunction(()=>document.activeElement.matches('.ps-block-grip[data-index="0"]'))
+    await p.keyboard.press('ArrowDown')
+    await p.waitForFunction(()=>client.editorView.state.sliceDoc(0,11)==='A paragraph')
+    assert.equal((await read()).length,original.length)
+    await p.waitForFunction(()=>window.longParses===2)
+    await grip(0).waitFor()
+    assert.equal(await grip(0).getAttribute('data-kind'),'Paragraph')
+    await p.evaluate(()=>client.editorView.focus())
+    await p.keyboard.press('Control+z')
+    await p.waitForFunction(text=>client.editorView.state.sliceDoc()===text,original)
+    await p.waitForFunction(()=>!client.ui.viewState.unsavedChanges)
+  }finally{
+    await p.evaluate(()=>{window.restoreParser();delete window.restoreParser;delete window.longParses})
+  }
+  console.log(pack,'long note reuse, same-length block move and undo PASS')
 }

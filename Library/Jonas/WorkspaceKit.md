@@ -124,6 +124,14 @@ function kit.attachments()
   local title=tr("附件管理","Attachments")
   local modal
   modal=dom.dialog{class="jwk-files",["aria-label"]=title,onclose=function() modal.remove() end}
+  -- Keep modal shortcuts out of the underlying editor.
+  modal.onkeydown=function(e)
+    e.stopPropagation()
+    if e.key=="Escape" and not e.isComposing then
+      e.preventDefault()
+      modal.close()
+    end
+  end
   local close=kit.button("close",tr("關閉","Close"),function() modal.close() end)
   modal.appendChild(dom.div{class="jwk-row",dom.strong{dom.text(title)},close})
   doc.body.appendChild(modal)
@@ -134,6 +142,7 @@ function kit.attachments()
     local links=query[[from r=index.relations("mention") select {to=r.to}]]
     return kit.inventory(space.listFiles(),links)
   end)
+  if not modal.open then return end
   if not ok then loading.textContent=tr("無法讀取清單，請稍後重試。","Could not list files. Try again later."); return end
   loading.remove()
   local field=dom.input{type="search",placeholder=tr("搜尋檔名或路徑","Search by file or path"),["aria-label"]=title}
@@ -275,7 +284,7 @@ event.listen{name="service-worker:file-sync-complete",run=function() if state=="
 event.listen{name="service-worker:space-sync-complete",run=function() change("done") end}
 event.listen{name="service-worker:sync-error",run=function() change("error") end}
 local function openDatabase(projectsOnly)
-  local ok,tools=pcall(js.importFromSpace,"Library/Jonas/database-studio.js?v=2.6.37-pages2")
+  local ok,tools=pcall(js.importFromSpace,"Library/Jonas/database-studio.js?v=2.6.38-pages2")
   if not ok or not tools or not tools.open then
     editor.flashNotification(tr("無法載入資料庫，請重新整理。","Could not load Database Studio."),"warning")
     return

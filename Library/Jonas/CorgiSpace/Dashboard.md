@@ -30,13 +30,12 @@ end
 local prefix = "corgispace"
 local current = ""
 local function visible(path)
-  if type(path)~="string" or path:find("^/") or path:find("[%c]") or path:find(":",1,true) then return false end
+  if path:sub(1,1)=="/" or path:find("[:%c]") then return false end
   local lower=path:lower()
   if lower:find("^ps%-recycle/") or lower:find("^library/") or lower=="config.md" or lower=="index.md" or lower=="home.md" then return false end
-  for part in path:gmatch("[^/]+") do
-    if part:sub(1,1)=="." or part=="_plug" or part=="@eaDir" then return false end
-  end
-  return true
+  -- Match whole path components without a Lua loop per directory level.
+  local parts="/"..path.."/"
+  return not (parts:find("/.",1,true) or parts:find("/_plug/",1,true) or parts:find("/@eaDir/",1,true))
 end
 
 local function contents(path,entries,dirs)
@@ -44,8 +43,8 @@ local function contents(path,entries,dirs)
   local folders,counts,files={},{},{}
   for _,entry in ipairs(entries) do
     local key=entry.name
-    if type(key)=="string" and key:sub(1,#base)==base and visible(key) then
-      local rest=key:sub(#base+1)
+    if type(key)=="string" and (base=="" or key:sub(1,#base)==base) and visible(key) then
+      local rest=base=="" and key or key:sub(#base+1)
       local child=rest:match("^([^/]+)/")
       if child then
         if not counts[child] then table.insert(folders,child); counts[child]=0 end
@@ -54,13 +53,11 @@ local function contents(path,entries,dirs)
     end
   end
   for _,dir in ipairs(dirs or {}) do
-    if dir:sub(1,#base)==base and visible(dir.."/") then
+    if type(dir)=="string" and (base=="" or dir:sub(1,#base)==base) and visible(dir.."/") then
       local child=dir:sub(#base+1):match("^([^/]+)")
       if child and not counts[child] then table.insert(folders,child); counts[child]=0 end
     end
   end
-  table.sort(folders)
-  table.sort(files)
   return {folders=folders,counts=counts,files=files}
 end
 
@@ -126,6 +123,9 @@ local function folderIndex(inventory,dirs,top)
   show=function(path,initial)
     local listing=initial or contents(path,space.listFiles(),space.listFolders and space.listFolders())
     local folders,counts,files=listing.folders,listing.counts,listing.files
+    -- Statistics only need the counts. Sort the directory actually opened.
+    table.sort(folders)
+    table.sort(files)
     local base=path=="" and "" or path.."/"
     local rows=dom.div{class="jfi-content"}
     local bar=dom.div{class="jfi-nav"}
@@ -175,9 +175,11 @@ function corgiSpace.dashboardNode(nativeHome,forceListing)
     if pending then return pending end
   end
   local prefs = corgiSpace.preferences()
-  local inventory = space.listFiles()
-  local rows = corgiSpace.homeRows(inventory)
-  local dirs=space.listFolders and space.listFolders() or {}
+  -- Keep both syscall dependencies. Space Lua resolves independent
+  -- right-hand expressions together in a multiple assignment.
+  local inventory,dirs
+  inventory,dirs=space.listFiles(),space.listFolders and space.listFolders() or {}
+  local rows = corgiSpace.homeRows(inventory,true)
   local top = contents("",inventory,dirs)
   if corgiSpace.rememberHome then corgiSpace.rememberHome(#rows,#top.folders) end
   return dom.div {
@@ -211,7 +213,7 @@ function corgiSpace.dashboardNode(nativeHome,forceListing)
       return dom.div{folderIndex(inventory,dirs,top)}
     end,function()
       local recent = {}
-      for i=1,math.min(#rows,10) do recent[i]=corgiSpace.indexCard(noteButton(rows[i]),rows[i].name..".md") end
+      for i,row in ipairs(corgiSpace.homeRecent(rows)) do recent[i]=corgiSpace.indexCard(noteButton(row),row.name..".md") end
       if #recent == 0 then recent[1] = dom.p { class = "corgispace-muted corgispace-empty", tr("尚無筆記，或索引仍在建立中。","No notes yet or indexing in progress.") } end
       return dom.div {
         dom.h2 { tr("最近筆記","Recent notes") },

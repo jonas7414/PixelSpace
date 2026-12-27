@@ -7,7 +7,7 @@ do
   local marker="<!-- "..ownerName.."-home -->"
   local personal=isCorgi and "Clay/Home" or "Jonas/Home"
   local change=isCorgi and "jonas.corgiSpace.foldersChanged" or "jonas.pixelSpace.foldersChanged"
-  assert(app.version=="2.6.37" and home.dock=="page-top" and home.defaultOpen and home.frame=="minimal")
+  assert(app.version=="2.6.38" and home.dock=="page-top" and home.defaultOpen and home.frame=="minimal")
   local docks=0
   for _,v in pairs(views) do if v.dock=="page-top" then docks=docks+1 end end
   assert(docks==1 and home.refreshOn[1]==change and app.dashboard().refreshOn[1]==change)
@@ -110,7 +110,7 @@ do
     clientStore.set(key,before)
   end
   local original=layout(mounted)
-  assert(original and #original==6 and original[1][2][1]=="v2.6.37")
+  assert(original and #original==6 and original[1][2][1]=="v2.6.38")
   local fired=0
   event.dispatch=function(key)
     assert(key==change)
@@ -154,6 +154,31 @@ do
     local recent=app.homeRows(inventory)
     assert(#recent==2 and recent[1].name=="Work/A" and recent[2].name=="Work/B")
     assert(layout(home.content()))
+  end
+  do
+    local many={}
+    for i=1,501 do
+      local t=1700000000+(i*19)%43
+      many[i]={name="Books/"..i..".md",lastModified=i%2==0 and t*1000 or t}
+    end
+    many[#many+1]={name="Books/cover.pdf"}
+    many[#many+1]={name="Books/NoDate.md"}
+    query=function() return {} end
+    local sorted=app.homeRows(many)
+    local originalDate,calls=os.date,0
+    os.date=function(...) calls=calls+1; return originalDate(...) end
+    local lazy=app.homeRows(many,true)
+    assert(#sorted==502 and #lazy==#sorted and calls==0)
+    local newest=app.homeRecent(lazy)
+    os.date=originalDate
+    assert(#newest==10 and calls==10)
+    for i,row in ipairs(newest) do
+      assert(row.name==sorted[i].name and row.lastModified==sorted[i].lastModified)
+    end
+    local indexed={{name="Zulu",lastModified="2026-01-01"},{name="Alpha",lastModified="2026-01-01"}}
+    assert(app.homeRecent(indexed)[1].name=="Zulu","retain indexed order on ties")
+    assert(#app.homeRecent({})==0)
+    print("PASS: "..ownerName.." fallback dates formatted for only the top ten, index order preserved")
   end
   query=function() return {{name="Team/Start"},{name="Ready"}} end
   assert(app.homeRows(inventory)[1].name=="Ready")

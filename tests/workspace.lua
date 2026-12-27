@@ -111,9 +111,50 @@ action="duplicate"; manual="New"; app.pageMenu("Notes/a.md"); assert(docs["New.m
 manual="Notes2/c"; app.pageMenu("Notes/a.md"); assert(docs["Notes2/c.md"]=="keep")
 action="move"; manual="Moved"; app.pageMenu("New.md"); assert(docs["Moved.md"]=="abc" and not docs["New.md"])
 assert(not app.canManageNote("Library/a.md") and not app.canManageNote("PS-Recycle/abc.md"))
-page="Moved"; app.tabs()
+page="Moved"
+do
+  local get=clientStore.get
+  local tabs,pins=0,0
+  clientStore.get=function(key)
+    if key:match("%.tabs$") then tabs=tabs+1 end
+    if key:match("%.tabPins$") then pins=pins+1 end
+    return get(key)
+  end
+  app.tabs()
+  clientStore.get=get
+  assert(tabs==1 and pins==1,"opening a tab should read each list once")
+end
 page="Notes/a"; local strip=app.tabs(); strip[2][1][1].onclick(); assert(lastPath.path=="Moved.md")
 strip[2][1][2].onclick(); assert(app.tabs()[2][1][1].title=="Notes/a.md")
+-- Simulate a slow read completing after a newer navigation or a close
+-- from the previous, still-visible tab strip. No clocks or real storage.
+do
+  local get,set=clientStore.get,clientStore.set
+  local history={}
+  clientStore.get=function(k) return history[k] end
+  clientStore.set=function(k,v) history[k]=v end
+  page="Old"
+  local stale=app.tabs(nil,function() return false end)
+  assert(not stale and next(history)==nil,"retired mount wrote tabs")
+  app.tabs()
+  page="Current"
+  local previous=app.tabs()
+  local closed=false
+  page="Next"
+  clientStore.get=function(k)
+    local value=history[k]
+    if not closed and k:match("%.tabs$") then
+      closed=true
+      previous[2][1][2].onclick()
+    end
+    return value
+  end
+  local fresh=app.tabs()
+  assert(closed and #fresh[2]==2 and fresh[2][1][1].title=="Current.md" and fresh[2][2][1].title=="Next.md",
+    "old snapshot reopened a closed tab")
+  clientStore.get,clientStore.set=get,set
+  page="Notes/a"
+end
 local oldAppend=document.body.appendChild
 document.body.appendChild=function(el)
   dialog=el

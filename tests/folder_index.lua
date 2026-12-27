@@ -6,7 +6,9 @@ do
     {name="開發/通用/Linux/[筆記].md"},{name="開發/通用/Linux/manual.pdf"},
     {name="開發/直屬.md"},{name="開發二/other.md"},{name="附件/a.png"},
     {name="PS-Recycle/backup/x.md.psbin"},{name="Library/private.md"},{name=".hidden/a.md"},{name="開發/@eaDir/x"},
-    {name="_plug/x.js"},{name="開發/.hidden.md"},{name="Home.md"},{name="Config.md"}
+    {name="_plug/x.js"},{name="開發/.hidden.md"},{name="Home.md"},{name="Config.md"},
+    {name="開發/_plug/helper.md"},{name="開發/通用/.private/note.md"},
+    {name="開發/通用/@eaDir"},{name="/absolute.md"},{name="https://invalid/path"}
   }
   space={listFiles=function() return files end,fileExists=function(path)
     for _,f in ipairs(files) do if f.name==path then return true end end
@@ -114,8 +116,12 @@ do
     table.insert(entries,{name=string.format("Page%03d.md",i)})
     table.insert(entries,{name=string.format("Folder%03d/Page.md",i)})
   end
-  space={listFiles=function() return entries end}
+  local fileCalls,dirCalls=0,0
+  space={listFiles=function() fileCalls=fileCalls+1; return entries end,
+    listFolders=function() dirCalls=dirCalls+1;return {"Folder001","_plug","Library","Hidden/.private"} end}
   local panel=nodes(adapter.dashboardNode(),"jfi")[1]
+  assert(fileCalls==1 and dirCalls==1,"one pair of listing calls per dashboard")
+
   local buttons=nodes(panel,"jfi-load")
   assert(#buttons==2 and #nodes(panel,"jfi-file")==50 and #nodes(panel,prefix.."-folder")==50)
   for i,b in ipairs(buttons) do
@@ -128,6 +134,7 @@ do
     assert(finished and #nodes(panel,cls)==103)
   end
   assert(nodes(panel,"jfi-file")[103][2][1]=="Page103")
+  assert(fileCalls==1 and dirCalls==1,"no extra listing calls to expand")
   entries[#entries+1]={name="Newest.md"}
   local updated=nodes(adapter.dashboardNode(),"jfi")[1]
   assert(#nodes(updated,"jfi-file")==103 and #nodes(updated,"jfi-load")==1)

@@ -67,19 +67,26 @@ end
 local function locate(list,path)
   for i,value in ipairs(list) do if value==path then return i end end
 end
-local function update(key,path,action)
+-- A tab action can run from the previous strip while the next page is
+-- awaiting its two store reads. Invalidate only snapshots in this runtime.
+local tabRevision=0
+local function saveEntries(key,list)
+  if key=="tabs" or key=="tabPins" then tabRevision=tabRevision+1 end
+  clientStore.set(prefix..key,list)
+end
+local function update(key,path,action,list,pins)
   if not permitted(path) then return end
-  local list=entries(key)
+  list=list or entries(key)
   local index=locate(list,path)
   if index then table.remove(list,index) end
   if action=="pin" then table.insert(list,1,path)
   elseif action=="add" or (action=="toggle" and not index) then table.insert(list,path) end
   if key=="tabs" and #list>12 then
-    local pins=entries("tabPins")
+    pins=pins or entries("tabPins")
     for i,v in ipairs(list) do if not locate(pins,v) then table.remove(list,i);break end end
   end
   if key=="closedTabs" and #list>12 then table.remove(list,1) end
-  clientStore.set(prefix..key,list)
+  saveEntries(key,list)
   if key=="stars" then changed() end
   return list
 end
@@ -274,7 +281,7 @@ if event and event.listen then
     if not saved or not e then return end
     local name=type(e.data)=="table" and e.data[2] and e.data[2].name or e.data
     if name~=saved.page then return end
-    local tools=js.importFromSpace("Library/Jonas/CorgiSpace/export.js?v=2.6.37")
+    local tools=js.importFromSpace("Library/Jonas/CorgiSpace/export.js?v=2.6.38")
     tools.syncSaved(js.window.client,saved.page,saved.text,function()
       return shareRender(saved.page,saved.text)
     end,app.english)
@@ -288,7 +295,7 @@ function app.shareNote()
   end
   local source=editor.getText()
   local ok=pcall(function()
-    local tools=js.importFromSpace("Library/Jonas/CorgiSpace/export.js?v=2.6.37")
+    local tools=js.importFromSpace("Library/Jonas/CorgiSpace/export.js?v=2.6.38")
     local canShare,data=pcall(shareRender,page,source)
     if not canShare then data={} end
     if page~=editor.getCurrentPage() or source~=editor.getText() then return flash(tr("筆記已變更，請重試。","Note changed. Try again.")) end
@@ -319,7 +326,7 @@ function app.exportNote()
   local ok=pcall(function()
     local source=editor.getText()
     local base="Library/Jonas/CorgiSpace/"
-    local tools=js.importFromSpace(base.."export.js?v=2.6.37")
+    local tools=js.importFromSpace(base.."export.js?v=2.6.38")
     local html=markdown.markdownToHtml(exportMarkdown(source,page))
     local pele=nil
     if html:find('data-lang="mermaid"',1,true) then pele=app.flowEngine() end
@@ -341,20 +348,20 @@ function app.readMode(other)
     content.appendChild(markdown.renderToDom(text))
     local groovy=nil
     if content.querySelector('pre[data-lang="groovy" i],pre[data-lang="jenkinsfile" i],pre[data-lang="gradle" i]') then
-      local ok,mod=pcall(js.importFromSpace,"Library/Jonas/CorgiSpace/export.js?v=2.6.37")
+      local ok,mod=pcall(js.importFromSpace,"Library/Jonas/CorgiSpace/export.js?v=2.6.38")
       if ok then groovy=mod; groovy.readGroovy(content) end
     end
     if content.textContent:find("▸ ",1,true) then
-      js.importFromSpace("Library/Jonas/CorgiSpace/export.js?v=2.6.37").readToggles(content)
+      js.importFromSpace("Library/Jonas/CorgiSpace/export.js?v=2.6.38").readToggles(content)
     end
     enhance(content)
     if content.querySelector("blockquote,table") then
-      local module=js.importFromSpace("Library/Jonas/CorgiSpace/block-drag.js?v=idle2-2.6.37")
+      local module=js.importFromSpace("Library/Jonas/CorgiSpace/block-drag.js?v=idle2-2.6.38")
       module.callouts(content,text)
     end
     if content.querySelector('pre[data-lang="svg"],pre[data-lang="html-diagram"]') then
       local ok=pcall(function()
-        js.importFromSpace("Library/Jonas/CorgiSpace/export.js?v=2.6.37").readFigures(content,tr("中","en")=="en")
+        js.importFromSpace("Library/Jonas/CorgiSpace/export.js?v=2.6.38").readFigures(content,tr("中","en")=="en")
       end)
       if not ok then flash(tr("圖形載入失敗，保留原始碼。","Diagram unavailable.")) end
     end
@@ -401,7 +408,7 @@ local function migrate(old,new)
   for _,key in ipairs({"stars","tabs","tabPins","closedTabs"}) do
     local list=entries(key)
     local i=locate(list,old)
-    if i then list[i]=new; clientStore.set(prefix..key,list) end
+    if i then list[i]=new; saveEntries(key,list) end
   end
   changed()
 end
@@ -488,7 +495,7 @@ local function renameFolder(path)
     for i,v in ipairs(list) do
       if v:sub(1,#path)==path then list[i]=moved(v); dirty=true end
     end
-    if dirty then clientStore.set(prefix..key,list) end
+    if dirty then saveEntries(key,list) end
   end
   changed()
 end
@@ -583,7 +590,14 @@ local function eligible(path,resolvedHome)
 end
 
 -- Reuse the folder inventory during startup if the content index is not ready.
-function app.homeRows(inventory)
+local function newer(a,b)
+  if a.stamp==b.stamp then return a.name<b.name end
+  return a.stamp>b.stamp
+end
+local function listingDate(row)
+  return row.stamp>0 and os.date("%Y-%m-%d",row.stamp) or ""
+end
+function app.homeRows(inventory,deferListing)
   local homePath=app.indexName()
   local function include(name)
     return name~=homePath and name~="Jonas/Home" and name~="Corgi/Home" and name~="Clay/Home"
@@ -604,17 +618,36 @@ function app.homeRows(inventory)
   end
   for _,file in ipairs(inventory) do
     local path=file.name
-    if eligible(path,homePath) and include(path:sub(1,-4)) then
+    if type(path)=="string" and path:sub(-3)==".md" and eligible(path,homePath) and include(path:sub(1,-4)) then
       local t=tonumber(file.lastModified) or 0
       if t>100000000000 then t=math.floor(t/1000) end
-      table.insert(out,{name=path:sub(1,-4),lastModified=t>0 and os.date("%Y-%m-%d",t) or "",stamp=t})
+      local row={name=path:sub(1,-4),stamp=t}
+      if not deferListing then row.lastModified=listingDate(row) end
+      table.insert(out,row)
     end
   end
-  table.sort(out,function(a,b)
-    if a.stamp==b.stamp then return a.name<b.name end
-    return a.stamp>b.stamp
-  end)
+  if not deferListing then table.sort(out,newer) end
   return out
+end
+
+-- Keep the native index order. During listing-only startup pick just the
+-- newest ten for the visible cards. The activity grid reads all dates later.
+function app.homeRecent(rows)
+  local recent={}
+  if not rows[1] or not rows[1].stamp then
+    for i=1,math.min(10,#rows) do recent[i]=rows[i] end
+    return recent
+  end
+  for _,row in ipairs(rows) do
+    if #recent<10 or newer(row,recent[10]) then
+      local pos=#recent+1
+      while pos>1 and newer(row,recent[pos-1]) do pos=pos-1 end
+      table.insert(recent,pos,row)
+      if #recent>10 then table.remove(recent) end
+    end
+  end
+  for _,row in ipairs(recent) do row.lastModified=listingDate(row) end
+  return recent
 end
 
 local function usage()
@@ -1308,8 +1341,9 @@ local function heatmap(rows)
   local function fill()
     local counts={}
     for _,row in ipairs(rows) do
-      if type(row.lastModified)=="string" then
-        local day=row.lastModified:sub(1,10)
+      local modified=row.lastModified or (row.stamp and listingDate(row))
+      if type(modified)=="string" then
+        local day=modified:sub(1,10)
         counts[day]=(counts[day] or 0)+1
       end
     end
@@ -1477,11 +1511,20 @@ function app.shelf(browse)
     end)},#cards>0 and dom.div{class="psw-row psw-stars",table.unpack(cards)} or ""}
 end
 
-function app.tabs(signal)
+function app.tabs(signal,currentMount)
   restoreMotion()
   local active=editor.getCurrentPage()..".md"
-  local list=entries("tabs")
-  if not locate(list,active) then list=update("tabs",active,"add") or {} end
+  local pins,list,revision
+  repeat
+    revision=tabRevision
+    pins,list=entries("tabPins"),entries("tabs")
+    if currentMount and not currentMount() then return end
+    if revision==tabRevision and not locate(list,active) then
+      list=update("tabs",active,"add",list,pins)
+      if not list then list={}; break end
+      revision=revision+1
+    end
+  until revision==tabRevision
   local strip=dom.div{class="psw-row psw-tabs",["aria-label"]=tr("筆記頁籤","Note tabs")}
   local treeLabel=tr("資料夾樹","Folder tree")
   strip.appendChild(dom.button{type="button",class="psw-tree-toggle",title=treeLabel,["aria-label"]=treeLabel,
@@ -1489,7 +1532,6 @@ function app.tabs(signal)
       local close=js.window.document.querySelector('.sb-nav-root:has([aria-label="Space tree actions"]) .sb-nav-close')
       if close then close.click() else editor.invokeCommand("Navigate: Tree") end
     end})
-  local pins=entries("tabPins")
   local function reopen()
     local closed=entries("closedTabs")
     for i=#closed,1,-1 do
@@ -1555,7 +1597,7 @@ function app.tabs(signal)
         if not locate(prior,name) or locate(ordered,name) then return end
         table.insert(ordered,name)
       end
-      if #ordered==#prior then clientStore.set(prefix.."tabs",ordered) end
+      if #ordered==#prior then saveEntries("tabs",ordered) end
     end)
   end
   strip.appendChild(dom.button{type="button",class="psw-add-note",
@@ -1617,7 +1659,7 @@ function app.tabs(signal)
   return strip
 end
 -- One page-docked renderer per library. Keep inline widgets only for old notes.
-app.version="2.6.37"
+app.version="2.6.38"
 
 -- Keep a single progress row outside the page-top slot that SilverBullet
 -- replaces during sync. Only the currently connected anchor may render.

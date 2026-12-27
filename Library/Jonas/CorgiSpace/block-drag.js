@@ -49,9 +49,61 @@ export function reorder(doc,items,index,gap){
   return {from,to,insert}
 }
 
+// At most one bounded index per client. No Markdown, parser tree or view
+// survives a page change here. Short notes do not evict the last long note.
+const recentBlocks=new WeakMap()
+function blockSource(client,view,signal){
+  const space=client.space,system=client.clientSystem,base=document.baseURI
+  const page=client.currentName(),path=client.currentPath?.()
+  const writable=()=>{
+    if(!view.state.readOnly&&!client.isReadOnlyMode()&&client.currentPageMeta?.()?.perm!=='ro')return true
+    recentBlocks.delete(client)
+    return false
+  }
+  const scope=entry=>entry?.owners.has(space)&&entry.owners.has(system)&&entry.base===base
+  if(!scope(recentBlocks.get(client)))recentBlocks.delete(client)
+  const current=()=>!signal.aborted&&client.space===space&&client.clientSystem===system&&
+    client.editorView===view&&client.currentName()===page&&client.currentPath?.()===path&&
+    document.baseURI===base&&writable()
+  async function read(doc){
+    const valid=()=>current()&&view.state.doc===doc&&!view.composing
+    if(!valid())return
+    const text=doc.toString()
+    const cacheable=()=>space&&typeof space==='object'&&path&&client.currentPageMeta?.()?.perm==='rw'
+    // SilverBullet passes syntaxExtensions to the Markdown parser. A system
+    // reload can change boundaries without changing a single character.
+    const syntax=()=>JSON.stringify(client.config?.get?.('syntaxExtensions',{})??{})
+    let digest,grammar
+    // TextEncoder replaces lone surrogates, so never reuse an index for them.
+    if(text.length>32768&&text.length<=524288&&cacheable()&&globalThis.crypto?.subtle&&!/[\ud800-\udfff]/u.test(text)){
+      try{
+        grammar=syntax()
+        if(grammar.length<=8192)digest=new Uint8Array(await crypto.subtle.digest('SHA-256',new TextEncoder().encode(text)))
+      }catch{
+        // A digest is optional. The parser is still authoritative.
+      }
+      if(!valid())return
+      const cached=recentBlocks.get(client)
+      if(digest&&scope(cached)&&cached.path===path&&cached.page===page&&cacheable()&&
+         cached.grammar===grammar&&syntax()===grammar&&
+         digest.every((byte,i)=>cached.digest[i]===byte))return cached.items
+    }
+    const tree=await system.localSyscall('markdown.parseMarkdown',[text])
+    if(!valid())return
+    const items=blocks(doc,tree)
+    if(digest&&cacheable()&&items.length&&items.length<=8192&&syntax()===grammar){
+      recentBlocks.set(client,{owners:new WeakSet([space,system]),base,page,path,grammar,digest,items})
+    }
+    return items
+  }
+  return {current,read}
+}
+
 export function mount(client,signal,english=false){
-  const view=client.editorView,page=client.currentName()
-  if(!view||client.isReadOnlyMode()||view.state.readOnly)return
+  const view=client.editorView
+  if(!view)return
+  const source=blockSource(client,view,signal)
+  if(!source.current())return
   const tr=(zh,en)=>english?en:zh
   mountToggles(client,view,signal,tr)
   const layer=document.createElement('div'),marker=document.createElement('div')
@@ -94,8 +146,7 @@ export function mount(client,signal,english=false){
   document.addEventListener('pointerleave',()=>{pointer=null;if(!drag)reveal()},{signal})
   layer.onfocusin=e=>{pointer=null;if(!drag)reveal(e.target)}
   layer.onfocusout=()=>{if(!drag)reveal()}
-  const valid=()=>!signal.aborted&&client.currentName()===page&&client.editorView===view&&
-    doc===view.state.doc&&!client.isReadOnlyMode()
+  const valid=()=>doc===view.state.doc&&source.current()&&!view.composing
   function schedule(){
     if(!frame&&!signal.aborted)frame=requestAnimationFrame(refresh)
   }
@@ -118,20 +169,19 @@ export function mount(client,signal,english=false){
       for(const b of handles.values())b.remove()
       handles.clear()
       reveal()
-      if(page!==client.currentName()||view!==client.editorView||client.isReadOnlyMode())return
+      if(!source.current())return
       const current=view.state.doc
       // Scroll, layout and widget observers can all fire between keystrokes.
       // Never start a second parse, or let those events bypass input batching.
       if(pending || typing || view.composing)return
       pending=current
       try{
-        const tree=await client.clientSystem.localSyscall('markdown.parseMarkdown',[current.toString()])
-        if(signal.aborted||view.composing||current!==view.state.doc||pending!==current||
-          page!==client.currentName()||view!==client.editorView||client.isReadOnlyMode())return
-        items=blocks(current,tree)
+        const parsed=await source.read(current)
+        if(!parsed||!source.current()||view.composing||current!==view.state.doc||pending!==current)return
+        items=parsed
         doc=current
       }catch{
-        if(!signal.aborted)client.ui.flashNotification(tr('無法解析筆記區塊。','Could not parse note blocks.'),'warning')
+        if(source.current())client.ui.flashNotification(tr('無法解析筆記區塊。','Could not parse note blocks.'),'warning')
         return
       }finally{
         pending=null

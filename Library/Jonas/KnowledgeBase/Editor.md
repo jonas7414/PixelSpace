@@ -727,6 +727,19 @@ local function mountSave(host,signal)
   return status
 end
 
+-- Use the same live registry as system.listCommands. Only pass a boolean
+-- through the Lua bridge instead of copying every command definition.
+local function hasAssistant(win)
+  local client=win.client
+  local systemJS=client and client.clientSystem
+  local hook=systemJS and systemJS.commandHook
+  if hook and hook.buildAllCommands then
+    local commands=hook.buildAllCommands()
+    if commands and commands.has then return commands.has("AI: Open Assistant") end
+  end
+  return system.listCommands()["AI: Open Assistant"]~=nil
+end
+
 -- Keep the toolbar outside the virtualized document, above its own scroller.
 local generation=0
 local dispose
@@ -769,17 +782,22 @@ local function mount()
     end
   end
   host.addEventListener("ps-retire",retire,{once=true})
+  local function currentMount()
+    return ticket==generation and col.isConnected and not ctrl.signal.aborted and editor.getCurrentPage()==page
+  end
+  if not currentMount() then ctrl.abort(); return end
   if p.tabs and jonasKB.tabs then
-    local ok,tabs=pcall(jonasKB.tabs,ctrl.signal)
+    local ok,tabs=pcall(jonasKB.tabs,ctrl.signal,currentMount)
     if ok and tabs then host.appendChild(tabs) end
   end
-  local hasAI=(p.top or p.floating) and system.listCommands()["AI: Open Assistant"]
+  if not currentMount() then ctrl.abort(); return end
+  local hasAI=(p.top or p.floating) and hasAssistant(win)
   if p.top then
     host.appendChild(dom.div{class="ps-write-row",role="toolbar",["aria-label"]=tr("筆記編輯工具","Note editor tools"),table.unpack(controls(p,false,set,hasAI))})
   end
   -- Keep the old row in layout across asynchronous store reads. Swap the
   -- entire toolbar in one turn so CodeMirror never measures a missing row.
-  if ticket~=generation or not col.isConnected or editor.getCurrentPage()~=page then ctrl.abort(); return end
+  if not currentMount() then ctrl.abort(); return end
   retirePrevious()
   dispose=retire
   col.setAttribute("data-ps-writing",owner)
@@ -805,7 +823,7 @@ local function mount()
       end
       -- Clipboard parsing must be ready for the browser's paste event.
       local imagesReady=pcall(function()
-        clipboard.tools=js.importFromSpace(themePath.."image-tools.js?v=measure4-"..(jonasKB.version or "2.6.37"))
+        clipboard.tools=js.importFromSpace(themePath.."image-tools.js?v=measure4-"..(jonasKB.version or "2.6.38"))
       end)
       if ctrl.signal.aborted then return end
       if not imagesReady then warn(tr("無法載入圖片與圖表工具。","Could not load image and chart tools.")) end
@@ -815,13 +833,13 @@ local function mount()
         if ctrl.signal.aborted then return end
         if win.CSS and win.CSS.highlights then
           local loaded=pcall(function()
-            local syntax=js.importFromSpace(themePath.."export.js?v=2.6.37")
+            local syntax=js.importFromSpace(themePath.."export.js?v=2.6.38")
             if not ctrl.signal.aborted then syntax.mountGroovy(win.client.editorView,ctrl.signal) end
           end)
           if not loaded and not ctrl.signal.aborted then warn(tr("Groovy 上色載入失敗。","Could not load Groovy highlighting.")) end
         end
         local loaded=pcall(function()
-          local blocks=js.importFromSpace(themePath.."block-drag.js?v=idle2-"..(jonasKB.version or "2.6.37"))
+          local blocks=js.importFromSpace(themePath.."block-drag.js?v=idle2-"..(jonasKB.version or "2.6.38"))
           if not ctrl.signal.aborted then blocks.mount(win.client,ctrl.signal,jonasKB.english) end
         end)
         if not loaded and not ctrl.signal.aborted then warn(tr("區塊拖曳工具載入失敗。","Could not load block handles.")) end

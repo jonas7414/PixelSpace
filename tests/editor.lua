@@ -129,6 +129,27 @@ page="Library/Config"; events["editor:pageLoaded"](); frame()
 assert(not ids[hostId] and not attributes["--ps-typeface"])
 page="Work/Test"; events["editor:pageLoaded"](); frame()
 assert(attributes["--ps-text-size"]=="22px")
+do
+  local original,commands=js.window.client,system.listCommands
+  local available=false
+  local function hasButton()
+    for _,group in ipairs(row()) do
+      if group.tag=="div" and group[1] and group[1].title=="AI 文字工具" then return true end
+    end
+    return false
+  end
+  assert(hasButton(),"compatibility fallback should show assistant")
+  js.window.client={clientSystem={commandHook={buildAllCommands=function()
+    return {has=function(key) assert(key=="AI: Open Assistant"); return available end}
+  end}}}
+  system.listCommands=function() error("duplicated command registry scan") end
+  events["editor:pageLoaded"](); frame()
+  assert(not hasButton(),"removed assistant should disappear")
+  available=true
+  events["editor:pageLoaded"](); frame()
+  assert(hasButton(),"new assistant should appear")
+  js.window.client,system.listCommands=original,commands
+end
 print("PASS: "..ownerName.." Markdown, history, guards, AI confirmation, toolbar settings and navigation")
 
 do
