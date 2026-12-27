@@ -23,6 +23,7 @@ files:
 - CorgiSpace/note-tools.js
 - today.js
 - inbox.js
+- attachment-index.js
 - CorgiSpace/Language.md
 - CorgiSpace/Core.md
 - CorgiSpace/Workspace.md

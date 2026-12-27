@@ -159,7 +159,7 @@ local function enhance(article)
           else pre.setAttribute("data-jsd-wrap","") end
         end),
         btn(tr("放大","Expand"),function()
-          local ok,tools=pcall(js.importFromSpace,"Library/Jonas/study-desk.js?v=codex2")
+          local ok,tools=pcall(js.importFromSpace,"Library/Jonas/study-desk.js?v=pdf3")
           if ok and tools and tools.codeView then tools.codeView(raw,lang,app.english)
           else flash(tr("程式碼工具未載入。","Code tools unavailable.")) end
         end)})

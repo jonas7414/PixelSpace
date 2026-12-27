@@ -13,16 +13,15 @@ PixelSpace 和 CorgiSpace 共用以下操作。這版沒有新增背景工作或
 
 ## 手動製作私有附件索引
 
-在本機準備 Node 22 以上、pdftotext 和可信的附件副本。請使用全新的私有工作目錄，在儲存庫根目錄執行以下範例，依實際 Space 路徑和檔名修改參數。
+請先依照[本機附件自動索引](AutoOCR.md#首次準備)安裝依賴並匯出 NODE_PATH。準備可信的附件副本，在儲存庫根目錄執行以下範例，依實際 Space 路徑和檔名修改參數。
 
 ```sh
 umask 077
-tools=$(mktemp -d)
-npm install --prefix "$tools" --ignore-scripts tesseract.js@6.0.1 @tesseract.js-data/eng@1.0.0 @tesseract.js-data/chi_tra@1.0.0
-NODE_PATH="$tools/node_modules" node scripts/attachment-index.mjs /jonas-notes/ "$HOME/exports" "$tools/jonas.json" 圖片/demo.png 手冊.pdf
+private=$(mktemp -d)
+node scripts/attachment-index.mjs /project/ "$HOME/exports/project" "$private/manual.json" 圖片/demo.png 手冊.pdf
 ```
 
-第一個參數需與瀏覽器的 Space 基底路徑一致，含前後斜線。Clay 請另建獨立副本與索引。只列明確指定的相對路徑，排除設定、隱藏檔及符號連結。圖片使用本機中英文字庫，PDF 只取文字層。任一檔失敗會中止，既有輸出不覆寫。
+第一個參數需與瀏覽器的 Space 基底路徑一致，含前後斜線。每個 Space 請另建獨立副本與索引。只列明確指定的相對路徑，排除設定、隱藏檔及符號連結。圖片使用本機中英文字庫，PDF 優先抽取文字層，空白文字頁會轉圖辨識。任一檔失敗會中止，既有輸出不覆寫。
 
 索引是含原文的私密 JSON，請放在 Space 與同步目錄之外。選擇自己產生的檔案，關閉視窗後需重新選取。瀏覽器比對路徑及當前檔案 SHA-256，內容改變時請重建。雜湊無法驗證索引作者。搜尋最多讀取 100 份內文、共 32 MiB，文字檔每份 1 MiB，圖片或 PDF 每份 8 MiB，索引上限 8 MiB。檔案多時可使用只含目標附件的匯出資料夾。
 
@@ -35,5 +34,5 @@ node --test tests/*.test.mjs
 node tests/database_studio.mjs
 HUB_TEST=3 node tests/p1_notes.mjs
 node tests/run_share_pages.mjs
-NODE_PATH="$tools/node_modules" node tests/attachment_index.mjs
+node tests/attachment_index.mjs
 ```

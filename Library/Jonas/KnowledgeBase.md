@@ -23,6 +23,7 @@ files:
 - KnowledgeBase/note-tools.js
 - today.js
 - inbox.js
+- attachment-index.js
 - KnowledgeBase/Language.md
 - KnowledgeBase/Core.md
 - KnowledgeBase/Workspace.md

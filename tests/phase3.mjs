@@ -34,6 +34,12 @@ export async function checkHub(p,open,pack){
   assert.equal(await tools.locator('article').count(),0)
   await upload(scope,'%PDF-1.4\nfixture');await search('indexedneedle')
   assert.equal(await tools.locator('article').count(),1)
+  await p.evaluate(async()=>{
+    const files=await client.clientSystem.localSyscall('space.listFiles',[])
+    await client.eventHook.dispatchEvent('file:listed',files.map(row=>
+      row.name==='Proof.pdf'?{...row,perm:'none'}:row))
+  })
+  assert.equal(await tools.locator('article').count(),0)
   await tools.getByText('關閉').click()
   await command('Web clip')
   const inputs=tools.locator('input')

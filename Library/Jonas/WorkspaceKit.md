@@ -298,11 +298,18 @@ local function openDatabase(projectsOnly)
     end
   end,projectsOnly,preview==true)
 end
+local desk
+local function attachmentIndex()
+  local ok,mod=pcall(js.importFromSpace,"Library/Jonas/attachment-index.js?v=1")
+  if ok and mod and mod.pagesFor then return mod end
+  editor.flashNotification(tr("本機附件索引未載入。","Local attachment index unavailable."),"warning")
+  return nil
+end
 local function hub(health)
   local active=doc.documentElement.getAttribute("data-sb-theme") or ""
   local app=active:find("CorgiSpace",1,true) and corgiSpace or jonasKB
   local include=not app or not app.includeText or app.includeText()
-  local ok,tools=pcall(js.importFromSpace,"Library/Jonas/workspace-hub.js?v=safety1")
+  local ok,tools=pcall(js.importFromSpace,"Library/Jonas/workspace-hub.js?v=documents3")
   if not ok or not tools or not tools.openHub then
     editor.flashNotification(tr("請檢查工作區工具是否完整安裝。","Check Workspace Kit installation."),"warning")
     return
@@ -315,7 +322,17 @@ local function hub(health)
     ]]
     return table.concat(pages,"\n")
   end
-  tools.openHub(win.client,tr("中","en")=="en",health,include,pagesWithTag)
+  local attachments=nil
+  if not health then attachments=attachmentIndex() end
+  local function openPDF(path,page)
+    if type(path)~="string" or not path:lower():match("%.pdf$") or type(page)~="number" or
+      page<1 or page>99999 or page~=math.floor(page) then return end
+    local request=js.new(win.Object)
+    request.path=path
+    request.page=page
+    desk("reference",request)
+  end
+  tools.openHub(win.client,tr("中","en")=="en",health,include,pagesWithTag,attachments,openPDF)
 end
 -- Read all three task sources only on request. The existing boards own edits.
 local function markdownTasks()
@@ -389,8 +406,8 @@ if service and service.define then
   }
 end
 
-local function desk(mode)
-  local ok,tools=pcall(js.importFromSpace,"Library/Jonas/study-desk.js?v=safety1")
+desk=function(mode,request)
+  local ok,tools=pcall(js.importFromSpace,"Library/Jonas/study-desk.js?v=pdf3")
   if not ok or not tools or not tools.openDesk then
     editor.flashNotification(tr("請確認已安裝參考工具。","Check Study Desk installation."),"warning")
     return
@@ -405,7 +422,18 @@ local function desk(mode)
     end
     guard=module.checkSharePaths
   end
-  tools.openDesk(win.client,tr("中","en")=="en",mode,win.client.getIndexRef().path,guard)
+  local attachments=nil
+  local searchTools=nil
+  if mode=="reference" or mode=="attachments" then attachments=attachmentIndex() end
+  if mode=="attachments" then
+    local ready,mod=pcall(js.importFromSpace,"Library/Jonas/workspace-hub.js?v=documents3")
+    if not ready or not mod or not mod.findAttachments then
+      editor.flashNotification(tr("請更新工作區搜尋工具。","Update Workspace search tools."),"warning")
+      return
+    end
+    searchTools=mod
+  end
+  tools.openDesk(win.client,tr("中","en")=="en",mode,win.client.getIndexRef().path,guard,attachments,request,searchTools)
 end
 function kit.reference() desk("reference") end
 function kit.research() desk("research") end

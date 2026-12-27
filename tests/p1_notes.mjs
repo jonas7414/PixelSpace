@@ -15,6 +15,7 @@ import {checkBlocks} from './block_drag.mjs'
 const minimal=process.env.HUB_TEST==='minimal'
 const continuity=process.env.HUB_TEST==='continuity'
 const hub=continuity?await import('./continuity_ui.mjs'):
+  process.env.HUB_TEST==='documents'?await import('./documents.mjs'):
   process.env.HUB_TEST==='safety'?await import('./safety.mjs'):
   process.env.HUB_TEST==='intake'?await import('./intake.mjs'):
   minimal?await import('./minimal_ui.mjs'):

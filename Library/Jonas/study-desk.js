@@ -153,7 +153,120 @@ export async function verifiedText(bytes,entry){
   const hash=new Uint8Array(await crypto.subtle.digest('SHA-256',bytes))
   return Array.from(hash,b=>b.toString(16).padStart(2,'0')).join('')===entry.sha256?entry.text:''
 }
-export function openDesk(client,en,mode,home,checkShares){
+// Keep original files immutable. A highlight stores only offsets and the digest
+// of the exact OCR page text. A replaced or differently indexed page cannot
+// silently inherit an old selection.
+const pdfHash=async input=>Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',
+  typeof input==='string'?new TextEncoder().encode(input):input)),b=>b.toString(16).padStart(2,'0')).join('')
+const validPage=n=>Number.isInteger(n)&&n>=1&&n<=99999
+function checkMark(m){
+  if(!m||!validPage(m.page)||typeof m.note!=='string'||m.note.length>2000||
+     /[\x00-\x1f\x7f]/.test(m.note)||!m.note.trim()&&!m.hash)throw Error('note')
+  if(m.hash!==undefined&&(typeof m.hash!=='string'||!/^[a-f0-9]{64}$/.test(m.hash)||
+    !Number.isInteger(m.start)||m.start<0||!Number.isInteger(m.end)||m.start>=m.end||m.end>1048576))throw Error('range')
+  return m
+}
+async function pdfMark(page,note,text,start,end){
+  const mark={page,note:note.trim()}
+  if(start!==undefined){
+    if(typeof text!=='string'||text.length>1048576||end>text.length||!text.slice(start,end).trim())throw Error('text')
+    Object.assign(mark,{hash:await pdfHash(text),start,end})
+  }
+  return checkMark(mark)
+}
+async function pdfRanges(marks,page,text){
+  if(!text)return []
+  const hash=await pdfHash(text)
+  const ranges=[]
+  for(const m of marks.filter(m=>m.page===page&&m.hash===hash&&m.end<=text.length).sort((a,b)=>a.start-b.start)){
+    const last=ranges.at(-1)
+    if(last&&m.start<=last[1])last[1]=Math.max(last[1],m.end)
+    else ranges.push([m.start,m.end])
+  }
+  return ranges
+}
+const pdfLimit=8*1024*1024
+function hiddenPdfNames(client){
+  const pages=client.ui?.viewState?.allPages
+  if(client.pageListSource!=='index'||!Array.isArray(pages))return null
+  return new Set(pages.filter(p=>p.pageDecoration?.hide).map(p=>p.name))
+}
+function pdfVisible(hidden,path){
+  return hidden&&!hidden.has(path)&&!hidden.has(path.slice(0,-4))
+}
+function pdfAllowed(meta){
+  return meta&&!meta.pageDecoration?.hide&&['rw','ro'].includes(meta.perm)&&
+    Number.isSafeInteger(meta.size)&&meta.size>0&&meta.size<=pdfLimit
+}
+function pdfSession(client,path,scope,active,listing){
+  if(!safePath(path)||!/[.]pdf$/i.test(path))throw Error('path')
+  const space=client.space,owner=client.bootConfig?.shareOwnerId
+  const call=(key,...args)=>client.clientSystem.localSyscall(key,args)
+  const fresh=()=>{
+    if(!active()||space!==client.space||owner!==client.bootConfig?.shareOwnerId||
+       !pdfVisible(hiddenPdfNames(client),path))throw Error('stale')
+  }
+  let expectedSize=listing?.size
+  const allowed=(meta,edit)=>{
+    fresh()
+    if(meta?.name!==path||!pdfAllowed(meta)||expectedSize!==undefined&&meta.size!==expectedSize||
+       listing&&meta.perm!==listing.perm||edit&&(!owner||meta.perm!=='rw'||client.isReadOnlyMode()))throw Error('permission')
+    expectedSize=meta.size
+  }
+  let key,digest
+  async function verify(edit=false){
+    fresh()
+    allowed(await space.getDocumentMeta(path),edit)
+    const {data,meta}=await space.readDocument(path)
+    allowed(meta,edit)
+    if(!(data instanceof Uint8Array)||data.byteLength!==expectedSize||new TextDecoder().decode(data.slice(0,5))!=='%PDF-')throw Error('PDF')
+    const hash=await pdfHash(data)
+    fresh()
+    if(digest&&digest!==hash)throw Error('replaced')
+    digest=hash
+    if(owner&&!key)key='workspace.pdf.v1.'+await pdfHash(JSON.stringify([scope,owner,path,hash]))
+    allowed(await space.getDocumentMeta(path),edit)
+    return {data,editable:!!owner&&meta.perm==='rw'&&!client.isReadOnlyMode()}
+  }
+  async function stored(){
+    fresh()
+    const records=key?await call('clientStore.get',key):null
+    if(records==null)return []
+    if(!Array.isArray(records)||records.length>200)throw Error('invalid records')
+    return records.map(checkMark)
+  }
+  async function read(){
+    const file=await verify()
+    const marks=await stored()
+    allowed(await space.getDocumentMeta(path),false)
+    return {...file,marks}
+  }
+  async function change(mark,remove=false){
+    checkMark(mark)
+    if(!key)throw Error('unknown file')
+    const apply=async()=>{
+      const marks=await stored()
+      const idx=marks.findIndex(m=>m.page===mark.page&&m.note===mark.note&&m.hash===mark.hash&&m.start===mark.start&&m.end===mark.end)
+      await verify(true)
+      fresh()
+      if(remove){
+        if(idx<0)throw Error('changed')
+        marks.splice(idx,1)
+      }else{
+        if(idx>=0)return
+        if(marks.length>=200)throw Error('limit')
+        marks.push(mark)
+      }
+      if(marks.length)await call('clientStore.set',key,marks)
+      else await call('clientStore.delete',key)
+      fresh()
+    }
+    return globalThis.navigator?.locks?navigator.locks.request(key,apply):apply()
+  }
+  return {read,change,verify}
+}
+
+export function openDesk(client,en,mode,home,checkShares,attachments,request,searchTools){
   const tr=(zh,eng)=>en?eng:zh
   const call=(key,...args)=>client.clientSystem.localSyscall(key,args)
   const space=client.space,origin=document.baseURI
@@ -162,7 +275,8 @@ export function openDesk(client,en,mode,home,checkShares){
   const editor=document.getElementById('sb-editor')
   const id=side?'jsd-reference':'jsd-tools'
   const previous=document.getElementById(id)
-  if(previous){previous.querySelector('input')?.focus();return}
+  if(previous&&side&&request?.path)previous.dispatchEvent(new Event('jsd-close-reference'))
+  if(previous?.isConnected){previous.querySelector('input')?.focus();return}
   const panel=node(side?'aside':'dialog',null,'jsd')
   panel.id=id
   const scope=JSON.stringify([origin,client.bootConfig?.shareOwnerId||''])
@@ -174,9 +288,11 @@ export function openDesk(client,en,mode,home,checkShares){
   const body=node('section')
   let url,version=0
   const live=()=>panel.isConnected&&space===client.space&&origin===document.baseURI&&(side||panel.open)
-  const release=()=>{if(url)URL.revokeObjectURL(url);url=null}
+  let detach
+  const release=()=>{detach?.();detach=null;if(url)URL.revokeObjectURL(url);url=null}
   const lifetime=new AbortController()
   const close=()=>{version++;lifetime.abort();release();panel.remove()}
+  panel.addEventListener('jsd-close-reference',close,{signal:lifetime.signal})
   document.addEventListener('jwk-stop',close,{signal:lifetime.signal})
   window.addEventListener('pagehide',close,{signal:lifetime.signal})
   const done=()=>side?close():panel.close()
@@ -220,7 +336,7 @@ export function openDesk(client,en,mode,home,checkShares){
     await call('editor.open',{path:name+'.md',details:{type:'position',pos}})
   }
   async function init(){
-    const all=['archive','clip','recovery'].includes(mode)?[]:await files()
+    const all=['archive','clip','recovery','attachments'].includes(mode)?[]:await files()
     if(!live())return
     if(mode==='clip'){
       const page=client.currentName(),view=client.editorView,state=view.state
@@ -252,53 +368,54 @@ export function openDesk(client,en,mode,home,checkShares){
       const query=field(tr('檔名或內容','Filename or content')),index=field(tr('本機 OCR 索引','Local OCR index'),'file')
       index.accept='.json'
       const list=node('div')
+      let watching=[],latest
+      const clear=()=>{version++;watching=[];list.replaceChildren();warn('')}
+      const supported=/\.(txt|csv|tsv|pdf|png|jpe?g)$/i
+      const changed=path=>{if(supported.test(path))clear()}
+      const listed=listing=>{
+        latest=listing
+        if(searchTools.attachmentListingChanged(watching,listing))clear()
+      }
+      const events=client.eventHook
+      events.addLocalListener('file:listed',listed)
+      for(const name of ['file:changed','file:deleted'])events.addLocalListener(name,changed)
+      lifetime.signal.addEventListener('abort',()=>{
+        events.removeLocalListener('file:listed',listed)
+        for(const name of ['file:changed','file:deleted'])events.removeLocalListener(name,changed)
+      })
       const search=button(tr('搜尋附件','Search files'),async()=>{
-        const key=fold(query.value.trim()),ticket=++version
-        list.replaceChildren()
+        clear()
+        const key=fold(query.value.trim()),ticket=version
         if(!key)return warn(tr('請輸入關鍵字','Enter a keyword'))
-        let skipped=0,scanned=0,total=0
-        const current=()=>live()&&ticket===version
+        const owner=client.bootConfig?.shareOwnerId
+        const current=()=>live()&&ticket===version&&client.bootConfig?.shareOwnerId===owner
         try{
-          const file=index.files[0],entries=new Map()
-          if(file){
-            if(file.size>8388608)throw Error('size')
-            const data=JSON.parse(await file.text())
-            if(data.scope!==new URL(origin).pathname||data.format!=='ocr/1'||!Array.isArray(data.files))throw Error('scope')
-            for(const item of data.files)entries.set(item.path,item)
-          }
           warn(tr('搜尋中…','Searching…'))
-          for(const f of all){
-            if(!current())return
-            if(!safePath(f.name)||!/\.(txt|csv|tsv|pdf|png|jpe?g)$/i.test(f.name))continue
-            const plain=/\.(txt|csv|tsv)$/i.test(f.name)
-            let content=''
-            if(plain||entries.has(f.name)){
-              if(!(f.size<=(plain?1048576:8388608))||scanned>=100||total+f.size>33554432)skipped++
-              else{
-                scanned++;total+=f.size
-                try{
-                  const data=await call('space.readDocument',f.name)
-                  if(!current())return
-                  if(plain)content=new TextDecoder('utf-8',{fatal:true}).decode(data)
-                  else content=await verifiedText(data,entries.get(f.name))
-                  if(!content||!clean(content)){skipped++;content=''}
-                }catch{skipped++}
-              }
-            }
-            if(!current())return
-            const at=fold(content).indexOf(key)
-            if(at>=0||fold(f.name).includes(key)){
-              const hit=node('article')
-              hit.append(node('strong',f.name))
-              if(at>=0)hit.append(node('p',content.slice(Math.max(0,at-45),at+105)))
-              list.append(hit)
-              if(list.childElementCount>=100)return warn(tr('只顯示前 100 筆','Showing first 100 matches'))
-            }
+          latest=null
+          const listing=await files()
+          if(!current())return
+          const rows=searchTools.inventory(latest??listing).filter(f=>f.kind==='files'&&
+            supported.test(f.path)&&safePath(f.path)&&['ro','rw'].includes(f.perm))
+          watching=rows
+          const file=index.files[0]
+          const local=file?await attachments.snapshot(client,file):null
+          const result=await searchTools.findAttachments(client,key,rows,local,current)
+          if(!current()||!result)return
+          const matches=new Map(result.matches.map(hit=>[hit.path,hit]))
+          for(const {path} of rows){
+            const hit=matches.get(path)
+            if(!hit&&!fold(path).includes(key))continue
+            const article=node('article')
+            article.append(node('strong',path))
+            if(hit)article.append(node('p',hit.text))
+            list.append(article)
+            if(list.childElementCount>=100)return warn(tr('只顯示前 100 筆','Showing first 100 matches'))
           }
-          if(current())warn(list.childElementCount+tr(' 筆 · 略過內容 ',' matches · skipped ')+skipped)
+          warn(list.childElementCount+tr(' 筆 · 略過內容 ',' matches · skipped ')+result.skipped+
+            (result.capped?tr(' · 已達搜尋上限',' · Search limit reached'):''))
         }catch{if(current())failed()}
       })
-      query.oninput=index.onchange=()=>{version++;list.replaceChildren();warn('')}
+      query.oninput=index.onchange=clear
       query.onkeydown=e=>{if(e.key==='Enter'&&!e.isComposing)search.click()}
       body.append(row(query,search),node('small',tr('文字與 CSV 可直接搜尋。PDF 與圖片內文需選取本機索引。','Text and CSV are searchable. Select a local index for PDF and images.')),index,list)
       return
@@ -394,7 +511,9 @@ export function openDesk(client,en,mode,home,checkShares){
     }
     const filter=field(tr('篩選路徑','Filter paths'),'search')
     const list=node('div',null,'jsd-list'),viewer=node('div',null,'jsd-view')
-    const docs=all.filter(f=>pageFile(f,home)||(side&&safePath(f.name)&&/\.pdf$/i.test(f.name))).sort((a,b)=>a.name.localeCompare(b.name))
+    const hidden=side?hiddenPdfNames(client):null
+    const docs=all.filter(f=>pageFile(f,home)||(side&&safePath(f.name)&&/\.pdf$/i.test(f.name)&&
+      pdfAllowed(f)&&pdfVisible(hidden,f.name))).sort((a,b)=>a.name.localeCompare(b.name))
     const chosen=new Set()
     const choose=()=>{
       const key=fold(filter.value)
@@ -438,42 +557,197 @@ export function openDesk(client,en,mode,home,checkShares){
         release();version++;viewer.replaceChildren();list.hidden=filter.hidden=false;filter.focus()
       })
       if(/\.pdf$/i.test(path)){
-        const data=await call('space.readDocument',path)
-        if(ticket!==version||!live())return
-        if(new TextDecoder().decode(data.slice(0,5))!=='%PDF-')throw Error('PDF')
-        url=URL.createObjectURL(new Blob([data],{type:'application/pdf'}))
+        let current=1,indexRevision=0,shown='',busy=false
+        const connected=()=>ticket===version&&live()
+        // A list item can outlive its file. Check the current listing even for
+        // direct search jumps before reading a single byte or loading the index.
+        const entry=(await files()).find(item=>item.name===path)
+        if(!connected())return
+        const forget=()=>{
+          const index=docs.findIndex(f=>f.name===path)
+          if(index>=0)docs.splice(index,1)
+          choose()
+        }
+        if(!pdfAllowed(entry)||!pdfVisible(hiddenPdfNames(client),path)){
+          forget()
+          throw Error('unavailable')
+        }
+        const initial={size:entry.size,perm:entry.perm,lastModified:entry.lastModified}
+        const file=pdfSession(client,path,origin,connected,initial)
         const pdf=node('object'),page=field(tr('頁碼','Page'),'number')
-        page.min='1';page.max='99999';page.value='1';page.required=true
+        page.min='1';page.max='99999';page.required=true
         pdf.type='application/pdf'
         pdf.setAttribute('aria-label',path)
         const link=node('a',tr('另開 PDF','Open PDF'))
         link.target='_blank';link.rel='noopener noreferrer'
         pdf.append(link)
-        let current
-        const jump=()=>{
-          if(!page.checkValidity()||!page.value)return page.reportValidity()
-          current=Number(page.value)
-          pdf.data=link.href=url+'#page='+current
-        }
-        jump()
         const note=field(tr('頁面註記','Page note'))
+        note.maxLength=2000
+        const textLayer=node('pre'),notes=node('div'),hint=node('small')
+        textLayer.dataset.pdfText=''
+        textLayer.style.userSelect='text'
+        textLayer.style.maxHeight='30dvh'
+        textLayer.setAttribute('aria-label',tr('本頁文字對照','Page transcript'))
+        const dropText=()=>{
+          indexRevision++
+          shown=''
+          textLayer.replaceChildren()
+          textLayer.hidden=true
+          hint.textContent=tr('沒有本頁文字。請在統一搜尋選取本機索引後重載。','No page text. Choose a local index in Unified Search, then reload.')
+        }
+        const expired=()=>{
+          if(!connected())return
+          release()
+          version++
+          dropText()
+          notes.replaceChildren()
+          viewer.replaceChildren(row(back))
+          forget()
+          warn(tr('無法核對檔案或權限，請重新選取文件。','Cannot verify the file or access. Select a document again.'))
+        }
+        const changed=name=>{if(path===name)expired()}
+        const hiddenNow=()=>!pdfVisible(hiddenPdfNames(client),path)
+        const checkVisible=name=>{
+          if((name===path||name===path.slice(0,-4))&&hiddenNow())expired()
+        }
+        const indexChanged=()=>hiddenNow()?expired():dropText()
+        const listed=items=>{
+          const current=Array.isArray(items)&&items.find(item=>item.name===path)
+          if(!pdfAllowed(current)||hiddenNow()||current.size!==initial.size||
+            current.perm!==initial.perm||current.lastModified!==initial.lastModified)expired()
+        }
+        const listeners=[['file:changed',changed],['file:deleted',changed],['file:listed',listed],['page:indexed',checkVisible]]
+        for(const [name,fn] of listeners)client.eventHook.addLocalListener(name,fn)
+        document.addEventListener('jwk-index-changed',indexChanged)
+        detach=()=>{
+          document.removeEventListener('jwk-index-changed',indexChanged)
+          for(const [name,fn] of listeners)client.eventHook.removeLocalListener(name,fn)
+        }
+        async function draw(number,target,forcePage=false){
+          if(!connected()||!validPage(number))throw Error('page')
+          dropText()
+          notes.replaceChildren()
+          let refreshed=true
+          try{refreshed=(await attachments?.refresh?.(client))!==false}catch{refreshed=false}
+          const revision=indexRevision
+          const {data,marks,editable}=await file.read()
+          if(!connected())return
+          let text=''
+          try{
+            const pages=refreshed?await attachments?.pagesFor?.(client,path,data):null
+            const entry=pages?.find(item=>item.page===number)
+            if(entry&&clean(entry.text))text=entry.text
+          }catch{dropText()}
+          const ranges=await pdfRanges(marks,number,text)
+          const matching=target?.hash&&target.hash===await pdfHash(text)
+          await file.verify()
+          if(!connected())return
+          current=number
+          page.value=String(number)
+          if(!url)url=URL.createObjectURL(new Blob([data],{type:'application/pdf'}))
+          const href=url+'#page='+current
+          if(forcePage||pdf.data!==href)pdf.data=link.href=href
+          save.disabled=!editable
+          warn('')
+          if(text&&revision===indexRevision){
+            shown=text
+            textLayer.hidden=false
+            hint.textContent=tr('本機文字對照 · 選取文字後儲存，即可標亮。','Local transcript · Select text and save to highlight.')
+            let from=0,focus
+            for(const [start,end] of ranges){
+              const mark=node('mark',text.slice(start,end))
+              textLayer.append(text.slice(from,start),mark)
+              if(matching&&target.start>=start&&target.start<end)focus=mark
+              from=end
+            }
+            textLayer.append(text.slice(from))
+            if(target?.hash&&!focus)warn(tr('文字版本不同，僅跳到該頁。','Page text changed. Opened the page without the selection.'))
+            if(focus)focus.scrollIntoView({block:'nearest'})
+          }
+          const sorted=marks.sort((a,b)=>a.page-b.page)
+          notes.append(node('small',tr('本機註解','Local notes')+' · '+marks.length+' / 200'))
+          for(const m of sorted){
+            const label=tr('第 ','p. ')+m.page+tr(' 頁','')+(m.hash?' ▰ ':' · ')+m.note
+            const jump=button(label,()=>run(async()=>{
+              await draw(m.page,m,true)
+              if(!m.hash||!shown)pdf.scrollIntoView({block:'nearest'})
+            }))
+            jump.dataset.pdfJump=m.page
+            jump.style.maxWidth='100%'
+            jump.style.overflowWrap='anywhere'
+            const del=button(tr('刪除','Delete'),()=>{
+              if(window.confirm(tr('刪除此筆本機註解？','Delete this local note?')))run(async()=>{
+                await file.change(m,true)
+                await draw(current)
+              })
+            })
+            del.dataset.pdfDelete=m.page
+            del.disabled=!editable
+            notes.append(row(jump,del))
+          }
+        }
+        async function run(fn){
+          if(!connected()||busy)return
+          busy=true
+          page.disabled=note.disabled=true
+          try{await fn()}catch{expired()}
+          finally{busy=false;page.disabled=note.disabled=false}
+        }
+        const goToPage=()=>{
+          if(!page.checkValidity()||!page.value)return page.reportValidity()
+          run(()=>draw(Number(page.value),null,true))
+        }
+        const refresh=button(tr('重載文字','Reload text'),goToPage)
+        refresh.dataset.pdfRefresh=''
+        const save=button(tr('儲存註解','Save note'),()=>run(async()=>{
+          if(Number(page.value)!==current)return warn(tr('請先前往指定頁。','Go to the requested page first.'))
+          const selected=document.getSelection()
+          let start,end
+          if(shown&&selected?.rangeCount===1&&!selected.isCollapsed){
+            const r=selected.getRangeAt(0)
+            if(textLayer.contains(r.commonAncestorContainer)){
+              const before=r.cloneRange()
+              before.selectNodeContents(textLayer)
+              before.setEnd(r.startContainer,r.startOffset)
+              start=before.toString().length
+              end=start+r.toString().length
+            }
+          }
+          if(!note.value.trim()&&!shown.slice(start??0,end??0).trim())
+            return warn(tr('請輸入註記或選取本頁文字。','Enter a note or select page text.'))
+          const revision=indexRevision
+          const m=await pdfMark(current,note.value,shown,start,end)
+          if(m.hash&&revision!==indexRevision)return
+          await file.change(m)
+          note.value=''
+          await draw(current,m)
+          warn(tr('註解已儲存於此瀏覽器。','Saved in this browser.'))
+        }))
+        save.dataset.pdfSave=''
+        save.onmousedown=e=>e.preventDefault()
         const insert=button(tr('引用至游標','Cite at cursor'),async()=>{
           const text=note.value.trim()
-          if(!live()||ticket!==version||client.isReadOnlyMode()||!safePath(client.currentName())||
+          if(!connected()||busy||client.isReadOnlyMode()||!safePath(client.currentName())||
             document.querySelector('.ps-save-status')==null||Number(page.value)!==current||!text||/[<>{}\x60$[\]\\\r\n]/.test(text)){
             return warn(tr('請先前往指定頁，在可編輯筆記中加入純文字註記。','Go to the requested page, then enter plain text in an editable note.'))
           }
+          const view=client.editorView,state=view.state,name=client.currentName(),at=current
+          try{await file.verify()}catch{return expired()}
+          if(!connected()||view!==client.editorView||view.state!==state||client.currentName()!==name||
+             client.isReadOnlyMode()||current!==at||note.value.trim()!==text)return
           try{
-            const view=client.editorView
-            if(!view.state.selection.main.empty)throw Error('selection')
-            const pos=view.state.selection.main.head
+            if(!state.selection.main.empty)throw Error('selection')
+            const pos=state.selection.main.head
             const cite='\n> '+text+'\n> [['+path+']] · '+tr('第 ','p. ')+current+tr(' 頁','')+'\n'
             view.dispatch({changes:{from:pos,insert:cite},userEvent:'input'})
             note.value=''
             warn(tr('已插入引用，可在編輯器復原。','Citation inserted. Undo in editor.'))
           }catch{warn(tr('請取消選取文字，再試一次。','Clear the selection first.'))}
         })
-        viewer.append(row(back,node('strong',path)),row(page,button(tr('前往','Go'),jump)),pdf,row(note,insert))
+        await run(()=>draw(request?.path===path&&validPage(request.page)?request.page:1))
+        if(!connected())return
+        viewer.append(row(back,node('strong',path)),row(page,button(tr('前往','Go'),goToPage),refresh),
+          pdf,hint,textLayer,row(note,save,insert),notes)
       }else{
         const source=await load(path.slice(0,-3))
         if(ticket!==version||!live())return
@@ -498,7 +772,13 @@ export function openDesk(client,en,mode,home,checkShares){
       }
       list.hidden=filter.hidden=true
     }
-    if(side)return
+    if(side){
+      if(request?.path){
+        if(!docs.some(f=>f.name===request.path)||!/[.]pdf$/i.test(request.path))throw Error('path')
+        await display(request.path)
+      }
+      return
+    }
     const question=field(tr('問題或關鍵字','Question or keywords'))
     question.maxLength=500
     question.oninput=()=>{version++;viewer.replaceChildren()}

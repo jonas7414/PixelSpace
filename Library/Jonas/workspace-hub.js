@@ -15,11 +15,14 @@ export function visible(path){
   return typeof path==='string' && !/[:\\\x00-\x1f]|\.psbin$/i.test(path) &&
     !path.split('/').some(part=>!part||/^(?:\.|(?:library|_plug|ps-recycle|@eadir|config(?:\.md)?)$)/i.test(part))
 }
+const timeMillis=t=>t<1e11?t*1000:t
 export function inventory(files){
-  return files.filter(f=>visible(f.name)).map(({name:path,lastModified})=>({
-    modified:lastModified<1e11?lastModified*1000:lastModified,
-    path,name:path.replace(/\.md$/i,''),kind:/\.md$/i.test(path)?'pages':'files'
-  }))
+  return files.filter(f=>visible(f.name)&&(/\.md$/i.test(f.name)||
+    allowedFileName(f.name)&&!f.pageDecoration?.hide&&(f.perm===undefined||readable(f.perm))))
+    .map(({name:path,lastModified,size,perm})=>({
+      size,perm,modified:timeMillis(lastModified),
+      path,name:path.replace(/\.md$/i,''),kind:/\.md$/i.test(path)?'pages':'files'
+    }))
 }
 export function matchNames(rows,q,mode,folder=''){
   const key=q.toLowerCase(),prefix=folder.trim().replace(/\/+$/,'').toLowerCase()
@@ -77,6 +80,131 @@ export async function findScopedText(client,query,mode,scoped,filtered){
   const capped=found.total>found.items.length||found.items.length===50
   return {matches,reason:incomplete?'partial':capped?'limit':null}
 }
+// Keep attachment text out of the note search backend. Match only verified local bytes.
+const supported=/\.(txt|csv|tsv|pdf|png|jpe?g)$/i
+const direct=/\.(txt|csv|tsv)$/i
+const readable=perm=>perm==='ro'||perm==='rw'
+const protectedPart=/^(?:library|config|settings|system|home|index|databases|ps-recycle|templates?|模板|@eadir)$/i
+function allowedFileName(path){
+  return path.split('/').every(part=>part===part.trim()&&!/^[._]|[. ]$/.test(part)&&
+    !protectedPart.test(part.replace(/\.[^.]+$/,''))&&!/\.psbin$/i.test(part))
+}
+function safeAttachment(path){
+  return visible(path)&&path.length<=900&&allowedFileName(path)&&!/[\\:*?"<>|[\]#@^$%{}\x00-\x1f\x7f]/.test(path)
+}
+const privateText=/(?:\x00|space-(?:lua|script|style)|\$\{|api[_ -]?key|bearer\s+\S+|(?:password|secret|access_token|authorization)\s*[:=]|-----BEGIN .*PRIVATE KEY)/i
+const verifications=new WeakMap()
+const fingerprint=async data=>Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',data))).join('-')
+function permitted(row,hidden){
+  const {path,size,perm}=row
+  return hidden&&!hidden.has(path)&&!hidden.has(path.replace(/\.[^.]+$/,''))&&
+    safeAttachment(path)&&supported.test(path)&&readable(perm)&&Number.isSafeInteger(size)&&
+    size>0&&size<=(direct.test(path)?1048576:8388608)
+}
+async function checkedBytes(space,row){
+  const {data,meta}=await space.readDocument(row.path)
+  if(meta?.name!==row.path||!readable(meta.perm)||meta.size!==row.size||
+     !(data instanceof Uint8Array)||data.byteLength!==row.size)throw Error('File unavailable')
+  return data
+}
+// Recheck at the end of a scan and on activation. A replacement can have the
+// very same path, timestamp and size. No raw file survives in the lookup.
+export async function verifyAttachment(client,hit){
+  try{
+    const {space,row,hash}=verifications.get(hit)
+    if(space!==client.space||!permitted(row,hiddenPages(client)))return false
+    const value=await fingerprint(await checkedBytes(space,row))
+    return value===hash&&client.space===space&&permitted(row,hiddenPages(client))
+  }catch{return false}
+}
+// A permission-only change need not alter the file's timestamp.
+export function attachmentListingChanged(matches,listing){
+  const visible=new Map(matches.map(hit=>[hit.path,verifications.get(hit)?.row??hit]))
+  if(!visible.size)return false
+  for(const file of listing){
+    const row=visible.get(file.name)
+    if(!row)continue
+    if(file.perm!==row.perm||file.pageDecoration?.hide||file.size!==row.size||
+       !Object.is(timeMillis(file.lastModified),row.modified))return true
+    visible.delete(file.name)
+    if(!visible.size)return false
+  }
+  return visible.size!==0
+}
+function snippet(text,pattern){
+  text=text.normalize('NFC')
+  const m=pattern.exec(text)
+  if(!m)return null
+  let start=Math.max(0,m.index-45),end=Math.min(text.length,m.index+m[0].length+75)
+  if(start&&/[\uDC00-\uDFFF]/.test(text[start]))start--
+  if(end<text.length&&/[\uDC00-\uDFFF]/.test(text[end]))end++
+  return {text:text.slice(start,end),marks:[[m.index-start,m.index+m[0].length-start]]}
+}
+const pair=async(rows,fn)=>{
+  const output=[]
+  for(let i=0;i<rows.length;i+=2)output.push(...await Promise.all(rows.slice(i,i+2).map(fn)))
+  return output
+}
+export async function findAttachments(client,query,scoped,attachments,active=()=>true,refreshed){
+  const space=client.space,live=()=>active()&&client.space===space
+  if(!live())return null
+  const rows=scoped.filter(r=>r.kind==='files'&&supported.test(r.path))
+  const result={matches:[],skipped:rows.length,capped:false}
+  if(!rows.length||!query||query.length>500)return result
+  const pattern=new RegExp(query.normalize('NFC').replace(/[.*+?^$()|[\]\\]/g,'\\$&'),'iu')
+  let indexed=false
+  try{indexed=await (refreshed??attachments?.refresh(client))===true}catch{/* Direct text remains available. */}
+  if(!live())return null
+  const hidden=hiddenPages(client),queue=[]
+  let bytes=0
+  for(const row of rows){
+    if(queue.length===100)break
+    if(!permitted(row,hidden)||bytes+row.size>33554432)continue
+    if(!direct.test(row.path)&&(!indexed||attachments?.hasEntry?.(client,row.path)===false))continue
+    bytes+=row.size
+    queue.push(row)
+  }
+  let hits=0
+  const groups=await pair(queue,async row=>{
+    if(!live()||hits>=50){result.capped=true;return}
+    try{
+      const data=await checkedBytes(space,row)
+      if(!live())return
+      const pages=direct.test(row.path)
+        ?[{text:new TextDecoder('utf-8',{fatal:true}).decode(data)}]
+        :await attachments.pagesFor(client,row.path,data)
+      if(!live()||!Array.isArray(pages)||!pages.length)return
+      const pdf=/\.pdf$/i.test(row.path)
+      const found=[]
+      let length=0
+      for(const {page,text} of pages){
+        if(typeof text!=='string'||(length+=text.length)>1048576||privateText.test(text)||
+           pdf&&(!Number.isSafeInteger(page)||page<1))return
+        const part=snippet(text,pattern)
+        if(!part)continue
+        if(hits+found.length>=50){result.capped=true;break}
+        found.push({kind:'attachment',path:row.path,name:row.path,page:pdf?page:undefined,...part})
+      }
+      if(!found.length){result.skipped--;return}
+      hits+=found.length
+      const proof={space,row,hash:await fingerprint(data)}
+      for(const hit of found)verifications.set(hit,proof)
+      return found
+    }catch{/* Missing, invalid, denied or changed files count as skipped. */}
+  })
+  if(!live())return null
+  const verified=await pair(groups.filter(Boolean),async group=>
+    live()&&await verifyAttachment(client,group[0])?group:null)
+  if(!live())return null
+  const current=hiddenPages(client)
+  for(const group of verified){
+    if(!group||!permitted(verifications.get(group[0]).row,current))continue
+    result.skipped--
+    result.matches.push(...group)
+  }
+  return result
+}
+
 function highlight(parent,text,ranges){
   let last=0
   for(const [a,b] of ranges){
@@ -98,7 +226,7 @@ export function connectionState(client,network){
   if(client.ui?.viewState?.isOnline===false)return 'unavailable'
   return client.realtimeEvents?.source?.readyState===1?'connected':'unknown'
 }
-export function openHub(client,en,health,includeText=true,pagesWithTag){
+export function openHub(client,en,health,includeText=true,pagesWithTag,attachments,openPDF){
   const tr=(zh,english)=>en?english:zh
   if(document.querySelector('dialog.jwh[open]'))return
   const call=(key,...args)=>client.clientSystem.localSyscall(key,args)
@@ -259,6 +387,7 @@ export function openHub(client,en,health,includeText=true,pagesWithTag){
   option('all',tr('全部','All'))
   option('pages',tr('筆記','Notes'))
   option('files',tr('附件名稱','File names'))
+  option('attachments',tr('附件內文','Attachment text'))
   option('words',tr('全文','Full text'))
   option('phrase',tr('精確詞組','Exact phrase'))
   option('commands',tr('指令','Commands'))
@@ -275,9 +404,15 @@ export function openHub(client,en,health,includeText=true,pagesWithTag){
   conditions.append(folder,tag,days)
   filters.append(summary,conditions)
   const list=node('div',null,'jwh-results')
-  body.append(row,filters,list)
-  let seq=0,timer,selected=0
-  const files=call('space.listFiles').then(inventory).catch(()=>null)
+  const tools=node('div'),coverage=node('small')
+  tools.dataset.attachmentControls=''
+  coverage.dataset.attachmentSummary=''
+  coverage.setAttribute('aria-live','polite')
+  body.append(row,filters,tools,list,coverage)
+  const space=client.space,base=document.baseURI
+  const here=()=>client.space===space&&document.baseURI===base
+  let seq=0,timer,selected=0,files,latestListing,refreshing,watching=[]
+  const withContent=()=>mode.value==='all'&&includeText||['attachments','words','phrase'].includes(mode.value)
   let backend
   const capabilities=()=>backend??=call('search.status').then(s=>{
     if(s?.capabilities?.modes?.includes('natural')&&!mode.querySelector('option[value=natural]'))option('natural',tr('語意','Semantic'))
@@ -295,19 +430,35 @@ export function openHub(client,en,health,includeText=true,pagesWithTag){
   function render(results,notice=''){
     const focused=list.contains(document.activeElement)
     const keep=focused?document.activeElement.dataset.path:navigated?list.children[selected]?.dataset.path:null
-    const index=keep?results.findIndex(r=>r.path===keep):-1
+    const page=(focused?document.activeElement:list.children[selected])?.dataset.page
+    const index=keep?results.findIndex(r=>r.path===keep&&(!page||String(r.page)===page)):-1
     status.textContent=[results.length||!notice?tr('顯示 ','Showing ')+results.length:'',notice].filter(Boolean).join(' · ')
     list.replaceChildren()
     for(const hit of results){
-      const b=button(hit.name,()=>{
+      const attachment=hit.kind==='attachment'
+      const ticket=seq
+      const label=attachment?hit.name+(hit.page?' · '+tr('第 '+hit.page+' 頁','p. '+hit.page):''):hit.name
+      const b=button(label,async()=>{
+        if(!here()||ticket!==seq)return
         if(hit.kind==='commands')return run(hit.name)
+        if(attachment){
+          const ok=await verifyAttachment(client,hit)
+          if(!dialog.open||ticket!==seq||!here()||!list.contains(b))return
+          if(!ok){files=null;update();return}
+          if(hit.page&&openPDF)return finish(()=>openPDF(hit.path,hit.page))
+        }
         const ref={path:hit.path}
         if(Number.isInteger(hit.pos)&&hit.pos>=0)ref.details={type:'position',pos:hit.pos}
         return finish(()=>call('editor.open',ref))
       })
       if(hit.path)b.dataset.path=hit.path
+      if(attachment){
+        b.dataset.source='attachment'
+        if(hit.page)b.dataset.page=String(hit.page)
+      }
       if(hit.text){
         const detail=node('small')
+        if(attachment)detail.append(tr('附件內文 · ','Attachment text · '))
         highlight(detail,hit.text,hit.marks||[])
         b.append(detail)
       }
@@ -316,16 +467,22 @@ export function openHub(client,en,health,includeText=true,pagesWithTag){
     choose(index<0?0:index)
     if(focused&&index>=0)list.children[index].focus({preventScroll:true})
   }
-  async function show(ticket){
+  async function show(ticket,refreshed){
     const q=input.value.trim(),type=mode.value
-    const valid=()=>dialog.open&&ticket===seq
+    const valid=()=>dialog.open&&here()&&ticket===seq
     if(type==='commands'){
       const items=await commands()
       if(valid())render(matchNames(items.map(c=>({kind:type,name:c.name,text:c.hint})),q,type))
       return
     }
-    const rows=await files
+    let rows=latestListing?null:await (files??=call('space.listFiles').then(inventory))
     if(!valid())return
+    // A listing received while listFiles was pending supersedes that response.
+    if(latestListing){
+      rows=inventory(latestListing)
+      files=Promise.resolve(rows)
+      latestListing=null
+    }
     if(!rows)throw Error('Inventory unavailable')
     const prefix=folder.value.trim().replace(/\/+$/,'').toLowerCase()
     const label=tag.disabled?'':tag.value.trim().replace(/^#/,'')
@@ -336,45 +493,80 @@ export function openHub(client,en,health,includeText=true,pagesWithTag){
     const hidden=hiddenPages(client)
     const scoped=rows.filter(r=>!hidden?.has(r.name)&&(!prefix||r.path.toLowerCase().startsWith(prefix+'/'))&&
       (days.value==='0'||r.modified>=cutoff)&&(!tagged||(r.kind==='pages'&&tagged.has(r.name))))
-    const names=matchNames(scoped,q,type)
-    if(!['words','natural','phrase'].includes(type)&&!(type==='all'&&includeText&&q))return render(names)
+    // Watch the whole scope before any asynchronous scan, including hits
+    // already verified while other files are still being checked.
+    watching=scoped.filter(r=>r.kind==='files'&&supported.test(r.path))
+    const names=matchNames(scoped,q,type==='attachments'?'files':type)
+    if(type!=='natural'&&(!withContent()||type==='all'&&!q))return render(names)
     if(!q||([...q].length<2&&!/[\p{Script=Han}\p{Script=Hangul}\p{Script=Hiragana}\p{Script=Katakana}]/u.test(q)))
       return render(names,tr('請輸入一個中文字或至少兩個字元','Enter a CJK character or at least two characters'))
     // Make names usable before the remote search. Debounce only that request.
     render(names,tr('全文搜尋中…','Searching text…'))
     timer=setTimeout(async()=>{
-      try{
-        const info=await capabilities()
-        if(!info?.ready)backend=null
-        if(!valid())return
-        if(!info?.ready)return render(names,tr('全文索引尚未就緒','Full-text index unavailable'))
-        const {matches,reason}=await findScopedText(client,q,type==='all'?'words':type,scoped,filtered)
-        if(!valid())return
-        const seen=new Set(matches.map(r=>r.path))
+      let notes=[],notice=''
+      if(type!=='attachments'){
+        try{
+          const info=await capabilities()
+          if(!info?.ready)backend=null
+          if(!valid())return
+          if(!info?.ready)notice=tr('全文索引尚未就緒','Full-text index unavailable')
+          else{
+            const {matches,reason}=await findScopedText(client,q,type==='all'?'words':type,scoped,filtered)
+            notes=matches
+            notice={
+              index:tr('無法核對隱藏頁，暫停篩選全文','Filtered text unavailable until hidden pages can be verified'),
+              size:tr('全文篩選範圍過大，請縮小範圍','Too many pages for text search. Narrow the filters.'),
+              partial:tr('全文結果不完整，請縮小範圍或重試','Incomplete text results. Narrow the filters or retry.'),
+              limit:tr('全文最多顯示前 50 筆','Showing up to 50 text matches')
+            }[reason]
+          }
+        }catch{notice=tr('全文搜尋無法使用，請檢查篩選支援與連線','Text search unavailable. Check filter support and connection.')}
+      }
+      const combine=extra=>{
         const latest=hiddenPages(client)
-        const notice={
-          index:tr('無法核對隱藏頁，暫停篩選全文','Filtered text unavailable until hidden pages can be verified'),
-          size:tr('全文篩選範圍過大，請縮小範圍','Too many pages for text search. Narrow the filters.'),
-          partial:tr('全文結果不完整，請縮小範圍或重試','Incomplete text results. Narrow the filters or retry.'),
-          limit:tr('全文最多顯示前 50 筆','Showing up to 50 text matches')
-        }[reason]
-        render([...matches,...names.filter(r=>!seen.has(r.path)&&!latest?.has(r.name))],notice)
+        const content=[...notes.filter(hit=>!latest?.has(hit.name)),...extra]
+        const seen=new Set(content.map(r=>r.path))
+        render([...content,...names.filter(r=>!seen.has(r.path)&&!latest?.has(r.name))],notice)
+      }
+      if(!valid())return
+      combine([])
+      if(type==='natural'||label||!watching.length)return
+      coverage.textContent=tr('正在核對附件…','Checking files…')
+      try{
+        // refresh() can itself announce a new index synchronously. The
+        // replacement query reuses this promise and cannot trigger a loop.
+        if(!refreshed){
+          refreshing=refreshed=Promise.resolve().then(()=>valid()&&attachments?.refresh(client)).catch(()=>false)
+          refreshed.then(()=>{if(refreshing===refreshed)refreshing=null})
+        }
+        const result=await findAttachments(client,q,watching,attachments,valid,refreshed)
+        if(!result||!valid())return
+        const {matches,skipped,capped}=result
+        if(matches.length)combine(matches)
+        coverage.textContent=tr('附件內文 ','Attachment matches ')+matches.length+
+          tr(' · 未索引或略過 ',' · Not indexed or skipped ')+skipped+
+          (capped?tr(' · 已達上限，請縮小範圍',' · Limit reached. Narrow the scope.'):'')
       }catch{
-        if(valid())render(names,tr('全文搜尋無法使用，請檢查篩選支援與連線','Text search unavailable. Check filter support and connection.'))
+        if(valid())coverage.textContent=tr('無法核對附件內文','Could not verify attachment text')
       }
     },110)
   }
-  function update(e){
+  function update(e,refreshed){
+    if(!dialog.open)return
+    if(!here()){dialog.close();return}
     const ticket=++seq
     clearTimeout(timer)
     navigated=false
+    watching=[]
     list.replaceChildren()
     filters.hidden=mode.value==='commands'
-    tag.disabled=mode.value==='files'
+    tag.disabled=['files','attachments'].includes(mode.value)
+    tools.hidden=!withContent()||Boolean(!tag.disabled&&tag.value.trim())
+    coverage.textContent=''
     const filtering=folder.value.trim()||(!tag.disabled&&tag.value.trim())||Number(days.value)
     summary.textContent=filtering?tr('篩選條件已套用','Filters applied'):tr('篩選條件','Filters')
     status.textContent=tr('搜尋中…','Searching…')
-    if(!e?.isComposing)timer=setTimeout(()=>show(ticket).catch(()=>{if(ticket===seq)failed()}),0)
+    if(!e?.isComposing)timer=setTimeout(()=>show(ticket,refreshed).catch(()=>{if(ticket===seq){files=null;failed()}}),0)
   }
   input.oninput=folder.oninput=tag.oninput=days.onchange=mode.onchange=update
   input.oncompositionend=folder.oncompositionend=tag.oncompositionend=update
@@ -384,7 +576,35 @@ export function openHub(client,en,health,includeText=true,pagesWithTag){
     if(e.key==='Enter')list.children[selected]?.click()
     else {navigated=true;choose(selected+(e.key==='ArrowDown'?1:-1))}
   }
-  dialog.onclose=()=>{++seq;clearTimeout(timer);dialog.remove()}
+  // Clear snippets synchronously on Core's file notifications. Changes from
+  // other tabs may arrive while a query or an index read is outstanding.
+  const changed=path=>{
+    files=null
+    latestListing=null
+    if(mode.value!=='commands'&&supported.test(path))update()
+  }
+  const listed=listing=>{
+    latestListing=listing
+    if(attachmentListingChanged(watching,listing))update()
+  }
+  const indexChanged=()=>{if(withContent())update(undefined,refreshing)}
+  const events=client.eventHook
+  events?.addLocalListener('file:listed',listed)
+  for(const name of ['file:changed','file:deleted'])events?.addLocalListener(name,changed)
+  const stop=()=>dialog.close()
+  document.addEventListener('jwk-index-changed',indexChanged)
+  document.addEventListener('jwk-stop',stop)
+  window.addEventListener('pagehide',stop)
+  dialog.onclose=()=>{
+    ++seq;clearTimeout(timer)
+    events?.removeLocalListener('file:listed',listed)
+    for(const name of ['file:changed','file:deleted'])events?.removeLocalListener(name,changed)
+    document.removeEventListener('jwk-index-changed',indexChanged)
+    document.removeEventListener('jwk-stop',stop)
+    window.removeEventListener('pagehide',stop)
+    dialog.remove()
+  }
+  if(attachments?.controls)tools.append(attachments.controls(client,en,()=>update()))
   update()
   input.focus()
 }

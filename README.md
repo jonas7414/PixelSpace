@@ -10,7 +10,12 @@
 
 區塊多選、分欄、頁籤與 Codex 草稿請見 [編輯操作指南](docs/EditorGestures.md)。
 
-第三階段功能與離線 OCR 請見 [工作區操作指南](docs/Phase3.md)。
+## 搜尋附件與註解 PDF
+
+用 Ctrl + Alt + K（macOS 為 Cmd + Option + K）在[統一搜尋](docs/AttachmentSearch.md)查詢筆記及文字附件。需要圖片或 PDF 內容時，先依[離線 OCR](docs/AutoOCR.md)為指定的本機副本建立索引，再選「載入 OCR 索引」。支援本機檔案授權的瀏覽器另可選「連接自動更新索引」，查詢時會重讀已授權檔案。這份索引包含原文，請放在同步目錄外。
+
+選擇 PDF 命中項目可跳至[參考側欄的指定頁面](docs/PdfMarks.md)，加入註記及對照文字標示。舊版手動匯入方式請見[工作區操作指南](docs/Phase3.md)。
+
 ## 參考側欄與多篇問答
 
 在筆記工具選單開啟參考側欄、多篇問答或批次歸檔。閱讀模式另有程式碼放大、換行及 JSON 格式化。請參閱[操作與限制](docs/StudyDesk.md)。
