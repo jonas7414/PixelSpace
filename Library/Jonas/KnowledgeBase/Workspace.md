@@ -1987,6 +1987,7 @@ function app.tabs(signal,currentMount)
     item(tr("智慧資料夾","Smart folders"),app.smartFolders)
     item(tr("工作區設定","Workspace settings"),function() app.settings() end)
     item(tr("知識工具","Knowledge tools"),app.knowledge)
+    if jonasWorkspaceKit and jonasWorkspaceKit.study then item(tr("知識整理與複習","Organize & review"),jonasWorkspaceKit.study) end
     item(tr("Codex 工作區","Codex workspace"),app.openChat)
     item(tr("筆記管理","Manage notes"),app.library)
     item(tr("專注","Focus"),app.focusClock)

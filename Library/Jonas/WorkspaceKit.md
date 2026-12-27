@@ -506,6 +506,32 @@ function kit.continuity()
   workspaceTool("continuity","openContinuity",active:find("CorgiSpace",1,true) and "CorgiSpace" or "KnowledgeBase")
 end
 function kit.dual() workspaceTool("dual-window","openDual") end
+function kit.cards() workspaceTool("review-cards","openCards") end
+function kit.audit() workspaceTool("knowledge-audit","openAudit") end
+function kit.curate()
+  local active=doc.documentElement.getAttribute("data-sb-theme") or ""
+  local pack=active:find("CorgiSpace",1,true) and "CorgiSpace" or "KnowledgeBase"
+  local ok,guard=pcall(js.importFromSpace,"Library/Jonas/"..pack.."/export.js?v=2.6.39")
+  if not ok or not guard or not guard.checkSharePaths then
+    return editor.flashNotification(tr("無法確認同步分享。","Unable to check live links."),"warning")
+  end
+  workspaceTool("curate","openCurate",guard.checkSharePaths)
+end
+function kit.study()
+  local choices={{name=tr("知識庫健康報告","Knowledge audit"),value="audit"}}
+  if not win.client.isReadOnlyMode() then
+    table.insert(choices,{name=tr("間隔複習與回顧","Review cards"),value="cards"})
+    table.insert(choices,{name=tr("標籤與合併","Tags & merge"),value="curate"})
+  end
+  local pick=editor.filterBox(tr("知識整理與複習","Organize & review"),choices)
+  if pick and pick.value=="audit" then kit.audit()
+  elseif pick and pick.value=="cards" then kit.cards()
+  elseif pick and pick.value=="curate" then kit.curate() end
+end
+command.define{name="Workspace: Review cards",requireMode="rw",run=kit.cards}
+command.define{name="Workspace: Knowledge audit",run=kit.audit}
+command.define{name="Workspace: Tags and merge",requireMode="rw",run=kit.curate}
+command.define{name="Workspace: Organize and review",run=kit.study}
 command.define{name="Workspace: Continue workspace",run=kit.continuity}
 command.define{name="Workspace: Dual window",requireMode="rw",run=kit.dual}
 command.define{name="Workspace: Archive recovery",run=function() desk("recovery") end}

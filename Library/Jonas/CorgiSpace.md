@@ -19,6 +19,9 @@ files:
 - share-center.js
 - continuity.js
 - dual-window.js
+- review-cards.js
+- knowledge-audit.js
+- curate.js
 - planner.js
 - reminders.js
 - inbox-organizer.js
