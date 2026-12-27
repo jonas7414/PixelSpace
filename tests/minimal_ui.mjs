@@ -65,7 +65,16 @@ async function checkButtons(p,pack,width){
   await home.locator('.psm-tools').click()
   const extra=home.locator('.psm-extra')
   await extra.waitFor()
-  await extra.getByRole('button',{name:/Codex/i}).first().waitFor()
+  const studio=extra.getByRole('button',{name:/Codex/i})
+  await studio.first().waitFor()
+  assert.equal(await studio.count(),1,'one visible Studio shortcut')
+  const clear=await home.locator('.psm-cover').evaluate(cover=>{
+    const scene=cover.querySelector('svg')
+    const range=document.createRange()
+    range.selectNodeContents(cover.querySelector('p'))
+    return range.getBoundingClientRect().bottom < scene.getBoundingClientRect().top+scene.clientHeight*0.15
+  })
+  assert(clear,'the sun or moon should stay below the subtitle')
   await shot(p,pack,'tools-'+width)
   await home.locator('.psm-tools').click()
   await home.locator('.psm-extra').waitFor({state:'hidden'})

@@ -1576,7 +1576,18 @@ local function minimalHome(rows,folders,advanced,options)
   tools=btn("",function()
     -- Preserve site-specific buttons and their handlers in the same widget.
     local actions=root.parentElement.querySelector(":scope > .jkb-hero > .jkb-actions, :scope > .corgispace-actions")
-    if actions then extra.appendChild(actions) end
+    if actions then
+      -- Sites can already have a local shortcut for the optional Studio.
+      -- Prefer that shortcut, leaving the classic dashboard untouched.
+      local studio=actions.querySelector(".ps-ai-open")
+      if studio then
+        local buttons=actions.querySelectorAll("button:not(.ps-ai-open)")
+        for i=0,buttons.length-1 do
+          if buttons.item(i).textContent==studio.textContent then studio.hidden=true; break end
+        end
+      end
+      extra.appendChild(actions)
+    end
     extra.hidden=not extra.hidden
     tools.setAttribute("aria-expanded",extra.hidden and "false" or "true")
   end,tr("更多工具","More tools"))
@@ -2549,8 +2560,8 @@ html[data-sb-theme$="/Dark"] .psm-cover {--sun:#f5edcd;--pine:#314c4a;--ink:#192
   .psm-home :is(.psm-bar,.psm-nav,.psm-head,.psm-list) button {min-height:44px}
   .psm-home .psm-bar :is(.psm-settings,.psm-toggle,.psm-find,.psm-tools),.psm-home .psm-line .psm-star {width:44px}
   .psm-home .psm-bar .psm-new {padding-inline:6px}
-  .psm-cover {align-items:flex-start;min-height:138px;padding:16px}
-  .psm-cover .psm-scene {width:min(138%,515px);mask-image:linear-gradient(125deg,transparent 45%,#000 76%)}
+  .psm-cover {align-items:flex-start;min-height:148px;padding:16px 16px 78px}
+  .psm-cover .psm-scene {top:auto;width:min(124%,420px);height:92px;mask-image:linear-gradient(110deg,transparent 14%,#000 68%)}
   .psm-cover>div {max-width:90%}
   .psm-content {margin-top:12px}
   .psm-home .psm-head .psm-grid-toggle {width:44px}
