@@ -16,7 +16,9 @@ const minimal=process.env.HUB_TEST==='minimal'
 const continuity=process.env.HUB_TEST==='continuity'
 const planner=process.env.HUB_TEST==='planner'
 const knowledge=process.env.HUB_TEST==='knowledge'
-const hub=knowledge?await import('./knowledge.mjs'):
+const assistant=process.env.HUB_TEST==='assistant'
+const hub=assistant?await import('./assistant.mjs'):
+  knowledge?await import('./knowledge.mjs'):
   planner?await import('./productivity.mjs'):
   continuity?await import('./continuity_ui.mjs'):
   process.env.HUB_TEST==='relations'?await import('./database_relations.mjs'):
@@ -33,7 +35,7 @@ async function freePort(){
   await new Promise(resolve=>listener.close(resolve))
   return port
 }
-const port=Number(process.env.TEST_PORT||(minimal||continuity||planner||knowledge||process.env.HUB_TEST==='safety'?await freePort():19739))
+const port=Number(process.env.TEST_PORT||(minimal||continuity||planner||knowledge||assistant||process.env.HUB_TEST==='safety'?await freePort():19739))
 const rounds=Number(process.env.P1_RECONNECTS||0)
 assert(Number.isSafeInteger(rounds)&&rounds>=0,'expected a nonnegative repeat count')
 const exe=process.env.SB_BIN||'silverbullet', password=randomUUID()

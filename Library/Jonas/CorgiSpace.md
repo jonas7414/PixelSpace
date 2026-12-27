@@ -22,6 +22,9 @@ files:
 - review-cards.js
 - knowledge-audit.js
 - curate.js
+- ai-batch.js
+- ai-insights.js
+- ai-documents.js
 - planner.js
 - reminders.js
 - inbox-organizer.js

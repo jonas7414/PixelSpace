@@ -492,7 +492,7 @@ command.define{name="Workspace: Archive folder",requireMode="rw",run=kit.archive
 function kit.search() hub(false) end
 function kit.health() hub(true) end
 local function workspaceTool(moduleName,action,pack)
-  local ok,tools=pcall(js.importFromSpace,"Library/Jonas/"..moduleName..".js?v=safety1")
+  local ok,tools=pcall(js.importFromSpace,"Library/Jonas/"..moduleName..(moduleName=="curate" and ".js?v=curate2" or ".js?v=safety1"))
   if ok and tools and tools[action] then
     local opened=pcall(tools[action],win.client,tr("中","en")=="en",pack)
     if opened then return end
@@ -532,6 +532,44 @@ command.define{name="Workspace: Review cards",requireMode="rw",run=kit.cards}
 command.define{name="Workspace: Knowledge audit",run=kit.audit}
 command.define{name="Workspace: Tags and merge",requireMode="rw",run=kit.curate}
 command.define{name="Workspace: Organize and review",run=kit.study}
+local function assist(mode)
+  local function launch()
+    local en=tr("中","en")=="en"
+    local ai=js.importFromSpace("Library/Jonas/codex-tools.js?v=studio2-guard1")
+    if not ai.askScopedCodex then error("Studio update required") end
+    if mode=="documents" then
+      local index=attachmentIndex()
+      if not index then return end
+      local tool=js.importFromSpace("Library/Jonas/ai-documents.js?v=1")
+      return tool.openDocuments(win.client,en,index,ai.askScopedCodex)
+    end
+    local source=js.importFromSpace("Library/Jonas/curate.js?v=curate2")
+    if mode=="insights" then
+      local tool=js.importFromSpace("Library/Jonas/ai-insights.js?v=1")
+      return tool.openInsights(win.client,en,source.noteAccess,ai.askScopedCodex)
+    end
+    local active=doc.documentElement.getAttribute("data-sb-theme") or ""
+    local pack=active:find("CorgiSpace",1,true) and "CorgiSpace" or "KnowledgeBase"
+    local guard=js.importFromSpace("Library/Jonas/"..pack.."/export.js?v=2.6.39")
+    local tool=js.importFromSpace("Library/Jonas/ai-batch.js?v=1")
+    tool.openBatch(win.client,en,source.noteAccess,ai.askScopedCodex,guard.checkSharePaths)
+  end
+  local ok=pcall(launch)
+  if not ok then editor.flashNotification(tr("無法開啟 AI 知識助理，請確認已同步。","Cannot open assistant. Check sync."),"warning") end
+end
+function kit.assist()
+  local items={{name=tr("文件引用問答","Document Q&A"),value="documents"}}
+  if not win.client.isReadOnlyMode() then
+    table.insert(items,{name=tr("分類、關聯與回顧","Insights & review"),value="insights"})
+    table.insert(items,{name=tr("逐篇審查改寫","Review rewrites"),value="batch"})
+  end
+  local pick=editor.filterBox(tr("AI 知識助理","AI knowledge assistant"),items)
+  if pick then assist(pick.value) end
+end
+command.define{name="Workspace: AI assistant",requireMode="rw",run=kit.assist}
+command.define{name="Workspace: AI insights",requireMode="rw",run=function() assist("insights") end}
+command.define{name="Workspace: AI batch",requireMode="rw",run=function() assist("batch") end}
+command.define{name="Workspace: AI documents",requireMode="rw",run=function() assist("documents") end}
 command.define{name="Workspace: Continue workspace",run=kit.continuity}
 command.define{name="Workspace: Dual window",requireMode="rw",run=kit.dual}
 command.define{name="Workspace: Archive recovery",run=function() desk("recovery") end}

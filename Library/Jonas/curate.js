@@ -56,7 +56,9 @@ export async function writeVersion(send,read,prior,expected,text){
   const condition=prior?{'If-Match':prior}:{'If-None-Match':'*'}
   const response=await send({method:'PUT',headers:{...condition,'Content-Type':'text/markdown'},body:text})
   must(response.status===200&&response.headers.get('ETag')===expected)
-  must((await read()).text===text)
+  const verified=await read()
+  must(verified.text===text)
+  return verified
 }
 async function capped(response,limit){
   const reader=response.body.getReader(),buf=new Uint8Array(limit)
@@ -111,7 +113,7 @@ export function noteAccess(client,alive,shareGuard){
     const text=await capped(r,1048576),etag=await revision(text)
     guard()
     must(r.headers.get('X-SilverBullet-Revision')===etag)
-    return {path,text,etag}
+    return {path,text,etag,lastModified:Number(r.headers.get('X-Last-Modified'))}
   }
   async function list(){
     await identity()
@@ -149,7 +151,7 @@ export function noteAccess(client,alive,shareGuard){
     const expected=await revision(text)
     await identity()
     must(Date.now()<until&&!client.editorView?.composing&&(prior?allowed(path):inputs.every(s=>allowed(s.path))))
-    await writeVersion(opts=>request(url(path),opts),async()=>{await identity();return origin(path)},prior?.etag,expected,text)
+    const verified=await writeVersion(opts=>request(url(path),opts),async()=>{await identity();return origin(path)},prior?.etag,expected,text)
     // A direct, conditional PUT is acknowledged by the origin. Ask the native
     // worker to refresh this file too. A worker acknowledgement is not a
     // content check, so undo still compares both copies against this revision.
@@ -160,7 +162,7 @@ export function noteAccess(client,alive,shareGuard){
         await call('sync.performFileSync',path)
       }
     }catch{ /* The verified write still belongs in the undo history. */ }
-    return {path,text,etag:expected}
+    return verified
   }
   return {guard,identity,list,read,write}
 }
