@@ -7,7 +7,7 @@ do
   local marker="<!-- "..ownerName.."-home -->"
   local personal=isCorgi and "Clay/Home" or "Jonas/Home"
   local change=isCorgi and "jonas.corgiSpace.foldersChanged" or "jonas.pixelSpace.foldersChanged"
-  assert(app.version=="2.6.38" and home.dock=="page-top" and home.defaultOpen and home.frame=="minimal")
+  assert(app.version=="2.6.39" and home.dock=="page-top" and home.defaultOpen and home.frame=="minimal")
   local docks=0
   for _,v in pairs(views) do if v.dock=="page-top" then docks=docks+1 end end
   assert(docks==1 and home.refreshOn[1]==change and app.dashboard().refreshOn[1]==change)
@@ -109,8 +109,30 @@ do
     assert(built==1,"only the visible block is built")
     clientStore.set(key,before)
   end
+  do
+    local key="jonas."..(isCorgi and "CorgiSpace" or "PixelSpace")..".workspace.v1.tools.v1"
+    local get=clientStore.get
+    local originalQuery=query
+    query=function() return {} end
+    local reads=0
+    clientStore.get=function(k)
+      if k~=key then return get(k) end
+      reads=reads+1
+      return {folders={{name="Pin "..reads,path="",tag="",days=0,pin=true}}}
+    end
+    local function pin()
+      local actions=layout(app.dashboardNode(true))[1]
+      for _,v in ipairs(actions) do
+        if v.class=="psw-pins" then return v[1][1] end
+      end
+    end
+    assert(pin()=="Pin 1" and reads==1,"read smart folder and heading preferences once per dashboard")
+    assert(pin()=="Pin 2" and reads==2,"a new dashboard must reread preferences")
+    clientStore.get=get
+    query=originalQuery
+  end
   local original=layout(mounted)
-  assert(original and #original==6 and original[1][2][1]=="v2.6.38")
+  assert(original and #original==6 and original[1][2][1]=="v2.6.39")
   local fired=0
   event.dispatch=function(key)
     assert(key==change)
@@ -148,6 +170,52 @@ do
   assert(not app.catalog().map["Team/Start.md"])
   page="Team/Start"
   local oldQuery=query
+  do
+    local node=dom.button{}
+    for _,part in ipairs({".secret","_Plug","@eaDir","..","."}) do
+      for _,path in ipairs({part,part.."/","A/"..part,"A/"..part.."/B.md"}) do
+        assert(app.indexCard(node,path)==node,"protected menu "..path)
+      end
+    end
+    for _,path in ipairs({"A/@eaDir.md","Foo/_plug-in/","hello.world.md","A/B @eaDir/C.md"}) do
+      assert(app.indexCard(node,path)~=node,"ordinary menu "..path)
+    end
+    local files,expected={},{}
+    local function file(name,allow)
+      table.insert(files,{name=name})
+      if allow then expected[name:sub(1,-4)]=true end
+    end
+    for _,prefix in ipairs({"","A/","A/B/","目錄/分類/"}) do
+      for _,name in ipairs({"Draft.md","Draft 2.md","家庭.md","homework.md","Config.sample.md","index.md.md"}) do
+        file(prefix..name,true)
+      end
+      for _,name in ipairs({"Home.md","Index.md","CONFIG.md","SYSTEM.md","SeTTings.md","_private.md",".private.md","@eaDir/a.md","_plug/x.md","a//b.md","a:b.md","a\\b.md","a.MD","a.png"}) do
+        file(prefix..name,false)
+      end
+    end
+    for _,prefix in ipairs({"Library/","Ps-Recycle/","Other/_private/","Other/.private/","Other/CONFIG/","Other/@EADIR/","Other/System/","Other//","/"}) do
+      file(prefix.."X.md",false)
+      file(prefix.."Y.md",false)
+    end
+    file("TEAM/start.md",false)
+    file("TEAM/other.md",true)
+    query=function() return {} end
+    local gmatch,calls=string.gmatch,0
+    string.gmatch=function(s,pattern)
+      if pattern=="[^/]+" then calls=calls+1 end
+      return gmatch(s,pattern)
+    end
+    local rows=app.homeRows(files,true)
+    string.gmatch=gmatch
+    query=oldQuery
+    for _,row in ipairs(rows) do
+      assert(expected[row.name],"unexpected preview note "..row.name)
+      expected[row.name]=nil
+    end
+    assert(not next(expected),"missing preview note")
+    assert(calls<=#files,"avoid repeatedly walking the same directory components")
+    print("PASS: "..ownerName.." preview directory filtering and bounded component scans")
+  end
   local inventory={{name="Team/Start.md"},{name="Library/Secret.md"},{name=".hidden.md"},{name="PS-Recycle/X.md"},{name="Home.md"},{name="Work/B.md",lastModified=1700000000000},{name="Work/A.md",lastModified=1700000010}}
   do
     -- The first index pass can have nonempty but still incomplete results.

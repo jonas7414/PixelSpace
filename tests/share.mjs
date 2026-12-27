@@ -127,3 +127,72 @@ export async function checkShare(page,browser,pack,dark) {
     console.log(pack,'create, preview, anonymous read, theme, denial, revoke PASS')
   } finally {await visitor.close()}
 }
+
+// Synthetic notes only. Use a distinct page so no links from the bundle
+// scenario can satisfy the assertions.
+export async function checkGuardedLink(page,browser,pack,fixture){
+  const open=async name=>{
+    await page.evaluate(n=>client.clientSystem.localSyscall('editor.open',[n]),name)
+    await page.waitForFunction(n=>client.currentName()===n&&document.querySelector('.ps-save-status'),name)
+  }
+  const type=async text=>{
+    await page.evaluate(t=>{
+      const v=client.editorView
+      v.dispatch({changes:{from:v.state.doc.length,insert:t}})
+    },text)
+    await page.waitForFunction(()=>!client.ui.viewState.unsavedChanges)
+  }
+  await open('Guarded')
+  await page.waitForFunction(()=>client.editorView.state.doc.toString()==='Public')
+  await openShare(page)
+  const d=page.locator('dialog.ps-share')
+  await d.getByText('尚無分享',{exact:true}).waitFor()
+  await d.locator('[name=ttl]').selectOption('86400')
+  await d.locator('[name=live]').check()
+  await d.locator('[type=submit]').click()
+  const result=d.locator('.ps-share-result input')
+  await result.waitFor()
+  const reader=await browser.newPage()
+  try{
+    reader.setDefaultTimeout(30000)
+    await reader.goto(await result.inputValue())
+    await reader.getByText('Public',{exact:true}).waitFor()
+    await d.locator('header button').click()
+    await page.reload()
+    await page.waitForFunction(()=>window.client?.systemReady&&client.fullIndexCompleted&&client.editorView?.state.doc.toString()==='Public'&&document.querySelector('.ps-save-status'))
+    const update=page.waitForResponse(r=>r.url().endsWith('/public/share/update'))
+    await Promise.all([update,type('\n\nAllowed')])
+    assert.equal((await update).status(),200)
+    await reader.getByText('Allowed',{exact:true}).waitFor()
+    page.once('dialog',dialog=>dialog.dismiss())
+    assert.equal(await page.evaluate(async pack=>{
+      const app=pack==='KnowledgeBase'?'jonasKB':'corgiSpace'
+      return client.clientSystem.localSyscall('lua.evalExpression',[app+'.sharePathsAllowed({"Guarded.md"})'])
+    },pack),false)
+    await open('Other')
+    fixture.move('Guarded.md','Original.md')
+    fixture.write('Guarded.md','Different')
+    await page.waitForFunction(async()=>(await client.space.readPage('Guarded')).text==='Different')
+    await open('Guarded')
+    await page.waitForFunction(()=>client.editorView.state.doc.toString()==='Different')
+    const attempts=[]
+    const watch=req=>{if(req.url().endsWith('/public/share/update'))attempts.push('update')}
+    page.on('request',watch)
+    try{
+      await type('\n\nPRIVATE')
+      await page.waitForFunction(()=>document.body.innerText.includes('同步連結已暫停'))
+      await reader.reload()
+      await reader.getByText('Allowed',{exact:true}).waitFor()
+      assert.doesNotMatch(await reader.locator('main').innerText(),/PRIVATE|Different/)
+      assert.deepEqual(attempts,[])
+    }finally{page.off('request',watch)}
+    await openShare(page)
+    page.once('dialog',dialog=>dialog.accept())
+    await d.locator('.ps-share-list button').click()
+    await d.getByText('已撤銷',{exact:true}).waitFor()
+    await reader.reload()
+    await reader.getByText(/連結無效/).waitFor()
+    await d.locator('header button').click()
+    console.log(pack,'live save after reload, path guard, external replacement and revoke PASS')
+  }finally{await reader.close()}
+}

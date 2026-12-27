@@ -49,10 +49,9 @@ local function permitted(path)
     or path:sub(1,1)=="/" or path:find("//",1,true) then return false end
   local lower=path:lower()
   if lower:match("^library/") or lower:match("^ps%-recycle/") then return false end
-  for part in lower:gmatch("[^/]+") do
-    if part:sub(1,1)=="." or part=="_plug" or part=="@eadir" then return false end
-  end
-  return true
+  -- Match whole components without a Lua iteration per directory level.
+  local parts="/"..lower.."/"
+  return not (parts:find("/.",1,true) or parts:find("/_plug/",1,true) or parts:find("/@eadir/",1,true))
 end
 local function entries(key)
   local values=clientStore.get(prefix..key)
@@ -272,7 +271,9 @@ if event and event.listen then
     saving=nil
     if not e or type(e.data)~="string" or not shareable(e.data) then return end
     if editor.getCurrentPage()==e.data and editor.getCurrentEditor()=="page" then
-      saving={page=e.data,text=editor.getText()}
+      local manager=js.window.client.contentManager
+      saving={page=e.data,text=editor.getText(),previous=manager and manager.lastKnownDiskText,
+        modified=manager and manager.lastKnownDiskModified}
     end
   end}
   event.listen{name="editor:pageSaved",run=function(e)
@@ -281,10 +282,10 @@ if event and event.listen then
     if not saved or not e then return end
     local name=type(e.data)=="table" and e.data[2] and e.data[2].name or e.data
     if name~=saved.page then return end
-    local tools=js.importFromSpace("Library/Jonas/CorgiSpace/export.js?v=2.6.38")
+    local tools=js.importFromSpace("Library/Jonas/CorgiSpace/export.js?v=2.6.39")
     tools.syncSaved(js.window.client,saved.page,saved.text,function()
       return shareRender(saved.page,saved.text)
-    end,app.english)
+    end,app.english,saved.previous,saved.modified)
   end}
 end
 
@@ -295,7 +296,7 @@ function app.shareNote()
   end
   local source=editor.getText()
   local ok=pcall(function()
-    local tools=js.importFromSpace("Library/Jonas/CorgiSpace/export.js?v=2.6.38")
+    local tools=js.importFromSpace("Library/Jonas/CorgiSpace/export.js?v=2.6.39")
     local canShare,data=pcall(shareRender,page,source)
     if not canShare then data={} end
     if page~=editor.getCurrentPage() or source~=editor.getText() then return flash(tr("筆記已變更，請重試。","Note changed. Try again.")) end
@@ -326,7 +327,7 @@ function app.exportNote()
   local ok=pcall(function()
     local source=editor.getText()
     local base="Library/Jonas/CorgiSpace/"
-    local tools=js.importFromSpace(base.."export.js?v=2.6.38")
+    local tools=js.importFromSpace(base.."export.js?v=2.6.39")
     local html=markdown.markdownToHtml(exportMarkdown(source,page))
     local pele=nil
     if html:find('data-lang="mermaid"',1,true) then pele=app.flowEngine() end
@@ -348,20 +349,20 @@ function app.readMode(other)
     content.appendChild(markdown.renderToDom(text))
     local groovy=nil
     if content.querySelector('pre[data-lang="groovy" i],pre[data-lang="jenkinsfile" i],pre[data-lang="gradle" i]') then
-      local ok,mod=pcall(js.importFromSpace,"Library/Jonas/CorgiSpace/export.js?v=2.6.38")
+      local ok,mod=pcall(js.importFromSpace,"Library/Jonas/CorgiSpace/export.js?v=2.6.39")
       if ok then groovy=mod; groovy.readGroovy(content) end
     end
     if content.textContent:find("▸ ",1,true) then
-      js.importFromSpace("Library/Jonas/CorgiSpace/export.js?v=2.6.38").readToggles(content)
+      js.importFromSpace("Library/Jonas/CorgiSpace/export.js?v=2.6.39").readToggles(content)
     end
     enhance(content)
     if content.querySelector("blockquote,table") then
-      local module=js.importFromSpace("Library/Jonas/CorgiSpace/block-drag.js?v=idle2-2.6.38")
+      local module=js.importFromSpace("Library/Jonas/CorgiSpace/block-drag.js?v=range3-2.6.39")
       module.callouts(content,text)
     end
     if content.querySelector('pre[data-lang="svg"],pre[data-lang="html-diagram"]') then
       local ok=pcall(function()
-        js.importFromSpace("Library/Jonas/CorgiSpace/export.js?v=2.6.38").readFigures(content,tr("中","en")=="en")
+        js.importFromSpace("Library/Jonas/CorgiSpace/export.js?v=2.6.39").readFigures(content,tr("中","en")=="en")
       end)
       if not ok then flash(tr("圖形載入失敗，保留原始碼。","Diagram unavailable.")) end
     end
@@ -444,11 +445,29 @@ local function childPath(base,label,initial)
   return path
 end
 
+function app.sharePathsAllowed(paths)
+  if not js or not js.window or not js.window.client then return true end
+  local ok,allowed=pcall(function()
+    local tools=js.importFromSpace("Library/Jonas/CorgiSpace/export.js?v=2.6.39")
+    local names=js.new(js.window.Array)
+    for _,path in ipairs(paths) do names.push(path) end
+    return tools.checkSharePaths(names,true,app.english)
+  end)
+  if ok and allowed==true then return true end
+  if not ok then
+    flash(tr("無法確認同步分享，操作已暫停。請檢查連線後重試。","Cannot check live links. Check your connection and retry."))
+    return false
+  end
+  flash(tr("來源或目的地有同步分享。請確認撤銷後重新操作。","Revoke live links on the source or destination first."))
+  return false
+end
+
 function app.addChild(base,folder)
   if not writableSpace() then return flash(tr("目前為唯讀。","Read-only mode.")) end
   if folder and not space.listFolders() then return flash("此 Space 不支援空資料夾。") end
   local path=childPath(base,folder and tr("新增資料夾","New folder") or tr("新增筆記","New note"))
   if not path then return end
+  if not folder and not app.sharePathsAllowed({path..".md"}) then return end
   local ok=pcall(function()
     assert(writableSpace() and app.canManageNote(path..".md"))
     if folder then
@@ -469,17 +488,21 @@ local function renameFolder(path)
   local base=old:match("^(.*/)") or ""
   local dest=childPath(base,tr("重新命名資料夾","Rename folder"),old:sub(#base+1))
   if not dest then return end
+  local paths={}
   local found=locate(space.listFolders() or {},old)
   local function moved(value) return dest..value:sub(#old+1) end
   for _,file in ipairs(space.listFiles()) do
     if file.name:sub(1,#path)==path then
       found=true
+      table.insert(paths,file.name)
+      table.insert(paths,moved(file.name))
       if file.perm~="rw" or not app.canManagePath(file.name) or not app.canManagePath(moved(file.name)) then
         return flash("資料夾包含受保護或唯讀的檔案。")
       end
     end
   end
   if not found or not writableSpace() or not app.canManagePath(old) then return flash("無法修改此資料夾。") end
+  if not app.sharePathsAllowed(paths) then return end
   local ok,result=pcall(function()
     return system.invokeFunction("index.renameFolderCommand",{oldName=old,newName=dest,withPage=false})
   end)
@@ -555,6 +578,7 @@ function app.pageMenu(path)
     if not dest or dest==name then return end
     if dest~=dest:match("^%s*(.-)%s*$") or not permitted(dest) or dest:sub(-1)=="/" or dest:lower():sub(-3)==".md" or
        not app.canManageNote(dest..".md") then return flash("無法使用這個路徑。") end
+    if not app.sharePathsAllowed({dest..".md",k=="move" and path or nil}) then return end
     local ok=pcall(function()
       if editor.getCurrentPage()==name then editor.save() end
       assert(space.fileExists(path) and app.canManageNote(path))
@@ -625,10 +649,11 @@ function app.homeRows(inventory,deferListing,forceListing)
   end
   for _,file in ipairs(inventory) do
     local path=file.name
-    if type(path)=="string" and path:sub(-3)==".md" and eligible(path,homePath) and include(path:sub(1,-4)) then
+    local name=type(path)=="string" and path:sub(-3)==".md" and path:sub(1,-4)
+    if name and include(name) and eligible(path,homePath) then
       local t=tonumber(file.lastModified) or 0
       if t>100000000000 then t=math.floor(t/1000) end
-      local row={name=path:sub(1,-4),stamp=t}
+      local row={name=name,stamp=t}
       if not deferListing then row.lastModified=listingDate(row) end
       table.insert(out,row)
     end
@@ -1109,7 +1134,7 @@ function app.homeHeading(prefs)
   prefs=prefs or preferences()
   local title,subtitle=app.defaultHomeHeading()
   return prefs.homeTitle~="" and prefs.homeTitle or title,
-    prefs.homeSubtitle~="" and prefs.homeSubtitle or subtitle
+    prefs.homeSubtitle~="" and prefs.homeSubtitle or subtitle,prefs
 end
 function app.lazyCharts() return preferences().lazyCharts end
 function app.previewTables() return preferences().previewOnly end
@@ -1703,7 +1728,7 @@ local function minimalHome(rows,folders,advanced,options)
   return root
 end
 
-function app.layout(folders,recent,rows,nativeHome)
+function app.layout(folders,recent,rows,nativeHome,homeOptions)
   local prefs=layoutPrefs()
   -- Older adapters pass ready-made nodes. Current dashboards provide builders.
   local function section(value)
@@ -1728,7 +1753,7 @@ function app.layout(folders,recent,rows,nativeHome)
     parts[1].appendChild(create)
   end
   local pins=dom.div{class="psw-pins"}
-  local options=preferences()
+  local options=homeOptions or preferences()
   fillPins(pins,options)
   local find=btn(tr("快速搜尋","Quick find"),app.quickFind)
   if find.setAttribute then find.setAttribute("data-action","search") end
@@ -1965,7 +1990,7 @@ function app.tabs(signal,currentMount)
   return strip
 end
 -- One page-docked renderer per library. Keep inline widgets only for old notes.
-app.version="2.6.38"
+app.version="2.6.39"
 
 -- Keep a single progress row outside the page-top slot that SilverBullet
 -- replaces during sync. Only the currently connected anchor may render.

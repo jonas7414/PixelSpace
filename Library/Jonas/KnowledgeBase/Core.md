@@ -19,7 +19,7 @@ function app.flowEngine()
   if not pele then
     local base="Library/Jonas/KnowledgeBase/"
     local renderer=js.importFromSpace(base.."pele-1.13.0.js")
-    local ok,tools=pcall(js.importFromSpace,base.."flow-editor.js?v=select1-"..(app.version or "2.6.38"))
+    local ok,tools=pcall(js.importFromSpace,base.."flow-editor.js?v=select1-"..(app.version or "2.6.39"))
     pele=ok and tools.engine(renderer) or renderer
   end
   return pele
@@ -715,6 +715,12 @@ local function archive(notes,folders,reply)
       and app.canManageNote(src) and app.canManageNote(dst) and space.fileExists(dst)==false and read(src)==item.note.body
   end
   if not editor.confirm("確認逐筆移動？發生衝突即停止，已完成項目不回滾。\n"..table.concat(summary,"\n")) then return end
+  local paths={}
+  for _,item in ipairs(plan) do
+    table.insert(paths,item.note.path)
+    table.insert(paths,item.dest)
+  end
+  if app.sharePathsAllowed and not app.sharePathsAllowed(paths) then return end
   for _,item in ipairs(plan) do if not ready(item) then return warn("來源異動、正在編輯或路徑衝突，未移動。") end end
   for i,item in ipairs(plan) do
     local src,dst=item.note.path,item.dest

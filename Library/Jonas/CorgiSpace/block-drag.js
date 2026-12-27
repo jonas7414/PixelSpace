@@ -1,16 +1,20 @@
 // Use SilverBullet's Markdown parser for boundaries, but move original source
 // ranges. In particular a fenced widget may contain arbitrary blank lines.
-export function blocks(doc,tree){
+export function blocks(doc,tree,text=doc.toString()){
   const result=[]
   function add(from,to,type){
-    if(to>from&&doc.sliceString(from,to).trim())result.push({from,to,type})
+    if(to>from&&text.slice(from,to).trim())result.push({from,to,type})
   }
   for(const n of tree.children||[]){
     if(!n.type||n.type==='FrontMatter'||n.to<=n.from)continue
     // An unfinished fence could swallow the rest of the note after a move.
     if(n.type==='FencedCode'&&n.children?.filter(c=>c.type==='CodeMark').length!==2)return []
-    let start=doc.lineAt(n.from).from
-    const end=doc.lineAt(n.to-1).to
+    // CodeMirror Text.toString() joins lines with LF. Reuse that parser
+    // input instead of traversing the document tree for every boundary.
+    if(n.from<0||n.to>text.length)return []
+    let start=n.from===0?0:text.lastIndexOf('\n',n.from-1)+1
+    const newline=text.indexOf('\n',n.to-1)
+    const end=newline<0?text.length:newline
     if(start<(result.at(-1)?.to??0))return []
     if(n.type==='Paragraph'){
       for(const child of n.children||[]){
@@ -90,7 +94,7 @@ function blockSource(client,view,signal){
     }
     const tree=await system.localSyscall('markdown.parseMarkdown',[text])
     if(!valid())return
-    const items=blocks(doc,tree)
+    const items=blocks(doc,tree,text)
     if(digest&&cacheable()&&items.length&&items.length<=8192&&syntax()===grammar){
       recentBlocks.set(client,{owners:new WeakSet([space,system]),base,page,path,grammar,digest,items})
     }
@@ -543,6 +547,24 @@ function headingAt(headings,pos){
   return headings[lo-1]
 }
 
+// Source blocks are ordered and disjoint. Both the context menu and the
+// drag preview need to locate endpoints, including the last block's end.
+function blockAt(items,pos){
+  let lo=0,hi=items.length
+  while(lo<hi){
+    const mid=(lo+hi)>>1
+    if(items[mid].to<pos)lo=mid+1
+    else hi=mid
+  }
+  return lo<items.length&&items[lo].from<=pos?lo:-1
+}
+function blockRange(items,s,i){
+  if(!items[i])return
+  if(s.empty||s.from>items[i].from||s.to<items[i].to)return [i,i]
+  const a=blockAt(items,s.from),b=blockAt(items,s.to)
+  return a<0||b<a||items[a].from!==s.from||items[b].to!==s.to?[i,i]:[a,b]
+}
+
 function editing(client,v,signal,tr,get,valid){
   const page=client.currentName(),space=client.space,base=document.baseURI
   const alive=()=>!signal.aborted&&client.space===space&&client.editorView===v&&page===client.currentName()&&
@@ -588,13 +610,7 @@ function editing(client,v,signal,tr,get,valid){
   document.body.append(tools,outline)
   let anchor,frame,menuDoc,mode,dialog,drag,observed
   const hide=()=>{tools.inert=tools.hidden=true;mode=null;menuDoc=null}
-  const range=i=>{
-    const items=get(),s=v.state.selection.main
-    if(!items[i])return
-    if(s.empty||s.from>items[i].from||s.to<items[i].to)return [i,i]
-    const a=items.findIndex(x=>x.from===s.from),b=items.findIndex(x=>x.to===s.to)
-    return a<0||b<a?[i,i]:[a,b]
-  }
+  const range=i=>blockRange(get(),v.state.selection.main,i)
   function select(i){
     if(!valid()||!alive())return
     if(anchor?.doc!==v.state.doc)anchor={doc:v.state.doc,i}
@@ -613,7 +629,9 @@ function editing(client,v,signal,tr,get,valid){
     if(!alive()||!valid()||Math.abs(left-right)!==1)return false
     const items=get(),doc=v.state.doc
     const [x,y]=[items[left],items[right]]
-    if(!x||!y||range(right)[0]!==range(right)[1]||range(left)[0]!==range(left)[1])return false
+    if(!x||!y)return false
+    const [a,b]=range(right),[c,d]=range(left)
+    if(a!==b||c!==d)return false
     const cells=[x,y].map(item=>doc.sliceString(item.from,item.to))
     if(![x,y].every(t=>['Image','Paragraph'].includes(t.type))||cells.some(c=>/[|\n\x60]/.test(c)||c.endsWith('\\')))return false
     if(apply)change(doc,Math.min(x.from,y.from),Math.max(x.to,y.to),writeGrid([['',''],['---','---'],cells]))
@@ -764,7 +782,7 @@ function editing(client,v,signal,tr,get,valid){
       tools.lastChild.className='pge-delete'
     }
     if(e){
-      const i=valid()?get().findIndex(x=>x.from<=point&&point<=x.to):-1
+      const i=valid()?blockAt(get(),point):-1
       if(i>=0){
         action(tr('選取區塊','Select block'),()=>{anchor=null;select(i)})
         if(pair(i,i+1))action(tr('與下段並排','Pair below'),()=>pair(i,i+1,true))

@@ -519,40 +519,130 @@ async function seal(note,recipient,raw){
   return btoa(text)
 }
 
+// Old clients only know the path digest. They must never match a new link.
+export const liveScope=page=>hash(enc.encode('live-v2\0'+page))
+export const bindingKey=link=>'ps.live.v2.'+spaceName()+'.'+link.id
+export const bindingValue=(link,stamp)=>JSON.stringify([link.note,link.revision,stamp])
+export const baseStamp=async(text,modified)=>typeof text==='string'&&Number.isSafeInteger(modified)&&modified>0
+  ?hash(enc.encode(modified+'\0'+text)):null
+export function permits(link,stamp){
+  return !!stamp&&readBinding(link)===bindingValue(link,stamp)
+}
+function readBinding(link){
+  try{return sessionStorage.getItem(bindingKey(link))}catch{return null}
+}
+function forget(link){
+  try{sessionStorage.removeItem(bindingKey(link))}catch{/* Never block revocation. */}
+}
+function bind(link,stamp){
+  if(!stamp)throw Error('missing base')
+  sessionStorage.setItem(bindingKey(link),bindingValue(link,stamp))
+}
+async function savedStamp(space,page,source){
+  const {text,meta}=await space.readPage(page)
+  if(text!==source||meta?.perm!=='rw'||meta.name!==page)throw Error('changed')
+  return baseStamp(text,Date.parse(meta.lastModified))
+}
+
+// The active list is already scoped to this Space and authenticated owner.
+// Send no paths or content. Bound hashing work even for large folder moves.
+export async function checkSharePaths(paths,offerRevoke=false,english=false){
+  const origin=spaceName()
+  if(!['jonas-notes','clay-notes'].includes(origin))return true
+  const pages=[...new Set(paths.filter(p=>p.endsWith('.md')).map(p=>p.slice(0,-3)))]
+  if(!pages.length)return true
+  let result
+  try{result=await post('active',{})}catch(e){
+    if(e.message==='404'||e.message==='405'){
+      const response=await fetch(prefix+'health',{credentials:'omit',redirect:'error',cache:'no-store',signal:AbortSignal.timeout(6000)})
+      const health=response.ok&&await response.json()
+      if(health.service==='note-share'&&health.version===1&&health.sync===false)return true
+    }
+    throw e
+  }
+  if(!Array.isArray(result.links)||result.links.some(item=>!item||!(/^[a-f0-9]{64}$/.test(item.note)&&/^[a-f0-9]{64}$/.test(item.id))))throw Error('invalid list')
+  const active=new Set(result.links.map(item=>item.note))
+  if(active.size)for(let i=0;i<pages.length;i+=32){
+    const digests=await Promise.all(pages.slice(i,i+32).flatMap(p=>[hash(enc.encode(p)),liveScope(p)]))
+    const match=digests.findIndex(d=>active.has(d))
+    if(match<0)continue
+    if(offerRevoke&&origin===spaceName()){
+      const page=pages[i+Math.floor(match/2)],note=digests[match]
+      for(const item of result.links.filter(item=>item.note===note)){
+        if(!window.confirm((english?'Live share on ':'有同步分享的路徑：')+page+' ('+item.id.slice(0,8)+')'+
+          (english?'\nRevoke this link now? Retry the file operation afterwards.':'\n立即撤銷這個連結？完成後請重新操作檔案。')))break
+        if(origin!==spaceName())throw Error('changed')
+        await post('revoke',{note,id:item.id})
+        forget(item)
+      }
+    }
+    return false
+  }
+  return spaceName()===origin
+}
+
+// Keep the save event synchronous. If a second verified save overtakes a
+// queued one, carry continuity forward only along its exact local base.
 let pending=Promise.resolve()
-export function syncSaved(client,page,source,render,english){
-  if(!['jonas-notes','clay-notes'].includes(spaceName())||client.isReadOnlyMode())return
-  // Serialize saves without blocking SilverBullet's save event.
+const latest=new WeakMap()
+export function shareIdle(){return pending}
+export function syncSaved(client,page,source,render,english,previous,modified){
+  const origin=spaceName(),space=client.space
+  if(!['jonas-notes','clay-notes'].includes(origin)||client.isReadOnlyMode())return
+  const current=()=>spaceName()===origin&&client.space===space&&!client.isReadOnlyMode()
+  const manager=client.contentManager
+  const recorded=client.currentName?.()===page&&manager?.lastKnownDiskText===source
+    ?manager.lastKnownDiskModified:null
+  const job={page,previous,modified}
+  const older=latest.get(client)
+  if(older&&older.page===page)older.next=job
+  latest.set(client,job)
   pending=pending.then(async()=>{
-    const note=await hash(enc.encode(page))
-    const active=await post('active',{}).catch(e=>{
-      // A snapshot-only server has no subscriptions endpoint.
+    if(!current())return
+    const note=await liveScope(page)
+    if(!current())return
+    const {links}=await post('active',{}).catch(e=>{
       if(e.message==='404'||e.message==='405')return {links:[]}
       throw e
     })
-    const {links}=active
     const targets=links.filter(item=>item.note===note)
-    if(!targets.length)return
-    if((await client.space.readPage(page)).text!==source)return
+    if(!targets.length||!current())return
+    const prior=await baseStamp(previous,modified)
+    const allowed=targets.filter(item=>permits(item,prior))
+    if(allowed.length!==targets.length){
+      for(const item of targets)if(!allowed.includes(item))forget(item)
+      client.ui.flashNotification(english?'Live link paused. Review the note and recreate the link.':'同步連結已暫停。請核對筆記、撤銷舊連結並重新建立。','warning')
+    }
+    if(!allowed.length||!current())return
+    const queued=job.next
+    if(queued&&queued.previous===source&&queued.modified===recorded&&recorded){
+      const intermediate=await baseStamp(source,recorded)
+      for(const item of allowed)if(current()&&permits(item,prior))bind(item,intermediate)
+      return
+    }
+    const next=await savedStamp(space,page,source)
+    if(!next||!current())return
     const rendered=await render()
     if(!rendered?.html)throw Error('unsupported')
     const variants=new Map()
     let failed=false
-    for(const item of targets){
+    for(const item of allowed){
       try{
+        if(!current()||!permits(item,prior))return
         if(!variants.has(item.images)){
           const data=await snapshot(rendered.html,client,rendered.pele,item.images,page.split('/').pop())
           variants.set(item.images,data.note)
         }
         const body=await seal(variants.get(item.images),item.recipient)
-        if((await client.space.readPage(page)).text!==source)return
+        if(await savedStamp(space,page,source)!==next||!current()||!permits(item,prior))return
         await post('update',{note,id:item.id,revision:item.revision,body})
+        if(current()&&permits(item,prior))bind({...item,revision:item.revision+1},next)
       }catch{failed=true}
     }
     if(failed)throw Error('sync')
   }).catch(()=>{
-    client.ui.flashNotification(english?'Could not sync shared notes. Check the share and save again.':'分享同步未完成，請檢查連結與內容後重新儲存。','warning')
-  })
+    client.ui.flashNotification(english?'Could not sync shared notes. Review the link before retrying.':'分享同步未完成，請核對連結與筆記。','warning')
+  }).finally(()=>{if(latest.get(client)===job)latest.delete(client)})
 }
 
 export async function openShare(client,page,source,html,pele,english=false,links,available,renderPage){
@@ -560,7 +650,7 @@ export async function openShare(client,page,source,html,pele,english=false,links
   const space=client.space,originSpace=spaceName()
   const theme={'jonas-notes':'PixelSpace','clay-notes':'CorgiSpace'}[originSpace]
   if(!theme||!crypto.subtle||client.isReadOnlyMode())throw Error('unsupported')
-  const note=await hash(enc.encode(page))
+  const note=await hash(enc.encode(page)),guarded=await liveScope(page)
   const sameSpace=()=>client.space===space&&spaceName()===originSpace
   const api=(action,fields={})=>{
     if(!sameSpace())throw Error('stale')
@@ -589,7 +679,7 @@ export async function openShare(client,page,source,html,pele,english=false,links
   const link=result.querySelector('input'),create=$('[type=submit]'),images=form.elements.images
   const live=form.elements.live
   const explain=()=>{$('[data-warning]').textContent=live.checked
-    ?tr('持有連結的人會看到此路徑往後儲存的內容。改名、移動或刪除前請撤銷。','Anyone with the link can see future saves at this path. Revoke before moving or deleting.')
+    ?tr('同一瀏覽工作階段核對前一版本後更新。複製分頁可能繼承授權。跨裝置或版本不符時請撤銷並重新建立。','Only verified saves in this session update the link. Duplicated tabs may inherit access. Recreate after switching devices or a version mismatch.')
     :tr('靜態快照。持有連結的人可閱讀此版本，之後的修改不會同步。','Snapshot. Anyone with the link can read this version only.')}
   live.onchange=explain
   explain()
@@ -726,7 +816,9 @@ export async function openShare(client,page,source,html,pele,english=false,links
     status.textContent=errors[e.message]||tr('分享服務無法使用，請檢查連線。','Sharing is unavailable. Check your connection.')
   }
   async function refresh(){
-    const {links}=await api('list')
+    const [legacy,protectedList]=await Promise.all([api('list'),api('list',{note:guarded})])
+    const links=[...legacy.links.map(item=>({...item,scope:note})),
+      ...protectedList.links.map(item=>({...item,scope:guarded}))]
     list.replaceChildren()
     if(!links.length)list.textContent=tr('尚無分享','No active links')
     const ordered=links.slice().sort((a,b)=>a.expires-b.expires)
@@ -747,13 +839,16 @@ export async function openShare(client,page,source,html,pele,english=false,links
       const row=document.createElement('div'),revoke=document.createElement('button')
       row.textContent=(item.live?tr('同步 · ','Live · '):tr('快照 · ','Snapshot · '))+tr('到期 ','Expires ')+new Date(item.expires*1000).toLocaleString()
       if(item.expires<=Date.now()/1000+86400)row.prepend(tr('即將到期 · ','Expiring · '))
+      if(item.live&&item.scope===note)row.append(tr(' · 舊版，請撤銷後重建',' · Legacy, revoke and recreate'))
+      else if(item.live&&!readBinding(item))row.append(tr(' · 目前工作階段未授權',' · Not linked in this session'))
       revoke.type='button'
       revoke.textContent=tr('撤銷','Revoke')
       revoke.onclick=async()=>{
         if(!window.confirm(tr('立即停用此分享連結？','Revoke this link now?')))return
         revoke.disabled=true
         try {
-          await api('revoke',{id:item.id})
+          await api('revoke',{id:item.id,note:item.scope})
+          if(item.live)forget(item)
           if(created===item.id){link.value='';result.hidden=true}
           status.textContent=tr('已撤銷','Revoked')
           await refresh()
@@ -850,7 +945,16 @@ export async function openShare(client,page,source,html,pele,english=false,links
       const body=await seal(draft.note,recipient,raw)
       const key=await hash(raw)
       try{await verify(draft)}catch{return invalidate()}
-      const out=await api('create',{ttl,body,key,recipient,images:draft.images})
+      const stamp=recipient?await savedStamp(space,page,source):null
+      if(!valid()||draft!==prepared||recipient&&!stamp)return invalidate()
+      const out=await api('create',{note:recipient?guarded:note,ttl,body,key,recipient,images:draft.images})
+      if(recipient&&sameSpace()){
+        try{bind({id:out.id,note:guarded,revision:0},stamp)}
+        catch{
+          await api('revoke',{note:guarded,id:out.id})
+          throw Error('storage')
+        }
+      }
       created=out.id
       link.value=location.origin+prefix+'#'+hex(raw)
       result.hidden=false

@@ -147,6 +147,9 @@ local function verifiedCopy(dest,bytes,hash)
 end
 
 local function recycle(plan)
+  local paths={}
+  for _,f in ipairs(plan.files) do table.insert(paths,f.name) end
+  if jonasKB.sharePathsAllowed and not jonasKB.sharePathsAllowed(paths) then return end
   withTransfer(function()
     local batch=binRoot..tostring(os.time()).."-"..js.window.crypto.randomUUID().."/"
     local staged={}
@@ -218,6 +221,9 @@ function jonasKB.recycleBin()
   end
   if action.value~="one" and action.value~="all" then return end
   local chosen=action.value=="one" and {selected} or batch
+  local paths={}
+  for _,f in ipairs(chosen) do table.insert(paths,f.path) end
+  if jonasKB.sharePathsAllowed and not jonasKB.sharePathsAllowed(paths) then return end
   if not editor.confirm("將 "..#chosen.." 個檔案還原至原路徑？同名檔案不會覆寫。") then return end
   withTransfer(function()
     local seen={}

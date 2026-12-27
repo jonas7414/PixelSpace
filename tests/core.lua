@@ -140,7 +140,15 @@ do
   confirmResult=false;move("1:1");confirmResult=true; assert(not docs["Dest/Other.md"])
   docs["Dest/Other.md"]="existing"; move("1:1"); assert(docs["Dest/Other.md"]=="existing")
   docs["Dest/Other.md"]=nil; docs["Work/Other.md"]="edit"; move("1:1"); assert(not docs["Dest/Other.md"])
-  docs["Work/Other.md"]="driver"; move("1:1"); assert(docs["Dest/Other.md"]=="driver" and not docs["Work/Other.md"],lastMsg)
+  docs["Work/Other.md"]="driver"
+  local guard=app.sharePathsAllowed
+  app.sharePathsAllowed=function(paths)
+    assert(paths[1]=="Work/Other.md" and paths[2]=="Dest/Other.md")
+    return false
+  end
+  move("1:1"); assert(not docs["Dest/Other.md"])
+  app.sharePathsAllowed=guard
+  move("1:1"); assert(docs["Dest/Other.md"]=="driver" and not docs["Work/Other.md"],lastMsg)
   app.codexAsk=function() error("offline") end
   actions[3].onclick(); assert(lastMsg:find("無法取得回答"))
   app.codexAsk=original

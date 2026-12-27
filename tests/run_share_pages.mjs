@@ -7,7 +7,7 @@ import {join} from 'node:path'
 import fs from 'node:fs'
 import {once} from 'node:events'
 import assert from 'node:assert/strict'
-import {proxy} from './share.mjs'
+import {proxy,checkGuardedLink} from './share.mjs'
 import {checkBundle,checkPages} from './share_pages.mjs'
 
 const exe=process.env.SB_BIN||'silverbullet'
@@ -41,16 +41,18 @@ try{
       move:(a,b)=>fs.renameSync(join(root,a),join(root,b))}
     fixtures.push({pack,page,fixture,prefix:space.binding.prefix})
     fs.mkdirSync(join(root,'Sample/Child'),{recursive:true})
-    for(const suffix of ['', '.md']){
-      const name='Library/Jonas/'+pack+suffix
-      fs.cpSync(name,join(root,name),{recursive:true})
+    const manifest='Library/Jonas/'+pack+'.md'
+    const entries=fs.readFileSync(manifest,'utf8').split('---')[1]
+    for(const name of [manifest,...[...entries.matchAll(/^- (\S+)$/gm)].map(m=>'Library/Jonas/'+m[1])]){
+      assert(!name.includes('..'))
+      fs.cpSync(name,join(root,name))
     }
     fixture.write('Library/Config.md','```space-lua\n-- boot: true\nconfig.set("theme","Library/Jonas/'+pack+'/Light")\n```\n')
     fixture.write('Sample/asset.png',fixture.image)
     for(const [name,text] of Object.entries({
       [space.indexPage]:space===first?'<!-- pixelspace-home -->':'<!-- corgispace-home -->',Sample:'Sample', 'Sample/Child':'Child body '+pack,
       'Sample/Child/Deep':'EXCLUDED',Linked:'---\nprivate: PRIVATE\n---\nLinked body [[Skip]]',
-      Other:'EXCLUDED',Skip:'EXCLUDED','Sample/Unsafe':'Dynamic ${1+1}',Sample2:'EXCLUDED',
+      Guarded:'Public',Other:'EXCLUDED',Skip:'EXCLUDED','Sample/Unsafe':'Dynamic ${1+1}',Sample2:'EXCLUDED',
       Config:'EXCLUDED',CONFIG:'EXCLUDED','Sample/Config':'EXCLUDED','Sample/Child/cOnFiG':'EXCLUDED'
     }))fixture.write(name+'.md',text)
   }
@@ -78,6 +80,9 @@ try{
         await page.evaluate(()=>client.clientSystem.localSyscall('editor.open',['Sample']))
         await page.locator('.ps-save-status').waitFor()
       }
+      await open()
+      await checkGuardedLink(page,browser,pack,fixture)
+      if(process.env.ONLY_LIVE)continue
       await open()
       await checkPages(page,browser,pack)
       await open()

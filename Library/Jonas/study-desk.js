@@ -122,7 +122,7 @@ export async function verifiedText(bytes,entry){
   const hash=new Uint8Array(await crypto.subtle.digest('SHA-256',bytes))
   return Array.from(hash,b=>b.toString(16).padStart(2,'0')).join('')===entry.sha256?entry.text:''
 }
-export function openDesk(client,en,mode,home){
+export function openDesk(client,en,mode,home,checkShares){
   const tr=(zh,eng)=>en?eng:zh
   const call=(key,...args)=>client.clientSystem.localSyscall(key,args)
   const space=client.space,origin=document.baseURI
@@ -296,6 +296,11 @@ export function openDesk(client,en,mode,home){
         apply.disabled=preview.disabled=from.disabled=to.disabled=true
         try{
           const {a,b,pairs}=job
+          if(!await checkShares(pairs.flatMap(p=>[p.path,p.dest]),true,en)){
+            reset();preview.disabled=from.disabled=to.disabled=false
+            warn(tr('來源或目的地仍有同步分享。請先撤銷連結。','Revoke live links on the source or destination first.'))
+            return
+          }
           if(JSON.stringify(archivePlan(await files(),a,b,home))!==JSON.stringify(pairs)||!ready()||plan!==job)throw Error('changed')
           done()
           const ok=await call('system.invokeFunction','index.renamePrefixCommand',{oldPrefix:a+'/',newPrefix:b+'/'})

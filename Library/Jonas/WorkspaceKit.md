@@ -284,7 +284,7 @@ event.listen{name="service-worker:file-sync-complete",run=function() if state=="
 event.listen{name="service-worker:space-sync-complete",run=function() change("done") end}
 event.listen{name="service-worker:sync-error",run=function() change("error") end}
 local function openDatabase(projectsOnly)
-  local ok,tools=pcall(js.importFromSpace,"Library/Jonas/database-studio.js?v=2.6.38-pages2")
+  local ok,tools=pcall(js.importFromSpace,"Library/Jonas/database-studio.js?v=2.6.39-pages2")
   if not ok or not tools or not tools.open then
     editor.flashNotification(tr("無法載入資料庫，請重新整理。","Could not load Database Studio."),"warning")
     return
@@ -318,12 +318,22 @@ local function hub(health)
   tools.openHub(win.client,tr("中","en")=="en",health,include,pagesWithTag)
 end
 local function desk(mode)
-  local ok,tools=pcall(js.importFromSpace,"Library/Jonas/study-desk.js?v=2")
+  local ok,tools=pcall(js.importFromSpace,"Library/Jonas/study-desk.js?v=guard1")
   if not ok or not tools or not tools.openDesk then
     editor.flashNotification(tr("請確認已安裝參考工具。","Check Study Desk installation."),"warning")
     return
   end
-  tools.openDesk(win.client,tr("中","en")=="en",mode,win.client.getIndexRef().path)
+  local guard=nil
+  if mode=="archive" then
+    local active=doc.documentElement.getAttribute("data-sb-theme") or ""
+    local pack=active:find("CorgiSpace",1,true) and "CorgiSpace" or "KnowledgeBase"
+    local loaded,module=pcall(js.importFromSpace,"Library/Jonas/"..pack.."/export.js?v=2.6.39")
+    if not loaded or not module or not module.checkSharePaths then
+      return editor.flashNotification(tr("無法確認同步分享，請重新載入。","Cannot check live links. Reload and retry."),"warning")
+    end
+    guard=module.checkSharePaths
+  end
+  tools.openDesk(win.client,tr("中","en")=="en",mode,win.client.getIndexRef().path,guard)
 end
 function kit.reference() desk("reference") end
 function kit.research() desk("research") end

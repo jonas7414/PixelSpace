@@ -77,6 +77,20 @@ local function setup()
   docs={["Notes/a.md"]="abc",["Notes/b.png"]="\0\255",["Notes2/c.md"]="keep"}
 end
 setup()
+do
+  local guard=app.sharePathsAllowed
+  local checked=0
+  app.sharePathsAllowed=function(paths)
+    checked=checked+1
+    assert(table.concat(paths," "):find("Notes/a.md",1,true))
+    return false
+  end
+  action="move"; manual="Moved"; app.pageMenu("Notes/a.md")
+  manual=nil; app.trashNote("Notes/a.md"); app.deleteFolder()
+  assert(checked==3 and docs["Notes/a.md"]=="abc" and not docs["Moved.md"] and not archive("Notes/a.md"))
+  app.sharePathsAllowed=guard; action="one"
+  print("PASS: live link prevents page move and note or folder recycling")
+end
 failed=true; app.deleteFolder(); assert(docs["Notes/a.md"]=="abc" and docs["Notes/b.png"]=="\0\255")
 failed=false; setup(); badCopy=true; app.trashNote("Notes/a.md"); assert(docs["Notes/a.md"]=="abc")
 badCopy=false; setup(); mutate=true; app.trashNote("Notes/a.md"); assert(docs["Notes/a.md"]=="edit")

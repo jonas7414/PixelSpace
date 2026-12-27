@@ -202,7 +202,7 @@ function jonasKB.dashboardNode(nativeHome,forceListing)
   local inventory,dirs
   inventory,dirs=space.listFiles(),space.listFolders and space.listFolders() or {}
   local rows = jonasKB.homeRows(inventory,true,forceListing)
-  local title,subtitle=(jonasKB.homeHeading or jonasKB.defaultHomeHeading)()
+  local title,subtitle,homeOptions=(jonasKB.homeHeading or jonasKB.defaultHomeHeading)()
   local top = contents("",inventory,dirs)
   if jonasKB.rememberHome then jonasKB.rememberHome(#rows,#top.folders) end
   return dom.div {
@@ -246,7 +246,7 @@ function jonasKB.dashboardNode(nativeHome,forceListing)
         dom.h2 { tr("最近更新","Recently updated") },
         dom.div { class = "jkb-list", table.unpack(recent) }
       }
-    end, rows, nativeHome)
+    end, rows, nativeHome, homeOptions)
   }
 end
 ```
