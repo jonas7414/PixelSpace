@@ -26,7 +26,7 @@ function studioCards({post,stage,attach,button,quote,t,follow}) {
   function close(){
     if(dialog){dialog.close();dialog.remove();dialog=null}
   }
-  function enlarge(url,other) {
+  function enlarge(url,other,aspect=Infinity) {
     close()
     const frame=node('dialog'),tools=node('div','strip'),content=node('div')
     frame.id='expandFigure'
@@ -39,7 +39,7 @@ function studioCards({post,stage,attach,button,quote,t,follow}) {
     let scale=1
     function zoom(n){
       scale=Math.max(.25,Math.min(6,n))
-      image.style.width=Math.round(Math.min(1140,innerWidth*.86)*scale)+'px'
+      image.style.width=Math.round(Math.min(1140,innerWidth*.86,innerHeight*.69*aspect)*scale)+'px'
     }
     button(tools,'−',()=>zoom(scale/1.25),t('縮小','Zoom out'))
     button(tools,'+',()=>zoom(scale*1.25),t('放大','Zoom in'))
@@ -213,5 +213,13 @@ function studioCards({post,stage,attach,button,quote,t,follow}) {
     }
     parent.append(tools)
   }
-  return {render,close,clear(){observer.disconnect();close()}}
+  async function validateFigure(kind,source){
+    const xml=kind==='mermaid'?await mermaid(source):figureXML(kind,source,false)
+    const image=d.createElement('img')
+    image.src=figureURL(xml)
+    await image.decode()
+    figureCheck(image.naturalWidth&&image.naturalHeight)
+    return image
+  }
+  return {render,enlarge,close,validateFigure,clear(){observer.disconnect();close()}}
 }

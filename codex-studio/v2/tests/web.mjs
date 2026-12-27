@@ -41,6 +41,12 @@ window.client.clientSystem={localSyscall:async name=>{
   if(name==='system.getProfile')return {username:fake.user}
   throw Error('Unexpected syscall')
 }}
+const listeners=new Map()
+window.client.eventHook={
+  addLocalListener:(key,fn)=>listeners.set(key,fn),
+  removeLocalListener:key=>listeners.delete(key),
+  dispatchEvent:key=>listeners.get(key)?.()
+}
 window.openPanel=()=>openStudio(fake.user,fake.base)
 openPanel()
 </script>`
@@ -102,7 +108,7 @@ export async function webLab(){
         if(rel==='.fs/Library/Jonas/'+folder+'/image-tools.js'){
           return js(readFileSync(new URL('../../../Library/Jonas/'+folder+'/image-tools.js',import.meta.url),'utf8')+'\nexport {flowDialog}')
         }
-        for(const name of ['flow-editor.js','pele-1.13.0.js']){
+        for(const name of ['flow-editor.js','pele-1.13.0.js','block-drag.js','projects.js']){
           if(rel==='.fs/Library/Jonas/'+folder+'/'+name){
             return js(readFileSync(new URL('../../../Library/Jonas/'+folder+'/'+name,import.meta.url),'utf8'))
           }
@@ -140,12 +146,13 @@ export async function webLab(){
           const {name,arguments:args}=params
           if(args.space!==w.id)return deny()
           let page=args.page?.replace(/\.md$/,'')||'Demo',data
-          if(name==='read'){w.reads++;data={page,text:w.text,revision:'r'+w.rev}}
-          if(name==='search')data={items:[{page:'Demo'}]}
+          if(name==='read'){w.reads++;data={page,text:w.sources?.[page]??w.text,revision:'r'+w.rev}}
+          if(name==='search')data={items:[{page:'Demo'},...Object.keys(w.sources||{}).map(page=>({page}))]}
           if(name==='edit'&&args.ifRevision==='r'+w.rev){
             const after=args.edits.reduce((text,e)=>text.replace(e.oldText,e.newText),w.text)
-            if(args.dryRun){w.dry++;data={page,text:after,dryRun:true,revision:'r'+w.rev}}
-            else{w.edits++;w.text=after;data={page,revision:'r'+(++w.rev)}}
+            if(args.dryRun){w.dry++;data={page,text:w.wrongDiff?'unrelated change':after,dryRun:true,revision:'r'+w.rev}}
+            else{w.edits++;w.text=after;data={page,revision:'r'+(++w.rev)}
+              if(w.loseReply){w.loseReply=false;res.destroy();return}}
           }
           if(name==='write'){w.writes++;data={page,revision:'new'}}
           result=data?{structuredContent:data}:{isError:true}

@@ -25,7 +25,14 @@ export async function checkTools(page,worker,i,mark){
       v.dispatch({changes:{from:0,to:v.state.doc.length,insert:value},selection:{anchor:0}})
     },original)
     await chart.locator('svg').first().waitFor()
-    await chart.scrollIntoViewIfNeeded()
+    // Re-resolve and scroll the current widget in the same browser task.
+    // The parser can replace the previous SVG between Playwright commands.
+    await page.waitForFunction(source=>{
+      const nodes=document.querySelectorAll('#sb-editor .psx-mermaid')
+      if(client.editorView.state.doc.toString()!==source||nodes.length!==1||!nodes[0].querySelector('svg'))return false
+      nodes[0].scrollIntoView({block:'nearest'})
+      return nodes[0].isConnected
+    },original)
     await page.getByRole('button',{name:'圖表選項'}).first().click()
     // A side panel can scroll while the chart menu has keyboard focus.
     // This must not take away its actions when the chart is still in view.

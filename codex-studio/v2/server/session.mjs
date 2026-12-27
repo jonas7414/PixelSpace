@@ -1,5 +1,7 @@
 import {createHash,randomUUID} from 'node:crypto'
 import {Fault,requireField as check} from './pipe.mjs'
+import {pageTools} from './page-tools.mjs'
+import {pageBridge} from './page-bridge.mjs'
 
 const idPattern=/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/
 const short=(value,max=128)=>typeof value==='string' && value.length<=max
@@ -43,6 +45,8 @@ function validateTurn(body){
   check(!body.chat||(typeof body.chat==='string'&&idPattern.test(body.chat)))
   check(Number.isSafeInteger(body.revision)&&body.revision>=0)
   if(body.kind!=='chat')check(!body.chat&&body.revision===0)
+  if(body.pageScope!==undefined)check(body.kind==='note'&&body.pageScope&&!body.image&&!body.oneShot&&
+    !body.temp&&!body.continuing&&body.parent==null&&body.reference==null,400,'page_scope')
 }
 
 // Completed text is saved only for ordinary chats. MCP material never enters
@@ -70,7 +74,7 @@ class Run {
     return ()=>this.listeners.delete(send)
   }
   snapshot(){
-    return {type:'snapshot',seq:this.seq,request:this.request,chat:this.chat,pos:this.pos,text:this.partial}
+    return {type:'snapshot',seq:this.seq,request:this.request,chat:this.chat,pos:this.pos,text:this.partial,tool:this.lastTool}
   }
   consume(method,p){
     if(!this.native||p.threadId!==this.native||this.ended)return
@@ -111,11 +115,11 @@ class Run {
 }
 
 export class Studio {
-  constructor({pipe,store,cwd='/work',timeout=180000,idle=300000,images=false}){
-    Object.assign(this,{pipe,store,cwd,timeout,idle,images})
+  constructor({pipe,store,cwd='/work',timeout=180000,idle=300000,images=false,pages=true}){
+    Object.assign(this,{pipe,store,cwd,timeout,idle,images,pages})
     this.temporary=new Map()
     this.drafts=new Map()
-    pipe.notify=(method,p)=>this.active?.consume(method,p)
+    pipe.notify=(method,p)=>{if(!this.active?.body.pageScope)this.active?.consume(method,p)}
     pipe.onLost=()=>{
       this.loaded=null
       this.models=null
@@ -123,8 +127,8 @@ export class Studio {
       this.active?.end('failed','offline')
     }
   }
-  async identity(principal){
-    const {account,userId}=await this.pipe.rpc('account/read',{refreshToken:false})
+  async identity(principal,pipe=this.pipe){
+    const {account,userId}=await pipe.rpc('account/read',{refreshToken:false})
     const email=account?.email||''
     const ready=account?.type==='chatgpt'&&!!email
     if(!ready)return {ready:false,email:'',version:2}
@@ -188,6 +192,9 @@ export class Studio {
     const owner=identity.binding
     const db=this.store
     if(action==='status'){
+      // A release probe can check capability before the user has linked
+      // an account. Invoking a tool still requires a verified binding.
+      if(body.studio===2&&this.pages&&this.pipe.scoped)identity.pageTools=1
       if(body.studio===2&&owner){
         const {last,prefs}=db.profile(owner)
         identity.prefs=prefsOf(prefs)
@@ -219,6 +226,16 @@ export class Studio {
       return {...identity,answer:result.answer}
     }
     check(owner&&body.binding===owner,403,'identity')
+    if(action==='pageCheck'){
+      check(this.pages&&this.pipe.scoped,403,'page_tools')
+      check(!this.changing&&!this.active,409,'busy')
+      const ref=randomUUID()
+      const pageScope={mode:'read',range:'selection',blocks:[{kind:'text',ref,edit:false,text:'studio-probe'}]}
+      const result=await this.start(principal,owner,{request:randomUUID(),kind:'note',revision:0,question:'probe',
+        prompt:'probe',model:'',effort:'',oneShot:true,probe:true,pageScope})
+      check(result.status==='completed'&&result.page?.reads.includes(ref),502,'page_tools')
+      return {...identity,pageTools:1,verified:true}
+    }
     if(action==='forgetNote'){
       clearTimeout(this.drafts.get(owner)?.timer)
       this.drafts.delete(owner)
@@ -313,7 +330,9 @@ export class Studio {
           check(done?.owner===owner,404,'missing')
           return cached(done.message)
         }
+        check(!body.probe,400,'invalid')
         validateTurn(body)
+        if(body.pageScope)check(this.pages&&this.pipe.scoped,403,'page_tools')
         check(!this.temporary.has(body.request),409,'stale')
         check(!body.image||(body.image===true&&this.images&&body.kind==='chat'),400,'image_unavailable')
         check(!this.active&&!this.changing,409,'busy')
@@ -344,6 +363,12 @@ export class Studio {
   async interrupt(job){
     if(job.ended)return
     job.cancelled=true
+    if(job.body.pageScope){
+      job.tools?.close()
+      job.end('interrupted')
+      job.pagePipe?.disconnect(undefined,true)
+      return
+    }
     if(job.turn&&!job.stopping){
       job.stopping=this.pipe.rpc('turn/interrupt',{threadId:job.native,turnId:job.turn})
         .catch(e=>{job.stopping=null;throw e})
@@ -355,11 +380,17 @@ export class Studio {
     const job=new Run(owner,body)
     this.active=job
     clearTimeout(this.sleepTimer)
-    const data=await this.run(principal,job).catch(error=>({
+    let data=await this.run(principal,job).catch(error=>({
       status:'failed',code:error instanceof Fault?error.code:'internal'
     }))
+    if(body.pageScope){
+      if(job.timingOut)data={status:'failed',code:'timeout'}
+      else if(job.cancelled||job.forget)data={status:'interrupted'}
+      delete body.pageScope
+    }
     const answer=data.status==='completed'?(job.image?'已產生圖片。':job.answer):''
     let final={type:'done',chat:job.chat,pos:job.pos,parent:job.parent,variant:job.variant,answer,status:data.status,code:data.code,hasImage:!!job.image}
+    if(data.status==='completed'&&job.pageResult)final.page=job.pageResult
     if(job.permanent&&job.chat){
       try{this.store.finish(owner,body.request,data.status,answer,data.status==='completed'?job.image:null)}
       catch{final={type:'done',status:'failed',code:'storage'}}
@@ -402,6 +433,7 @@ export class Studio {
     const opts={cwd:this.cwd,sandbox:'read-only',approvalPolicy:'never',
       config:{'features.image_generation':images},
       developerInstructions:instructions+(images?'\n只在本次使用內建圖片工具產生一張圖，不提供內部檔案路徑。':'')}
+    if(body.pageScope)return this.runPage(principal,job,opts,model,effort,prompt)
     const temp=body.kind==='temporary'&&idPattern.test(body.temp||'')?body.temp:null
     if(body.kind==='temporary'&&body.continuing){
       check(temp&&this.loaded?.owner===owner&&this.loaded.temp===temp,409,'temporary_expired')
@@ -423,18 +455,65 @@ export class Studio {
       Object.assign(job,this.store.begin(owner,chat,job.native,body,model,effort))
       job.emit({type:'accepted',chat:job.chat,pos:job.pos})
     }
+    return this.generate(principal,job,this.pipe,model,effort,prompt,reference)
+  }
+  async runPage(principal,job,opts,model,effort,prompt){
+    check(this.pages&&this.pipe.scoped,502,'page_tools')
+    const tools=job.tools=pageTools(job.body.pageScope,tool=>{
+      job.lastTool=tool
+      job.emit({type:'tool',tool})
+    })
+    const bridge=await pageBridge(tools)
+    try{
+      if(job.cancelled)return {status:'interrupted'}
+      const pipe=job.pagePipe=this.pipe.scoped(bridge.args)
+      pipe.notify=(method,p)=>job.consume(method,p)
+      pipe.onLost=()=>job.end('failed','offline')
+      check((await this.identity(principal,pipe)).binding===job.owner,403,'identity')
+      const {thread}=await pipe.rpc('thread/start',{...opts,ephemeral:true,...(model?{model}:{}),
+        developerInstructions:instructions.split('\n').slice(0,3).join('\n')+'\n'+tools.instructions})
+      check(thread?.id,502,'page_tools')
+      job.native=thread.id
+      await bridge.verify(pipe,thread.id)
+      if(job.cancelled)return {status:'interrupted'}
+      let outcome
+      if(job.body.probe){
+        const test=async(tool,args)=>{
+          const result=await pipe.rpc('mcpServer/tool/call',{threadId:thread.id,server:'note_studio',tool,arguments:args})
+          check(!result.isError&&result.content?.[0]?.type==='text',502,'page_tools')
+          return JSON.parse(result.content[0].text)
+        }
+        const info=await test('note_outline',{})
+        const read=await test('read_block',{ref:info.blocks[0].ref})
+        check(read.text==='studio-probe',502,'page_tools')
+        outcome={status:'completed'}
+      }else outcome=await this.generate(principal,job,pipe,model,effort,prompt)
+      if(outcome.status==='completed'){
+        check((await this.identity(principal,pipe)).binding===job.owner,403,'identity')
+        job.pageResult=tools.result()
+        check(job.pageResult.reads.length||job.pageResult.sources.length,502,'page_unread')
+      }
+      return outcome
+    }finally{
+      job.pagePipe?.disconnect(undefined,true)
+      await bridge.close()
+      job.pagePipe=job.tools=null
+    }
+  }
+  async generate(principal,job,pipe,model,effort,prompt,reference){
+    const {owner}=job
     const input=[{type:'text',text:prompt}]
     if(reference)input.push({type:'image',url:'data:image/png;base64,'+reference.toString('base64')})
     let turn
     try{
-      const result=await this.pipe.rpc('turn/start',{threadId:job.native,input,
+      const result=await pipe.rpc('turn/start',{threadId:job.native,input,
         ...(model?{model}:{}),...(effort?{effort}:{})})
       turn=result?.turn
       check(turn?.id,502,'generation')
     }catch(e){
       // The CLI may have accepted an unacknowledged turn. Never let the
       // next request run alongside an untracked generation.
-      if(e.code==='rpc_timeout'||e.code==='generation')this.pipe.disconnect?.()
+      if(e.code==='rpc_timeout'||e.code==='generation')pipe.disconnect?.()
       throw e
     }
     job.turn=turn.id
@@ -444,16 +523,16 @@ export class Studio {
     const timeout=setTimeout(()=>{
       // A timed-out turn may continue generating until interruption is acknowledged.
       // Disconnect only this worker's CLI if the turn cannot be stopped.
-      const guard=setTimeout(()=>{if(this.active===job){job.end('failed','timeout');this.pipe.disconnect?.()}},3000)
+      const guard=setTimeout(()=>{if(this.active===job){job.end('failed','timeout');pipe.disconnect?.()}},3000)
       guard.unref()
       job.timingOut=true
       this.interrupt(job).catch(()=>{
-        if(this.active===job){job.end('failed','timeout');this.pipe.disconnect?.()}
+        if(this.active===job){job.end('failed','timeout');pipe.disconnect?.()}
       })
     },this.timeout)
     try{
       const data=await job.done
-      if(data.code==='too_long')this.pipe.disconnect?.()
+      if(data.code==='too_long')pipe.disconnect?.()
       if(job.timingOut)return {status:'failed',code:'timeout'}
       if(data.status==='completed')check((await this.identity(principal)).binding===owner,403,'identity')
       return data

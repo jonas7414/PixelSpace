@@ -23,6 +23,12 @@ async function localize(){
     '只送選取段落':'Selection only','建立新筆記':'New page','搜尋':'Search','記住此裝置':'Remember device','重新檢查':'Refresh',
     '綁定我的帳號':'Link account','解除綁定':'Unlink','訊息':'Message','送出':'Send','輸入 / 選技能，Shift + Enter 換行':'Type / for skills, Shift + Enter for a line break',
     '預覽復原':'Preview undo','暫存 30 分鐘':'Keep for 30 min','重驗暫存':'Review draft','清除暫存':'Clear draft','段落下方':'Below paragraph',
+    '頁面 MCP':'Page MCP','工具權限':'Tool access','只讀提問':'Ask only','修改提案':'Propose edit','專案待辦':'Tasks',
+    '允許範圍':'Scope','僅選取':'Selection','游標小節':'Section','本頁':'Page','檢查連線':'Check MCP',
+    '新增區塊類型':'Insert as','新增文字':'Insert text','新增流程圖':'Insert flowchart','新增時序圖':'Insert sequence',
+    '新增心智圖':'Insert mind map','新增甘特圖':'Insert Gantt','新增 SVG':'Insert SVG','新增 HTML 圖卡':'Insert HTML',
+    '附加節錄':'Attach excerpts','搜尋筆記或輸入資料夾/':'Search notes or type folder/','續改':'Revise','傳送範圍':'Review scope',
+    '返回':'Back','允許這一次':'Allow once',
     '收合':'Minimize','切換停靠位置':'Switch side','拖曳至左側或右側':'Drag to either side',
   }))
   const walker=d.createTreeWalker(main,NodeFilter.SHOW_ELEMENT|NodeFilter.SHOW_TEXT)

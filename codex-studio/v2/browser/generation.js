@@ -24,6 +24,7 @@ async function run(replay=null,fromQueue=''){
   if(busy||!ready||!io||proposal)return
   const text=replay?.question||fromQueue||input.value.trim()
   if(!text&&!replay)return
+  if(!replay&&testPrompt(text))return task(pageCheck)
   const access=io
   let ok=false
   await task(async()=>{
@@ -55,6 +56,7 @@ async function run(replay=null,fromQueue=''){
         last=e.seq
       }
       accept(e)
+      if(e.tool&&Object.hasOwn(pageLabels,e.tool))progress.textContent=t(...pageLabels[e.tool])+'…'
       if(e.type==='snapshot')partial=e.text||''
       if(e.type==='reset')partial=''
       if(e.type==='delta')partial+=e.text
@@ -77,7 +79,8 @@ async function run(replay=null,fromQueue=''){
           const before=window.client.editorView?.state,page=current(),targetAtSend=selected()
           await identify()
           ensure(page===current()&&targetAtSend===selected(),'頁面已切換，請重新送出。')
-          job=await prepareNote(text,position)
+          ensure(mode.value!=='page'||pageModeOn(),'頁面工具尚未啟用。')
+          job=pageModeOn()?await preparePage(text):await prepareNote(text,position)
           checkPage(job)
           if(selection.checked){
             const now=window.client.editorView.state
@@ -86,22 +89,36 @@ async function run(replay=null,fromQueue=''){
               now.selection.main.to===job.selection.to,'選取文字已變更，請重新送出。')
           }
         }
-        const prompt=promptFor(text,job)
+        const prompt=job?.pageScope?pagePrompt(job,text):promptFor(text,job)
         ensure(prompt.length<=limit,t('內容超出 8,000 字元，請分段或縮短選取範圍。','Over 8,000 characters. Select a shorter passage.'))
         Object.assign(fields,{kind,model:model.value,effort:effort.value,question:text,prompt,
           quick:speed.value==='quick',image,chat:kind==='chat'?chat?.id:null,revision:kind==='chat'?chat?.revision||0:0,
           temp:temp||undefined,continuing:kind==='temporary'&&continuing})
+        if(job?.pageScope){
+          fields.pageScope=job.pageScope
+          delete fields.temp
+          if(!await pageApprove(job,fields)){
+            progress.textContent=''
+            notice.textContent=t('沒有傳送。','Not sent.')
+            return
+          }
+          await pageCurrent(job)
+          ensure(input.value.trim()===text,'輸入已變更，請重新確認。')
+          editingAgain=null
+        }
         if(previous?.pos&&kind==='chat'&&chat?.id===previous.chat)fields.parent=previous.pos
         if(image&&previous?.kind==='picture'){
           ensure(previous.chat===chat?.id&&previous.pos,'請重新指定參考圖。')
           fields.reference=previous.pos
         }
         tracking=true
-        addBubble(text,true,note)
+        const question=addBubble(text,true,note)
+        if(job?.pageScope)question.dataset.pageTurn='true'
         clearRef()
         if(!fromQueue&&text===input.value.trim())fill('',false)
       }
       out=replay?.out||addBubble('',false,note)
+      if(job?.pageScope)out.dataset.pageTurn='true'
       out.classList.add('stream')
       sent=true
       requestId=id
@@ -123,6 +140,11 @@ async function run(replay=null,fromQueue=''){
       }
       progress.textContent=image?t('產圖中…','Drawing…'):t('等待回覆…','Waiting…')
       controls()
+      if(job?.pageScope){
+        pageAbort=()=>{
+          if(access.alive()&&requestId===id)access.cancelPage(id)
+        }
+      }
       const result=await access.generate(fields,receive,!!replay)
       finished=true
       if(!access.alive())return
@@ -139,7 +161,9 @@ async function run(replay=null,fromQueue=''){
       ensure(typeof result.answer==='string'&&result.answer.trim(),'未收到有效回覆。')
       const answer=result.answer
       if(note)checkPage(job)
-      if(privateOutput){
+      if(job?.pageScope){
+        await pageResult(job,result,out)
+      }else if(privateOutput){
         out.textContent=t('修改草稿 · 尚未寫入','Draft · not applied')
         await preview(job,answer)
         notice.textContent=t('請檢查預覽，確認後才會寫入。','Review the preview before applying.')
@@ -174,6 +198,7 @@ async function run(replay=null,fromQueue=''){
       if(frame)cancelAnimationFrame(frame)
       stop.hidden=true
       stop.disabled=false
+      pageAbort=null
       stop.onclick=null
       requestId=null
       canQueue=false

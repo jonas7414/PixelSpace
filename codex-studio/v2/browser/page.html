@@ -1,0 +1,25 @@
+<div id="pageTools" hidden>
+  <div class="row">
+    <select id="pageIntent" aria-label="工具權限">
+      <option value="read">只讀提問</option><option value="edit">修改提案</option><option value="tasks">專案待辦</option>
+    </select>
+    <select id="pageRange" aria-label="允許範圍">
+      <option value="selection">僅選取</option><option value="section">游標小節</option><option value="page">本頁</option>
+    </select>
+    <button id="pageTest" type="button">檢查連線</button>
+  </div>
+  <div class="row">
+    <select id="pageInsert" hidden aria-label="新增區塊類型" title="新增區塊類型">
+      <option value="text">新增文字</option><option value="flowchart">新增流程圖</option>
+      <option value="sequence">新增時序圖</option><option value="mindmap">新增心智圖</option>
+      <option value="gantt">新增甘特圖</option><option value="svg">新增 SVG</option>
+      <option value="html-diagram">新增 HTML 圖卡</option>
+    </select>
+    <button id="pageSources" type="button" aria-expanded="false">附加節錄</button>
+  </div>
+  <div id="sourcePick" hidden>
+    <div class="row"><input id="pageQuery" type="text" placeholder="搜尋筆記或輸入資料夾/" autocomplete="off"><button id="pageFind" type="button">搜尋</button></div>
+    <div id="sourceResults"></div>
+  </div>
+  <div id="sourceList"></div>
+</div>

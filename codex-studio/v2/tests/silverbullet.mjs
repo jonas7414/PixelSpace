@@ -13,6 +13,8 @@ import assert from 'node:assert/strict'
 import http from 'node:http'
 import {lab,png,origin,listen} from './fixture.mjs'
 import {ready,idle,send} from './web.mjs'
+import {enablePages} from './page-fixture.mjs'
+import {pageDoc,realPages} from './page-silverbullet.mjs'
 import {checkTools} from './diagram-tools.mjs'
 
 const executable=process.env.SB_BIN
@@ -55,7 +57,7 @@ try{
       'local reply='+api+'.codexAsk({useTools=false,systemPrompt="Answer fixture",messages={{role="user",content="fixture-lua-'+i+'"}}})\n'+
       'js.window.document.documentElement.setAttribute("data-codex-reply",reply.response=="SYNTHETIC_LUA_OK" and "ok" or "failed") end}\n'+fence+'\n')
     write(join(folder,'index.md'),'<!-- '+(i?'corgispace':'pixelspace')+'-home -->\n')
-    write(join(folder,'Demo.md'),'AAA'+i+' synthetic note\n\nKEEP-'+i+'\n')
+    write(join(folder,'Demo.md'),process.env.STUDIO_PAGE?pageDoc(i):'AAA'+i+' synthetic note\n\nKEEP-'+i+'\n')
     write(join(folder,'Other.md'),'sample-only '+i+'\n')
     if(hot){
       // Minimal inert plug and boot config in this disposable Space only.
@@ -158,6 +160,10 @@ try{
   }
   await admin.close()
   for(const [i,[key,s]] of rows.entries()){
+    if(process.env.PAGE_PACK){
+      assert(process.env.STUDIO_PAGE&&packs.includes(process.env.PAGE_PACK))
+      if(packs[i]!==process.env.PAGE_PACK)continue
+    }
     step='open '+i
     const worker=ctx.workers[i],base=s.binding.prefix+'/'
     const isolated=await session()
@@ -167,7 +173,8 @@ try{
     page.on('dialog',d=>d.accept())
     const sbUI=page.locator('#sb-codex'),q=name=>sbUI.locator('#'+name)
     const file=join(root,s.folder,'Demo.md')
-    const original=toText(file)
+    let original=toText(file)
+    if(process.env.STUDIO_PAGE)enablePages(worker.pipe)
     const untouched=join(root,rows[1-i][1].folder,'Demo.md')
     const beforeOther=toText(untouched)
     await page.goto(currentUrl+base+'Demo')
@@ -243,15 +250,20 @@ try{
     }
     step='toolbar and one-shot tool '+i
     assert.equal(await page.evaluate(()=>client.clientSystem.system.loadedPlugs.has('silverbullet-ai')),false)
-    worker.pipe.answers.push({text:'TOOL_REPLY'})
-    const tool=await page.evaluate(async base=>{
-      const mod=await import(location.origin+base+'.fs/Library/Jonas/codex-tools.js?v=studio2')
-      return mod.askCodex(window.client,'Reply to fixture','selected-only')
-    },base)
-    assert.equal(tool,'TOOL_REPLY')
+    async function oneShot(){
+      worker.pipe.answers.push({text:'TOOL_REPLY'})
+      step='one-shot tool '+i
+      const tool=await page.evaluate(async base=>{
+        const mod=await import(location.origin+base+'.fs/Library/Jonas/codex-tools.js?v=studio2')
+        return mod.askCodex(window.client,'Reply to fixture','selected-only')
+      },base)
+      assert.equal(tool,'TOOL_REPLY')
+    }
+    await oneShot()
     assert.equal(worker.store.db.prepare('select count(*) n from turns').get().n,0)
     assert.equal(worker.studio.temporary.size,0)
     async function open(){
+      step='open sidebar '+i
       await page.locator('.ps-write-row [popovertarget$="-write-ai"]').first().click()
       await page.locator('.ps-write-menu:popover-open').getByText('Codex',{exact:true}).click()
       await page.waitForFunction(()=>{const root=document.querySelector('#sb-codex')?.shadowRoot;return root&&!root.querySelector('#refresh').disabled})
@@ -315,6 +327,10 @@ try{
     assert((await q('notice').textContent()).includes('授權範圍不符'))
     await authorize(false)
     assert.equal(await q('connect').textContent(),'中斷 MCP')
+    if(process.env.STUDIO_PAGE){
+      original=await realPages({page,q,i,worker,file,untouched,other:beforeOther,open,oneShot,mark:s=>{step=s+' '+i}})
+      await pick('read')
+    }
     step='read '+i
     await page.evaluate(()=>client.editorView.dispatch({selection:{anchor:0,head:4}}))
     await q('selection').check()
@@ -414,6 +430,10 @@ try{
 } catch(e) {
   console.log(JSON.stringify({step,failed:true,type:e.name,errors,frame:e.stack?.split('\n').find(s=>/chart_edit|image_edit|diagram-tools/.test(s))?.trim()}))
   if (step.startsWith("legacy chart edit cases")||step.endsWith('menu 0')||step.endsWith('menu 1')) console.log(e.message.split('\n')[0].slice(0,160))
+  if(step.startsWith('one-shot tool ')){
+    const code=e.message.match(/\b(invalid|space|offline|identity|unavailable|busy|too_long|Failed to fetch dynamically imported module|Execution context was destroyed)\b/)
+    console.log('Single-turn failure:',code?.[1]||'unknown')
+  }
   if(stagePage&&!stagePage.isClosed()){
     // Never print private login or token response data. Only emit UI state.
     if(hot&&step.includes('reload'))console.log(e.message.split('\n')[0].slice(0,170))
@@ -421,7 +441,9 @@ try{
     if(e.name==='TimeoutError')console.log(String(e.message).split('\n').filter(s=>s.includes('locator(')).slice(0,1).join('').slice(0,150))
     const report=await stagePage.evaluate(()=>{
       const ui=document.getElementById('sb-codex')?.shadowRoot
-      return {trace:window.fixtureTrace?.slice(-30),saved:document.querySelector('.ps-save-status')?.dataset.state,
+      const assets=performance.getEntriesByType('resource').filter(e=>e.name.includes('/codex-tools.js'))
+      return {toolHTTP:assets.at(-1)?.responseStatus,length:window.client?.editorView?.state.doc.length,controlled:!!navigator.serviceWorker?.controller,
+        firstSync:window.client?.fullSyncCompleted,trace:window.fixtureTrace?.slice(-30),saved:document.querySelector('.ps-save-status')?.dataset.state,
         links:window.client?.editorView?.state.sliceDoc()?.split('![[').length-1,
         ui:!!ui,toolbar:!!document.querySelector('.ps-writing'),scripts:!!window.client?.clientSystem?.scriptsLoaded,
         chart:document.querySelector('dialog.ps-flow [role=status]')?.textContent?.slice(0,80),

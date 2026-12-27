@@ -94,7 +94,13 @@ function button(text,title,action) {
 // Retain only the view, scoped to this live Space instance.
 const views=new WeakMap()
 const seenData=new WeakSet()
-export async function mount(client,root,english=false,filter='all',hideDone=false,openNote=null) {
+// Studio can prefill a single Dashboard form. It never receives the board
+// or a write primitive. Confirmation uses the normal task transaction.
+export async function reviewTask(client,english,title,page,verify,added) {
+  if (!title || title.length>120 || /[\x00-\x1f<>]/.test(title) || !validNote(page) || !verify) throw Error('Invalid draft')
+  await mount(client,document.createElement('div'),english,'all',false,null,{title,page,verify,added})
+}
+export async function mount(client,root,english=false,filter='all',hideDone=false,openNote=null,draft=null) {
   const tr=(zh,en)=>english?en:zh
   const display=g=>english && g===board.projects[0] ? "Inbox" : g.name
   const home=client.currentName()
@@ -155,6 +161,7 @@ export async function mount(client,root,english=false,filter='all',hideDone=fals
     const next=JSON.stringify(updated,null,2)
     const write=async()=>{
       if (!parseBoard(next)) throw Error('Invalid task update')
+      if (draft) await draft.verify()
       const file=await read()
       if (!active() || client.isReadOnlyMode() || file?.meta?.perm==='ro') {
         notify(tr('頁面或權限已變更，請重新整理。','Page or permissions changed. Refresh to retry.'))
@@ -210,7 +217,7 @@ export async function mount(client,root,english=false,filter='all',hideDone=fals
     input.placeholder=project?tr('輸入專案名稱','Project name'):tr('輸入待辦內容','Task description')
     input.setAttribute('aria-label',input.placeholder)
     input.maxLength=project?80:500
-    input.value=rename?group.name:task?.label || ''
+    input.value=rename?group.name:task?.label || draft?.title || ''
     input.required=true
     const error=node('small')
     error.setAttribute('role','alert')
@@ -230,7 +237,7 @@ export async function mount(client,root,english=false,filter='all',hideDone=fals
       }
       weekly.value=task?.weekly?'week':task?.repeat||''
       weekly.disabled=!!task?.scheduled
-      note.value=task?.note || ''
+      note.value=task?.note || draft?.page || ''
       note.maxLength=512
       note.placeholder=tr('例如 開發筆記/流程','Example: Notes/Design')
       for (const [text,control] of [[tr('到期日','Due date'),due],[tr('重複週期','Repeat'),weekly],[tr('連結筆記','Linked note'),note]]) {
@@ -241,7 +248,7 @@ export async function mount(client,root,english=false,filter='all',hideDone=fals
       }
       if (task?.scheduled)form.append(node('small','',tr('下次已排定 · ','Already scheduled · ')+task.scheduled))
     }
-    if (task) {
+    if (task || draft) {
       destination.setAttribute('aria-label',tr('所屬專案','Project'))
       board.projects.forEach((g,i)=>destination.add(new Option(display(g),String(i),false,i===index)))
       form.append(destination)
@@ -290,7 +297,16 @@ export async function mount(client,root,english=false,filter='all',hideDone=fals
           groups[index].tasks.splice(taskIndex,1)
           groups[target].tasks.push(item)
         }
-      } else groups[index].tasks.push({label:value,done:false})
+      } else {
+        if (draft) {
+          target=Number(destination.value)
+          if (!groups[target] || groups[target].tasks.some(t=>t.label.trim().toLowerCase()===value.toLowerCase())) {
+            error.textContent=tr('此專案已有相同待辦，請確認內容。','This task already exists in this project.')
+            return
+          }
+        }
+        groups[target].tasks.push({label:value,done:false})
+      }
       if (!deleting && !project) {
         if ((due.value && !validDay(due.value)) || (weekly.value && !due.value)) {
           error.textContent=tr('請指定有效到期日。','Choose a valid due date.')
@@ -317,6 +333,7 @@ export async function mount(client,root,english=false,filter='all',hideDone=fals
       form.inert=true
       if (await save(updated)) {
         dialog.close()
+        draft?.added?.()
         if (!deleting) root.querySelectorAll('.pt-group')[target]?.scrollIntoView({block:'nearest'})
       } else {
         form.inert=false
@@ -412,4 +429,9 @@ export async function mount(client,root,english=false,filter='all',hideDone=fals
     root.replaceChildren(top,help,status,groups)
   }
   await load(true)
+  if (draft) {
+    if (!board?.projects?.length || readonly || !active()) throw Error('Task board unavailable')
+    await draft.verify()
+    edit(board.projects[0])
+  }
 }
