@@ -34,6 +34,12 @@ for k,v in pairs({bold="**",italic="_",highlight="==",strike="~~",code=string.ch
   assert(docText=="x"..v.."繁中"..v.."y" and sel.text=="繁中",k)
   perform(k); assert(docText=="x繁中y" and sel.text=="繁中")
 end
+local list="- Build\n  - [Image](https://example.org)\n\n  - 部署  \n"
+local struck="- ~~Build~~\n  - ~~[Image](https://example.org)~~\n\n  - ~~部署~~  \n"
+prepare(list.."tail",0,#list); perform("strike"); assert(docText==struck.."tail",docText)
+perform("strike"); assert(docText==list.."tail")
+prepare("1. ~~A~~\n\t* [x] B"); perform("strike"); assert(docText=="1. ~~A~~\n\t* [x] ~~B~~")
+prepare("~~- A\n- B~~"); perform("strike"); assert(docText=="- ~~A~~\n- ~~B~~")
 prepare("abc",1,1); perform("bold"); assert(docText=="a****bc" and sel.from==3 and sel.to==3)
 prepare("a\n## old\ntail",4,4); perform("h6"); assert(docText=="a\n###### old\ntail",docText)
 perform("h0"); assert(docText=="a\nold\ntail",docText)

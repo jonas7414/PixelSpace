@@ -213,7 +213,45 @@ end
 
 local tick=string.char(96)
 local marks={bold="**",italic="_",strike="~~",highlight="==",code=tick}
+local function strikeLines(s)
+  local a,b,v=s.a,s.b,s.value
+  -- Accept the old whole-selection wrapper, including a selection inside it.
+  if a>=2 and s.text:sub(a-1,a)=="~~" and s.text:sub(b+1,b+2)=="~~" then
+    a,b=a-2,b+2
+  elseif v:sub(1,2)=="~~" and v:sub(-2)=="~~" and
+      not v:match("^[^\n]+~~[ \t]*\n") then
+    v=v:sub(3,-3)
+  end
+  local rows={}
+  local remove=true
+  for line in (v.."\n"):gmatch("([^\n]*)\n") do
+    local prefix,body=line:match("^([ \t]*)(.*)$")
+    local marker=body:match("^[-*+][ \t]+") or body:match("^%d+[.)][ \t]+")
+    if marker then
+      body=body:sub(#marker+1)
+      local task=body:match("^%[[^%]]*%][ \t]+") or ""
+      prefix=prefix..marker..task
+      body=body:sub(#task+1)
+    end
+    local tail=body:match("[ \t]*$")
+    body=body:sub(1,#body-#tail)
+    local marked=#body>=4 and body:sub(1,2)=="~~" and body:sub(-2)=="~~"
+    if body~="" and not marked then remove=false end
+    table.insert(rows,{prefix=prefix,body=body,tail=tail,marked=marked})
+  end
+  local out={}
+  for i,row in ipairs(rows) do
+    local body=row.body
+    if remove and row.marked then body=body:sub(3,-3)
+    elseif not row.marked and body~="" then body="~~"..body.."~~" end
+    out[i]=row.prefix..body..row.tail
+  end
+  local result=table.concat(out,"\n")
+  commit(s,a,b,result,0,#result)
+end
+
 local function mark(s,token)
+  if token==marks.strike and s.value:find("\n",1,true) then return strikeLines(s) end
   local a,b,v=s.a,s.b,s.value
   local n=#token
   if a>=n and s.text:sub(a-n+1,a)==token and s.text:sub(b+1,b+n)==token then
