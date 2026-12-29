@@ -55,7 +55,7 @@ async function pageParse(text){
     const end=text.indexOf('\n',pos)
     return {from:pos===0?0:text.lastIndexOf('\n',pos-1)+1,to:end<0?text.length:end}
   }}
-  const nodes=blocks(doc,tree)
+  const nodes=blocks(doc,tree,text)
   ensure(nodes.length&&nodes.length<=8192,'區塊無法完整解析。請檢查圍欄和筆記長度。')
   return nodes.map(n=>pageItem(text,n))
 }
