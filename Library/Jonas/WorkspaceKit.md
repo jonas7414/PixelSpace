@@ -481,6 +481,44 @@ desk=function(mode,request)
 end
 function kit.reference() desk("reference") end
 function kit.research() desk("research") end
+-- The workbench has no startup listeners. The assistant and live-share
+-- checks use the same scoped adapters as the individual workspace tools.
+local function workbench(tab)
+  local ok=pcall(function()
+    local board=js.importFromSpace("Library/Jonas/workspace-board.js?v=1")
+    local deps=js.new(win.Object)
+    deps.model=js.importFromSpace("Library/Jonas/workspace-model.js?v=1")
+    deps.source=js.importFromSpace("Library/Jonas/curate.js?v=curate3")
+    deps.today=js.importFromSpace("Library/Jonas/today.js?v=1")
+    deps.tasks=markdownTasks
+    deps.home=function() editor.navigate({path="",scrollTop=0}) end
+    deps.checkShares=function(path)
+      local active=doc.documentElement.getAttribute("data-sb-theme") or ""
+      local pack=active:find("CorgiSpace",1,true) and "CorgiSpace" or "KnowledgeBase"
+      local guard=js.importFromSpace("Library/Jonas/"..pack.."/export.js?v=2.6.39")
+      local paths=js.new(win.Array)
+      paths.push(path)
+      return guard.checkSharePaths(paths)
+    end
+    deps.study=function() return js.importFromSpace("Library/Jonas/study-desk.js?v=pdf3") end
+    deps.research=function()
+      local kit=js.new(win.Object)
+      kit.docs=js.importFromSpace("Library/Jonas/ai-documents.js?v=1")
+      kit.attachments=attachmentIndex()
+      kit.suitable=js.importFromSpace("Library/Jonas/ai-insights.js?v=1").suitable
+      kit.ask=js.importFromSpace("Library/Jonas/codex-tools.js?v=studio2-guard1").askScopedCodex
+      return kit
+    end
+    board.openWorkbench(win.client,tr("中","en")=="en",tab,deps)
+  end)
+  if not ok then editor.flashNotification(tr("請同步工作台程式後再試。","Sync Workbench files and retry."),"warning") end
+end
+command.define{name="Workspace: Workbench",run=function() workbench("overview") end}
+command.define{name="Workspace: Note views",run=function() workbench("query") end}
+command.define{name="Workspace: Quick templates",requireMode="rw",run=function() workbench("actions") end}
+command.define{name="Workspace: Week plan",run=function() workbench("week") end}
+command.define{name="Workspace: Research topics",requireMode="rw",run=function() workbench("topics") end}
+
 function kit.clip() desk("clip") end
 function kit.searchAttachments() desk("attachments") end
 command.define{name="Workspace: Web clip",run=kit.clip}

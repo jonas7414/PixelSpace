@@ -25,7 +25,7 @@ assert manifest["tags"] == "meta/library"
 for package, mobile in (("CorgiSpace", "CorgiSpaceMobile.md"), ("KnowledgeBase", "PixelSpaceMobile.md")):
     folder = lib.parent / package
     listed = front(folder.with_suffix(".md"))["files"]
-    shared = {mobile, "codex-tools.js", "save-status.js", "database-studio.js", "database-index.js", "database-calculations.js", "workspace-hub.js", "study-desk.js", "offline-center.js", "share-center.js", "continuity.js", "dual-window.js", "review-cards.js", "knowledge-audit.js", "curate.js", "ai-batch.js", "ai-insights.js", "ai-documents.js", "planner.js", "reminders.js", "inbox-organizer.js", "inbox.js", "attachment-index.js", "today.js", "WorkspaceKit.md", "EditorStudio.md"}
+    shared = {mobile, "codex-tools.js", "save-status.js", "database-studio.js", "database-index.js", "database-calculations.js", "workspace-hub.js", "study-desk.js", "offline-center.js", "share-center.js", "continuity.js", "dual-window.js", "review-cards.js", "knowledge-audit.js", "curate.js", "ai-batch.js", "ai-insights.js", "ai-documents.js", "planner.js", "reminders.js", "inbox-organizer.js", "inbox.js", "attachment-index.js", "today.js", "workspace-model.js", "workspace-board.js", "WorkspaceKit.md", "EditorStudio.md"}
     expected = shared | {f"{package}/{p.name}" for p in folder.iterdir() if p.suffix in {".md", ".js"}}
     assert len(listed) == len(set(listed)), f"Duplicate file in {package}"
     assert set(listed) == expected, (package, expected ^ set(listed))

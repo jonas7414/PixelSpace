@@ -31,6 +31,8 @@ files:
 - CorgiSpace/projects.js
 - CorgiSpace/note-tools.js
 - today.js
+- workspace-model.js
+- workspace-board.js
 - inbox.js
 - attachment-index.js
 - database-index.js
