@@ -143,13 +143,67 @@ async function run(w){
     await page.locator('#inlineDraft').waitFor({state:'detached'})
     assert.equal(w.edits,2)
     assert.equal(w.writes,0)
+    at='blank edit uses a full draft, with revision and explicit confirmation'
+    await mode('edit')
+    const ask='請寫一篇 Jenkinsfile 入門筆記，搭配流程圖解說'
+    const content='## Jenkinsfile 入門\n\n```mermaid\nflowchart TD\n  A[Build] --> B[Test]\n```'
+    const answer=JSON.stringify({content})
+    const reset=async text=>{
+      w.text=text
+      w.rev++
+      await page.evaluate(text=>setDoc(text),text)
+    }
+    const dry=w.dry
+    await reset('')
+    await generate(ask,answer)
+    assert(data().includes('"content"')&&!data().includes('oldText'))
+    assert(data().includes('flowchart'))
+    assert.equal(await page.locator('#diff').textContent(),content.split('\n').map(line=>'+ '+line).join('\n'))
+    assert.equal(await page.locator('#create').isChecked(),false)
+    assert.equal(w.writes,0)
+    await click('keepDraft')
+    await page.waitForFunction(()=>!document.getElementById('sb-codex').shadowRoot.querySelector('#refresh').disabled)
+    await click('cancel')
+    await click('recoverDraft')
+    await page.locator('#proposal').waitFor()
+    assert.equal(w.writes,0)
+    w.rev++
+    await click('apply')
+    await idle(page)
+    assert((await state(page)).status.includes('版本'))
+    assert.equal(w.writes,0)
+    await click('removeDraft')
+    await idle(page)
+    for(const bad of ['   ','<script>unsafe()</script>']){
+      await generate(ask,JSON.stringify({content:bad}))
+      assert(!await page.locator('#proposal').isVisible())
+    }
+    await reset('標題\n標題')
+    await generate(ask,answer)
+    assert(data().includes('oldText'))
+    assert(!await page.locator('#proposal').isVisible())
+    await generate(ask,edit('標題',content))
+    assert((await state(page)).status.includes('不唯一'))
+    assert.equal(w.writes,0)
+    for(const blank of ['', ' \n\t']){
+      await reset(blank)
+      await generate(ask,answer)
+      assert(await page.locator('#proposal').isVisible())
+      assert.equal(w.text,blank)
+      await click('apply')
+      await idle(page)
+      assert.equal(w.text,content)
+    }
+    assert.equal(w.writes,2)
+    assert.equal(w.dry,dry)
+    assert.equal(w.edits,2)
     at='revoke'
     await click('connect')
     await idle(page)
     assert.equal(await page.locator('#connect').textContent(),'連接 MCP')
     assert.equal(await page.locator('#log [data-private]').count(),0)
     assert(![...w.studio.temporary.values()].some(item=>item.kind==='note'))
-    console.log('PASS',w.theme,'mock OAuth restore/revoke, selection isolation, 4 staging paths, untrusted content, conflict, explicit edit + reviewed undo and saved draft')
+    console.log('PASS',w.theme,'mock OAuth restore/revoke, selection isolation, 4 staging paths, untrusted content, conflict, explicit edit + reviewed undo, saved draft and revision-checked blank notes')
   }catch(e){
     console.log('FAIL',w.theme,at,e.name,e.message.slice(0,170),await state(page),lab.errors)
     await page.screenshot({path:process.env.LAB+'/'+w.theme+'-note-issue.png'})

@@ -154,7 +154,12 @@ export async function webLab(){
             else{w.edits++;w.text=after;data={page,revision:'r'+(++w.rev)}
               if(w.loseReply){w.loseReply=false;res.destroy();return}}
           }
-          if(name==='write'){w.writes++;data={page,revision:'new'}}
+          if(name==='write'&&page==='Demo'&&args.ifRevision==='r'+w.rev){
+            w.writes++
+            w.text=args.content
+            data={page,revision:'r'+(++w.rev)}
+          }
+          if(name==='write'&&page!=='Demo'&&args.ifRevision===undefined){w.writes++;data={page,revision:'new'}}
           result=data?{structuredContent:data}:{isError:true}
         }
         return json({id,result})

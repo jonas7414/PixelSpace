@@ -58,6 +58,7 @@ try{
       'js.window.document.documentElement.setAttribute("data-codex-reply",reply.response=="SYNTHETIC_LUA_OK" and "ok" or "failed") end}\n'+fence+'\n')
     write(join(folder,'index.md'),'<!-- '+(i?'corgispace':'pixelspace')+'-home -->\n')
     write(join(folder,'Demo.md'),process.env.STUDIO_PAGE?pageDoc(i):'AAA'+i+' synthetic note\n\nKEEP-'+i+'\n')
+    write(join(folder,'Blank.md'),'')
     write(join(folder,'Other.md'),'sample-only '+i+'\n')
     if(hot){
       // Minimal inert plug and boot config in this disposable Space only.
@@ -331,6 +332,22 @@ try{
       original=await realPages({page,q,i,worker,file,untouched,other:beforeOther,open,oneShot,mark:s=>{step=s+' '+i}})
       await pick('read')
     }
+    step='existing blank note '+i
+    const blank=join(root,s.folder,'Blank.md')
+    const content='## Pipeline '+i+'\n\n```mermaid\nflowchart TD\n  A[Build] --> B[Test]\n```'
+    const otherBlank=join(root,rows[1-i][1].folder,'Blank.md')
+    const previousBlank=toText(otherBlank)
+    await pick('edit')
+    await q('target').fill('Blank')
+    await command('撰寫附流程圖的入門筆記',JSON.stringify({content}))
+    await q('proposal').waitFor({state:'visible'})
+    assert.equal(toText(blank),'')
+    await q('apply').click()
+    await idle(page)
+    assert.equal(toText(blank),content)
+    assert.equal(toText(otherBlank),previousBlank)
+    assert.equal(toText(file),original)
+    await pick('read')
     step='read '+i
     await page.evaluate(()=>client.editorView.dispatch({selection:{anchor:0,head:4}}))
     await q('selection').check()

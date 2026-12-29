@@ -77,7 +77,19 @@ def assemble(src):
     edit("    const pos=line.to", "    const pos=typeof panel!=='undefined'&&panel?.cursor()?to:line.to")
     edit("label:'插入 · 第 '+job.block.line+' 行後'", "label:'插入 · 第 '+job.block.line+(typeof panel!=='undefined'&&panel?.cursor()?' 行游標處':' 行後')")
     edit('async function prepareNote(text,position){', 'async function prepareNote(text,position,local=false){')
-    edit("    if(job.block){\n      ensure(job.block.doc", "    if(local)return job\n    if(job.block){\n      ensure(job.block.doc")
+    # A blank, saved page has a revision but no text the model can quote.
+    # Derive this from the verified read, including when restoring a local draft.
+    edit("    if(job.block){\n      ensure(job.block.doc", """    if(job.mode==='edit'&&!job.create&&!job.selection&&!job.note.text.trim())job.empty=true
+    if(local)return job
+    if(job.block){
+      ensure(job.block.doc""")
+    edit("job.create?'只輸出 JSON", "job.create||job.empty?'只輸出 JSON")
+    edit("}else if(job.create){\n      ensure(typeof draft?.content",
+         "}else if(job.create||job.empty){\n      ensure(typeof draft?.content")
+    edit("      job.args={page:job.page+'.md',content:draft.content}",
+         """      job.args={page:job.page+'.md',content:draft.content}
+      if(job.empty)job.args.ifRevision=job.note.revision""")
+    edit("write:'建立失敗。", "write:args.ifRevision?'寫入失敗。請重新確認筆記版本和寫入權限。':'建立失敗。")
     edit("    discard()\n    if(isNew()", "    discard()\n    panel?.clearRef()\n    if(isNew()")
     edit('<button id="connect" hidden>', '<select id="place" hidden aria-label="插入位置"><option value="line">本行下方</option><option value="cursor">游標位置</option><option value="paragraph">段落下方</option></select><button id="connect" hidden>')
     edit("$('#send').onclick=()=>request('ask')", "$('#send').onclick=()=>panel?.queueable?panel.enqueue():request('ask')")
