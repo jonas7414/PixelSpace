@@ -618,7 +618,12 @@ local function diskTime(client)
   local ms=manager and manager.lastKnownDiskModified
   if not ms and client.currentPageMeta then
     local meta=client.currentPageMeta()
-    if meta and meta.lastModified then ms=js.window.Date.parse(meta.lastModified) end
+    local modified=meta and meta.lastModified
+    if type(modified)=="string" and modified~="" then
+      -- Space Lua exposes the Date constructor without its static parse method.
+      local ok,value=pcall(function() return js.new(js.window.Date,modified).getTime() end)
+      if ok then ms=value end
+    end
   end
   if type(ms)=="number" and ms>0 then return math.floor(ms/1000) end
 end

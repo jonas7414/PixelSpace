@@ -203,6 +203,29 @@ do
   badge[2].onclick()
   assert(not copied)
   manager.lastKnownDiskModified=nil
+  -- Space Lua can construct a Date even though the static parse method is absent.
+  local ctor=js.new
+  js.window.Date={}
+  js.new=function(kind,value)
+    if kind~=js.window.Date then return ctor(kind,value) end
+    return {getTime=function() return value=="2023-11-15T22:12:31Z" and (now-60)*1000 or 0/0 end}
+  end
+  local function loadMeta(value)
+    js.window.client.currentPageMeta=function() return {lastModified=value} end
+    events["editor:pageLoaded"]();frame()
+    host=ids[hostId];badge=host[#host]
+  end
+  loadMeta("2023-11-15T22:12:31Z");check("saved","1 分鐘前")
+  loadMeta("invalid");check("new","尚未儲存")
+  loadMeta("");check("new","尚未儲存")
+  js.new=function(kind,...)
+    if kind==js.window.Date then error("Date unavailable") end
+    return ctor(kind,...)
+  end
+  loadMeta("2023-11-15T22:12:31Z");check("new","尚未儲存")
+  js.window.client.currentPageMeta=nil
+  js.window.Date=nil
+  js.new=ctor
   events["editor:pageLoaded"]();frame()
   host=ids[hostId]; badge=host[#host]
   check("new","尚未儲存")

@@ -70,8 +70,28 @@ export async function checkHub(p,open,pack){
   }
   await subnotes()
   assert.equal(await picker.getByText('待辦',{exact:true}).count(),0)
+  // Exercise the real Space Lua bridge before the disk timestamp is available.
+  const restore=await p.evaluateHandle(()=>{
+    const manager=client.contentManager
+    let ms=manager.lastKnownDiskModified
+    Object.defineProperty(manager,'lastKnownDiskModified',{
+      configurable:true,
+      get(){return client.currentName()==='專案/進度'?undefined:ms},
+      set(value){ms=value}
+    })
+    return ()=>Object.defineProperty(manager,'lastKnownDiskModified',{configurable:true,writable:true,enumerable:true,value:ms})
+  })
+  const oldBadge=await p.evaluateHandle(()=>document.querySelector('.ps-save-status'))
   await pick('進度')
+  await p.waitForFunction(previous=>client.currentName().endsWith('/Editor')||
+    (!previous.isConnected&&document.querySelector('.ps-save-status[data-state]')),oldBadge)
+  assert.equal(await p.evaluate(()=>client.currentName()),'專案/進度')
+  assert.match(await p.locator('.ps-save-status').getAttribute('title'),/\d{4}-\d\d-\d\d/)
+  await restore.evaluate(fn=>fn())
+  await restore.dispose()
+  await oldBadge.dispose()
   await active('專案/進度')
+  console.log(pack,'child metadata timestamp PASS')
   await subnotes()
   await pick('待辦')
   await active('專案/進度/待辦')
