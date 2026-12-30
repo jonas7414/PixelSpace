@@ -57,7 +57,7 @@ export async function checkHub(p,open,pack){
     await recent.filter({hasText:'專案'}).waitFor()
     const names=await recent.allTextContents()
     assert.ok(names.includes('一般')&&names.includes('專案'),JSON.stringify(names))
-    for(const child of ['進度','待辦','會議'])assert.ok(!names.includes(child),JSON.stringify(names))
+    for(const child of ['進度','待辦','會議','規劃表','議程'])assert.ok(!names.includes(child),JSON.stringify(names))
   }
   await checkHome()
   await recent.filter({hasText:'專案'}).click()
@@ -106,6 +106,45 @@ export async function checkHub(p,open,pack){
   await close('專案/進度')
   await active('專案')
   console.log(pack,'subnote creation, parent and tree navigation PASS')
+  // A slash command inserts a native wiki link exactly where the query was removed.
+  const slash=async(query='/subnote',pos=4)=>{
+    await p.evaluate(anchor=>{
+      const view=client.editorView
+      view.dispatch({selection:{anchor}})
+      view.focus()
+    },pos)
+    await p.keyboard.type(query)
+    const entry=p.locator('.cm-tooltip-autocomplete').getByText('新增子筆記',{exact:true})
+    await entry.first().click({timeout:5000})
+    await prompt.waitFor()
+  }
+  const before='母筆記 '+pack
+  await slash()
+  await prompt.press('Escape')
+  await prompt.waitFor({state:'hidden'})
+  assert.equal(await p.evaluate(()=>client.editorView.state.doc.toString()),before)
+  await slash()
+  await prompt.fill('規劃表')
+  await prompt.press('Enter')
+  const linked='母筆記 [[專案/規劃表]]'+pack
+  await p.waitForFunction(text=>client.editorView.state.doc.toString()===text&&!client.ui.viewState.unsavedChanges,linked)
+  await active('專案')
+  assert.equal(disk('專案'),linked)
+  assert.equal(disk('專案/規劃表'),'')
+  await p.reload()
+  await active('專案')
+  await p.waitForFunction(text=>client.editorView.state.doc.toString()===text,linked)
+  await p.evaluate(()=>{
+    const view=client.editorView
+    view.dispatch({selection:{anchor:0}})
+    view.focus()
+  })
+  await p.locator('.cm-content').getByText('規劃表',{exact:false}).first().click()
+  await active('專案/規劃表')
+  await close('專案/規劃表')
+  await active('專案')
+  console.log(pack,'slash command, cancel, saved wiki link and navigation PASS')
+
   await p.reload()
   await active('專案')
   await p.waitForFunction(()=>client.fullIndexCompleted)
@@ -117,6 +156,18 @@ export async function checkHub(p,open,pack){
   await picker.getByText('會議',{exact:true}).waitFor()
   await picker.locator('.sb-nav-input').press('Enter')
   await active('專案/會議')
+  await slash('/',0)
+  await prompt.fill('議程')
+  await prompt.press('Enter')
+  const nested='[[專案/會議/議程]]'
+  await p.waitForFunction(text=>client.editorView.state.doc.toString()===text&&!client.ui.viewState.unsavedChanges,nested)
+  assert.equal(disk('專案/會議'),nested)
+  assert.equal(disk('專案/會議/議程'),'')
+  assert.equal(disk('專案'),linked)
+  await p.reload()
+  await active('專案/會議')
+  await p.waitForFunction(text=>client.editorView.state.doc.toString()===text,nested)
+  console.log(pack,'mobile slash menu and nested subnote link after reload PASS')
   await p.locator('.psw-tabs .pge-toggle').waitFor()
   await chip('專案/會議').locator('button').first().click()
   await p.locator('.pge-switcher').getByTitle('關閉 專案/會議',{exact:true}).click()
