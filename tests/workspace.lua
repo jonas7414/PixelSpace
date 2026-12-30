@@ -230,6 +230,42 @@ do
   docs["Notes/a.md"]="parent"; manual="唯讀"; editor.prompt=prompt
   system.getMode=function() return "ro" end
   app.addSubnote(); assert(not docs["Notes/a/唯讀.md"])
+  do
+    local insert=assert(slash[ownerName.."-subnote"])
+    local text,selection,dispatch,focus=editor.getText,editor.getSelection,editor.dispatch,editor.focus
+    local source,cursor,savedPath="left right",5,lastPath
+    editor.getText=function() return source end
+    editor.getSelection=function() return {from=cursor,to=cursor,text=""} end
+    editor.focus=function() end
+    editor.dispatch=function(tx)
+      local change=tx.changes
+      assert(change.from==cursor and change.to==cursor)
+      assert(tx.selection.anchor==cursor+#change.insert and tx.selection.head==tx.selection.anchor)
+      source=source:sub(1,cursor)..change.insert..source:sub(cursor+1)
+    end
+    insert(); assert(not docs["Notes/a/唯讀.md"])
+    system.getMode=mode
+    for _,name in ipairs({"子","../逃逸","X]]","X#Y","X@0","X$A","A.png","config"}) do
+      manual=name; insert()
+      assert(source=="left right" and (name=="子" or not docs["Notes/a/"..name..".md"]))
+    end
+    editor.prompt=function() cursor=3; return "錯位" end
+    insert(); assert(not docs["Notes/a/錯位.md"])
+    editor.prompt=function() page="Elsewhere"; return "切頁" end
+    insert(); assert(not docs["Notes/a/切頁.md"])
+    page="Notes/a"; cursor=5; editor.prompt=prompt
+    local write=space.writePage
+    space.writePage=function() return false end
+    manual="失敗"; insert(); assert(not docs["Notes/a/失敗.md"] and source=="left right")
+    space.writePage=function(...) write(...); source="external" end
+    manual="已變更"; insert()
+    assert(source=="external" and docs["Notes/a/已變更.md"]=="" and lastMsg:find("已建立",1,true))
+    space.writePage=write
+    source="left right"; manual="會議"; insert()
+    assert(source=="left [[Notes/a/會議]]right" and lastPath==savedPath)
+    assert(docs["Notes/a/會議.md"]=="" and docs["Notes/a/子.md"]=="child")
+    editor.getText,editor.getSelection,editor.dispatch,editor.focus=text,selection,dispatch,focus
+  end
   editor.filterBox,system.getMode=filter,mode
   docs=original
   print("PASS: subnote picker, parent, file boundaries, collisions, permissions and stale page")

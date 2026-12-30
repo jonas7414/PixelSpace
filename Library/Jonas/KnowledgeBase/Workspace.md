@@ -478,7 +478,22 @@ local function currentParent(page)
     and eligible(page..".md") and app.canManageNote(page..".md") and space.fileExists(page..".md")
 end
 
-function app.addChild(base,folder,parent)
+-- Slash completion has already removed the query. Never reuse its position
+-- after the user moves the cursor, changes pages or edits the parent.
+local function canInsertLink(parent,at)
+  if not writableSpace() or not currentParent(parent) then return false end
+  local client=js and js.window and js.window.client
+  if client then
+    local view=client.editorView
+    local meta=client.currentPageMeta and client.currentPageMeta()
+    if not view or view.state.readOnly or view.composing or client.isReadOnlyMode()
+      or (meta and meta.perm=="ro") or view.state.selection.ranges.length~=1 then return false end
+  end
+  local sel=editor.getSelection()
+  return sel.from==at.pos and sel.to==at.pos and editor.getText()==at.text and editor.getCurrentPage()==parent
+end
+
+function app.addChild(base,folder,parent,linkAt)
   if not writableSpace() then return flash(tr("目前為唯讀。","Read-only mode.")) end
   if folder and not space.listFolders() then return flash("此 Space 不支援空資料夾。") end
   local label=folder and tr("新增資料夾","New folder") or tr("新增筆記","New note")
@@ -489,7 +504,14 @@ function app.addChild(base,folder,parent)
   local path=childPath(base,label)
   if not path then return end
   if parent and not eligible(path..".md") then return flash(tr("請改用一般筆記名稱。","Choose a regular note name.")) end
+  -- These characters denote ref details, aliases, metadata or attachments.
+  if linkAt and (path:find("[%[%]@#|<>$]") or path:sub(1,1)=="^" or path:find("%.[A-Za-z0-9]+$")) then
+    return flash(tr("這個路徑無法建立筆記連結，請改用一般名稱。","This path cannot be linked as a note. Choose another name."))
+  end
   if not folder and not app.sharePathsAllowed({path..".md"}) then return end
+  if linkAt and not canInsertLink(parent,linkAt) then
+    return flash(tr("筆記、游標或權限已變更，請重新操作。","The note, cursor or permissions changed. Try again."))
+  end
   local ok=pcall(function()
     assert(writableSpace() and app.canManageNote(path..".md"))
     if folder then
@@ -503,7 +525,31 @@ function app.addChild(base,folder,parent)
   end)
   if not ok then return flash("未確認建立成功，請重新整理並檢查權限。") end
   changed()
-  if not folder then editor.navigate({path=path..".md"}) end
+  if linkAt then
+    local linked=pcall(function()
+      assert(canInsertLink(parent,linkAt))
+      local link="[["..path.."]]"
+      local pos=linkAt.pos
+      local after=pos+#link
+      editor.dispatch({changes={from=pos,to=pos,insert=link},
+        selection={anchor=after,head=after},scrollIntoView=true})
+      assert(editor.getCurrentPage()==parent and editor.getText():sub(pos+1,after)==link)
+    end)
+    if not linked then
+      return flash(tr("已建立子筆記，但未確認連結。請檢查母筆記。","Subnote created. Check the link in the parent note.").." [["..path.."]]")
+    end
+    editor.focus()
+  elseif not folder then editor.navigate({path=path..".md"}) end
+end
+
+function app.addLinkedSubnote()
+  if editor.getCurrentEditor()~="page" then return end
+  local page=editor.getCurrentPage()
+  local at={pos=editor.getSelection().from,text=editor.getText()}
+  if not canInsertLink(page,at) then
+    return flash(tr("請在已儲存且可編輯的母筆記中放置游標。","Place the cursor in a saved, editable parent note."))
+  end
+  app.addChild(page.."/",false,page,at)
 end
 
 function app.addSubnote()

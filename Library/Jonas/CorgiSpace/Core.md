@@ -355,6 +355,9 @@ if slashCommand and slashCommand.define then
       local page=editor.getCurrentPage()
       if app.canManageNote(page..".md") then app.addChild(page:match("^(.*/)") or "",false) end
     end}
+  slashCommand.define{name="corgispace-subnote",displayName=tr("新增子筆記","New subnote"),aliases={"subnote","子筆記"},
+    description=tr("/subnote · 在游標處建立子筆記連結","/subnote · Create a subnote and insert its link"),group="Basic blocks",priority=66,
+    icon="file-plus",exceptContexts=excluded,run=function() app.addLinkedSubnote() end}
   if slashCommand.insertBlock then
     slashCommand.define{name="corgispace-checklist",displayName=tr("待辦清單","Checklist"),aliases={"checklist","todos"},
       description=tr("/checklist · 插入三個待辦項目","/checklist · Insert three tasks"),group="Lists",priority=40,icon="list-checks",
