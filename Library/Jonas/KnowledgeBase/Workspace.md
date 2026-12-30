@@ -1843,6 +1843,42 @@ function app.shelf(browse)
     end)},#cards>0 and dom.div{class="psw-row psw-stars",table.unpack(cards)} or ""}
 end
 
+-- Recent visits are local to this editor. Pinning and dragging only change
+-- the visible order, which also serves as a fallback for restored tabs.
+local tabVisits={}
+local function visitTab(active,list)
+  local recent={active}
+  for _,path in ipairs(tabVisits) do
+    if path~=active and locate(list,path) then table.insert(recent,path) end
+  end
+  tabVisits=recent
+end
+
+local function afterClose(keep,closed)
+  local home=app.indexName() or "index"
+  local checked={}
+  local function available(path)
+    if checked[path] or path:sub(-3)~=".md" then return false end
+    checked[path]=true
+    local page=path:sub(1,-4)
+    if page==home or page=="Jonas/Home" or page=="Clay/Home" or page=="Corgi/Home" then return false end
+    return space.fileExists(path)
+  end
+  local target
+  for _,path in ipairs(tabVisits) do
+    if locate(keep,path) and available(path) then target=path; break end
+  end
+  if not target then
+    for i=#keep,1,-1 do
+      if available(keep[i]) then target=keep[i]; break end
+    end
+  end
+  -- A tree click during the asynchronous file checks takes precedence.
+  if editor.getCurrentPage()..".md"~=closed then return end
+  if target then (editor.open or editor.navigate)({path=target})
+  else editor.navigate(home) end
+end
+
 function app.tabs(signal,currentMount)
   restoreMotion()
   local active=editor.getCurrentPage()..".md"
@@ -1857,6 +1893,7 @@ function app.tabs(signal,currentMount)
       revision=revision+1
     end
   until revision==tabRevision
+  visitTab(active,list)
   local strip=dom.div{class="psw-row psw-tabs",["aria-label"]=tr("筆記頁籤","Note tabs")}
   local treeLabel=tr("資料夾樹","Folder tree")
   strip.appendChild(dom.button{type="button",class="psw-tree-toggle",title=treeLabel,["aria-label"]=treeLabel,
@@ -1883,10 +1920,7 @@ function app.tabs(signal,currentMount)
       update("tabPins",path,"remove")
       local keep=update("tabs",path,"remove")
       chip.remove()
-      if active==path then
-        if #keep>0 and space.fileExists(keep[#keep]) then jump(keep[#keep])
-        else editor.navigate(app.indexName() or "index") end
-      end
+      if active==path then afterClose(keep,path) end
     end,"關閉 "..path)
     chip=dom.div{class="psw-chip",["aria-current"]=active==path and "page" or nil,b,close}
     if chip.setAttribute then

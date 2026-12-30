@@ -169,6 +169,27 @@ do
   clientStore.get,clientStore.set=get,set
   page="Notes/a"
 end
+-- Tab order can differ from the order the user visited the notes.
+do
+  local get,set=clientStore.get,clientStore.set
+  local history={}
+  clientStore.get=function(k) return history[k] end
+  clientStore.set=function(k,v) history[k]=v end
+  page="Notes/a"; app.tabs()
+  page="Moved"; app.tabs()
+  page="Missing"; app.tabs()
+  page="Notes2/c"; app.tabs()[2][4][2].onclick()
+  assert(type(lastPath)=="table" and lastPath.path=="Moved.md","skip stale tabs before returning home")
+  page="Moved"; app.tabs()[2][3][2].onclick()
+  page="Notes/a"; app.tabs()
+  page="Notes2/c"; app.tabs()[2][3][2].onclick()
+  assert(lastPath.path=="Notes/a.md","prefer previous active note over rightmost tab")
+  page="Notes/a"; lastPath=nil; app.tabs()[2][2][2].onclick()
+  assert(lastPath==nil,"closing a background tab navigated")
+  app.tabs()[2][1][2].onclick()
+  assert(lastPath=="index","closing final tab did not return home")
+  clientStore.get,clientStore.set=get,set
+end
 local oldAppend=document.body.appendChild
 document.body.appendChild=function(el)
   dialog=el
