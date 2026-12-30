@@ -89,7 +89,7 @@ export async function checkPages(page,browser,pack){
   }finally{await visitor.close()}
   await dialog.locator('header button').click()
   await page.locator('.ps-write-row [popovertarget$="-write-more"]').first().click()
-  await page.locator('.ps-write-menu:popover-open').getByText('新增子頁面').click()
+  await page.locator('.ps-write-menu:popover-open').getByText('新增子筆記',{exact:true}).click()
   const input=page.locator('dialog input:visible,.sb-prompt input:visible,.sb-modal input:visible').first()
   await input.fill('TestChild')
   await input.press('Enter')

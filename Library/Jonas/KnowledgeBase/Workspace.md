@@ -462,11 +462,33 @@ function app.sharePathsAllowed(paths)
   return false
 end
 
-function app.addChild(base,folder)
+local function eligible(path,resolvedHome)
+  if not permitted(path) or path:sub(-3)~=".md" then return false end
+  local name=path:sub(1,-4):lower()
+  local home=resolvedHome or app.indexName()
+  if type(home)~="string" or name==home:lower() then return false end
+  for part in name:gmatch("[^/]+") do
+    if part=="home" or part=="index" or part=="config" or part=="settings" or part=="system" or part:sub(1,1)=="_" then return false end
+  end
+  return true
+end
+
+local function currentParent(page)
+  return editor.getCurrentEditor()=="page" and editor.getCurrentPage()==page
+    and eligible(page..".md") and app.canManageNote(page..".md") and space.fileExists(page..".md")
+end
+
+function app.addChild(base,folder,parent)
   if not writableSpace() then return flash(tr("目前為唯讀。","Read-only mode.")) end
   if folder and not space.listFolders() then return flash("此 Space 不支援空資料夾。") end
-  local path=childPath(base,folder and tr("新增資料夾","New folder") or tr("新增筆記","New note"))
+  local label=folder and tr("新增資料夾","New folder") or tr("新增筆記","New note")
+  if parent then
+    if not currentParent(parent) then return flash(tr("請先儲存母筆記。","Save the parent note first.")) end
+    label=tr("新增子筆記","New subnote")
+  end
+  local path=childPath(base,label)
   if not path then return end
+  if parent and not eligible(path..".md") then return flash(tr("請改用一般筆記名稱。","Choose a regular note name.")) end
   if not folder and not app.sharePathsAllowed({path..".md"}) then return end
   local ok=pcall(function()
     assert(writableSpace() and app.canManageNote(path..".md"))
@@ -474,6 +496,7 @@ function app.addChild(base,folder)
       assert(space.createFolder(path)~=false)
       assert(locate(space.listFolders() or {},path))
     else
+      if parent then assert(currentParent(parent)) end
       assert(space.fileExists(path..".md")==false)
       assert(space.writePage(path,"")~=false and space.fileExists(path..".md"))
     end
@@ -481,6 +504,42 @@ function app.addChild(base,folder)
   if not ok then return flash("未確認建立成功，請重新整理並檢查權限。") end
   changed()
   if not folder then editor.navigate({path=path..".md"}) end
+end
+
+function app.addSubnote()
+  local page=editor.getCurrentPage()
+  app.addChild(page.."/",false,page)
+end
+
+-- Use SilverBullet's folder pages. Fetch the inventory only when opening
+-- the picker, so ordinary tab changes never scan the Space or edit the note.
+function app.subnotes()
+  local page=editor.getCurrentPage()
+  local home=app.indexName()
+  if editor.getCurrentEditor()~="page" or not eligible(page..".md",home) then
+    return flash(tr("請先開啟一般筆記。","Open a regular note first."))
+  end
+  local base=page.."/"
+  local parent=page:match("^(.+)/[^/]+$")
+  local options={}
+  for _,file in ipairs(space.listFiles()) do
+    local path=file.name
+    if path:sub(1,#base)==base and not path:find("/",#base+1,true) and eligible(path,home) then
+      table.insert(options,{name=path:sub(#base+1,-4),value=path})
+    end
+  end
+  table.sort(options,function(a,b) return a.name<b.name end)
+  local count=#options
+  if parent and eligible(parent..".md",home) and space.fileExists(parent..".md") then
+    table.insert(options,1,{name=tr("回到母筆記","Back to parent"),description=parent,value=parent..".md"})
+  end
+  if writableSpace() and app.canManageNote(page..".md") then
+    table.insert(options,1,{name=tr("新增子筆記","New subnote"),value="new"})
+  end
+  if editor.getCurrentPage()~=page then return end
+  local pick=editor.filterBox(tr("子筆記","Subnotes").." · "..count,options)
+  if not pick or editor.getCurrentPage()~=page then return end
+  if pick.value=="new" then app.addSubnote() else jump(pick.value) end
 end
 
 local function renameFolder(path)
@@ -602,17 +661,6 @@ function app.context(path)
   return function(e) e.preventDefault(); app.pageMenu(path) end
 end
 
-local function eligible(path,resolvedHome)
-  if not permitted(path) or path:sub(-3)~=".md" then return false end
-  local name=path:sub(1,-4):lower()
-  local home=resolvedHome or app.indexName()
-  if type(home)~="string" or name==home:lower() then return false end
-  for part in name:gmatch("[^/]+") do
-    if part=="home" or part=="index" or part=="config" or part=="settings" or part=="system" or part:sub(1,1)=="_" then return false end
-  end
-  return true
-end
-
 -- Reuse the folder inventory during startup if the content index is not ready.
 local function newer(a,b)
   if a.stamp==b.stamp then return a.name<b.name end
@@ -665,13 +713,25 @@ end
 -- Keep the native index order. During listing-only startup pick just the
 -- newest ten for the visible cards. The activity grid reads all dates later.
 function app.homeRecent(rows)
-  local recent={}
+  -- The index and the startup listing both include ordinary directories.
+  -- Hide only children of actual notes, keeping totals and activity intact.
+  local recent,notes={},{}
+  for _,row in ipairs(rows) do
+    if row.name then notes[row.name]=true end
+  end
+  local function visible(row)
+    local parent=row.name and row.name:match("^(.+)/[^/]+$")
+    return not notes[parent]
+  end
   if not rows[1] or not rows[1].stamp then
-    for i=1,math.min(10,#rows) do recent[i]=rows[i] end
+    for _,row in ipairs(rows) do
+      if visible(row) then table.insert(recent,row) end
+      if #recent==10 then break end
+    end
     return recent
   end
   for _,row in ipairs(rows) do
-    if #recent<10 or newer(row,recent[10]) then
+    if (#recent<10 or newer(row,recent[10])) and visible(row) then
       local pos=#recent+1
       while pos>1 and newer(row,recent[pos-1]) do pos=pos-1 end
       table.insert(recent,pos,row)
@@ -1969,6 +2029,9 @@ function app.tabs(signal,currentMount)
   strip.appendChild(dom.button{type="button",class="psw-add-note",
     title=tr("新增筆記","New note"),["aria-label"]=tr("新增筆記","New note"),
     onclick=function() app.addChild(active:match("^(.*/)") or "",false) end,"＋"})
+  local subnotes=btn(tr("子筆記","Subnotes"),app.subnotes)
+  subnotes.className="psw-subnotes"
+  strip.appendChild(subnotes)
   if signal and tabs.querySelector then
     -- Keep the selected tab visible without scrolling the note itself.
     local observer=js.new(js.window.ResizeObserver,function()
@@ -1992,6 +2055,7 @@ function app.tabs(signal,currentMount)
       actions[name]=fn
     end
     item(tr("還原頁籤","Reopen tab"),reopen)
+    item(tr("子筆記","Subnotes"),app.subnotes)
     item(tr("管理本頁","Manage page"),function() app.pageMenu(active) end)
     item(tr("目錄","Outline"),app.outline)
     item(tr("閱讀","Read"),app.readMode)
@@ -2480,6 +2544,10 @@ dialog.ps-export {box-sizing:border-box;width:min(410px,94vw);max-height:90dvh;p
 .psw-tree-toggle::before {content:"";width:18px;height:18px;background:currentColor;mask:center/contain no-repeat url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='1.8' stroke-linejoin='round' stroke-linecap='round'%3E%3Cpath d='M3 4v14h5M3 7h5M9 4h4l2 2h6v5H9zM9 15h4l2 2h6v5H9z'/%3E%3C/svg%3E")}
 .psw-tab-list { position:relative; display:flex; flex:0 1 auto; min-width:0; gap:2px; overflow-x:auto; scrollbar-width:thin; }
 .psw-tabs.psw-row .psw-add-note { font:500 18px/1 system-ui,sans-serif; padding:4px; min-width:32px; color:var(--subtle-color); }
+.psw-tabs.psw-row .psw-subnotes { font-size:12px; color:var(--subtle-color); white-space:nowrap; }
+@container (max-width:700px) {
+  .ps-writing .psw-tabs .psw-subnotes { display:none }
+}
 .psw-tabs .psw-chip { background:transparent; border-radius:0; border-bottom:2px solid transparent; padding-top:2px; max-width:min(220px,65vw); color:var(--subtle-color); }
 .psw-tabs .psw-chip[aria-current="page"] { background:transparent; color:var(--root-color); border-color:var(--ui-accent-color); }
 .psw-tabs.psw-row button { border:0; background:transparent; border-radius:5px; padding:5px 8px; min-height:30px; }
@@ -2682,7 +2750,7 @@ html[data-ps-ui=minimal]:has(#sb-editor .psm-focus[aria-pressed=true]) :is(#sb-e
     padding-inline-start:max(48px,var(--editor-padding-left,0px));
   }
 }
-html[data-ps-ui=minimal] .ps-writing:has(.psm-focus[aria-pressed=true]) :is(.psw-tab-list,.psw-tree-toggle,.psw-add-note,.ps-write-row) {display:none}
+html[data-ps-ui=minimal] .ps-writing:has(.psm-focus[aria-pressed=true]) :is(.psw-tab-list,.psw-tree-toggle,.psw-add-note,.psw-subnotes,.ps-write-row) {display:none}
 html[data-ps-ui=minimal] .ps-writing:has(.psm-focus[aria-pressed=true]) .psw-tabs {justify-content:flex-end}
 html[data-ps-ui=minimal] .psm-focus[aria-pressed=true] {color:var(--ui-accent-color);background:var(--panel-background-color)}
 

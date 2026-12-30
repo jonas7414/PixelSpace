@@ -550,10 +550,13 @@ local function controls(p,compact,set,hasAI)
   add(dom.span{class="ps-write-space"})
   tool("↶","復原","undo"); tool("↷","重做","redo")
   add(dropdown("more","⋯",tr("更多格式與設定","More formatting and settings"),{},function(panel)
-    panel.appendChild(button(tr("新增子頁面","New subpage"),tr("新增子頁面","New subpage"),function()
+    panel.appendChild(button(tr("子筆記","Subnotes"),tr("子筆記","Subnotes"),function()
       panel.hidePopover()
-      local page=editor.getCurrentPage()
-      if allowed() and jonasKB.canManageNote(page..".md") then jonasKB.addChild(page.."/",false) end
+      if allowed() then jonasKB.subnotes() end
+    end))
+    panel.appendChild(button(tr("新增子筆記","New subnote"),tr("新增子筆記","New subnote"),function()
+      panel.hidePopover()
+      if allowed() then jonasKB.addSubnote() end
     end))
     panel.appendChild(button(tr("插入圖表","Insert chart"),tr("插入圖表","Insert chart"),function()
       panel.hidePopover()
@@ -1254,7 +1257,7 @@ body:has(.pge-menu:not([hidden])) :is(.ps-write-pop,.sb-selection-bubble) {displ
 .pge-switcher [aria-current=page] {color:var(--ui-accent-color);font-weight:700}
 @media (max-width:700px) {
   .ps-writing>.psw-tabs.psw-row {padding:0 4px;gap:1px}
-  .ps-writing>.psw-tabs.psw-row .psw-tab-list {flex:1 1 65px;min-width:56px;overflow:hidden}
+  .ps-writing>.psw-tabs.psw-row .psw-tab-list {flex:1 1 65px;min-width:44px;overflow:hidden}
   .ps-writing .psw-chip:not([aria-current]),.ps-writing .psw-chip[aria-current] button:last-child {display:none}
   .ps-writing .psw-chip[aria-current] {max-width:100%;width:100%;padding:0}
   .psw-tabs .psw-chip[aria-current] button:first-child {min-width:0;text-align:start;max-width:100%;padding-inline:6px}

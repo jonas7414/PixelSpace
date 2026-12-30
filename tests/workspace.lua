@@ -202,6 +202,38 @@ manual="New tab"; strip[3].onclick()
 assert(docs["Notes/New tab.md"]=="" and lastPath.path=="Notes/New tab.md")
 manual="a"; strip[3].onclick(); assert(docs["Notes/a.md"]=="abc")
 manual="../escape"; strip[3].onclick(); assert(not docs["Notes/../escape.md"])
+do
+  local filter,prompt,mode=editor.filterBox,editor.prompt,system.getMode
+  local original=docs
+  docs={["Notes/a.md"]="parent",["Notes/a/子.md"]="child",["Notes/a/子/孫.md"]="deep",
+    ["Notes/a/cover.png"]="image",["Notes/a/.hidden.md"]="hidden",["Notes/a2/子.md"]="other"}
+  local seen,answer
+  editor.filterBox=function(label,rows)
+    seen={}
+    for _,item in ipairs(rows) do seen[item.value]=item.name end
+    if answer then assert(seen[answer]); return {value=answer} end
+  end
+  page="Notes/a"; answer="Notes/a/子.md"; app.subnotes()
+  assert(lastPath.path==answer and seen[answer]=="子" and seen.new)
+  assert(not seen["Notes.md"] and not seen["Notes/a/子/孫.md"] and not seen["Notes/a2/子.md"])
+  assert(not seen["Notes/a/cover.png"] and not seen["Notes/a/.hidden.md"])
+  page="Notes/a/子"; answer="Notes/a.md"; app.subnotes()
+  assert(lastPath.path==answer and seen["Notes/a/子/孫.md"])
+  page="Notes/a"; answer="new"; manual="新"; app.subnotes()
+  assert(docs["Notes/a/新.md"]=="" and docs["Notes/a.md"]=="parent" and lastPath.path=="Notes/a/新.md")
+  manual="子"; app.subnotes(); assert(docs["Notes/a/子.md"]=="child")
+  manual="../逃逸"; app.subnotes(); assert(not docs["Notes/a/../逃逸.md"])
+  editor.prompt=function() page="Elsewhere"; return "離開" end
+  app.subnotes(); assert(not docs["Notes/a/離開.md"])
+  page="Notes/a"; editor.prompt=function() docs["Notes/a.md"]=nil; return "孤兒" end
+  app.subnotes(); assert(not docs["Notes/a/孤兒.md"])
+  docs["Notes/a.md"]="parent"; manual="唯讀"; editor.prompt=prompt
+  system.getMode=function() return "ro" end
+  app.addSubnote(); assert(not docs["Notes/a/唯讀.md"])
+  editor.filterBox,system.getMode=filter,mode
+  docs=original
+  print("PASS: subnote picker, parent, file boundaries, collisions, permissions and stale page")
+end
 markdown={renderToDom=function(text) return {rendered=text} end}
 app.readMode(); assert(dialog.visible and dialog[2][1].rendered==editor.getText())
 dialog[1][2].onclick(); assert(not dialog.isConnected)

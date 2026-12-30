@@ -290,6 +290,26 @@ do
     assert(#app.homeRecent({})==0)
     print("PASS: "..ownerName.." fallback dates formatted for only the top ten, index order preserved")
   end
+  do
+    -- Only a matching parent note makes a file a subnote. A directory
+    -- alone, a partial prefix and a removed parent must remain visible.
+    local paths={"專案/進度/小事","專案/進度","專案/筆記","專案","專案二/進度","目錄/一般"}
+    for i=1,12 do table.insert(paths,"目錄/補位"..i) end
+    local indexed,files={},{}
+    for i,name in ipairs(paths) do
+      indexed[i]={name=name,lastModified="2026-12-01"}
+      files[i]={name=name..".md",lastModified=1700000000-i}
+    end
+    for _,useIndex in ipairs({true,false}) do
+      query=function() return useIndex and indexed or {} end
+      local all=app.homeRows(files,true)
+      local visible=app.homeRecent(all)
+      assert(#all==#paths and #visible==10,"subnotes count towards totals but not the ten cards")
+      for i=1,10 do assert(visible[i].name==paths[i+3],"subnotes leaked into recent notes") end
+    end
+    assert(app.homeRecent({{name="專案/進度"}})[1].name=="專案/進度")
+    print("PASS: "..ownerName.." nested notes, ordinary folders and recent card backfill")
+  end
   query=function() return {{name="Team/Start"},{name="Ready"}} end
   assert(app.homeRows(inventory)[1].name=="Ready")
   query=oldQuery
