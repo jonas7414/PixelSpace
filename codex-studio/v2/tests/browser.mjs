@@ -7,8 +7,9 @@ const file=name=>join(process.env.LAB,name+'.png')
 const shadow=(page,fn)=>page.locator('#sb-codex').evaluate((host,f)=>{return host.shadowRoot.querySelector(f)?.textContent},fn)
 async function finished(page,n){
   await page.waitForFunction(n=>{
-    const s=document.querySelector('#sb-codex').shadowRoot
-    return s.querySelectorAll('article.mine').length===n&&!s.querySelector('.stream')&&!s.querySelector('#new').disabled
+    // Reload may finish before the async fixture has mounted the restored panel.
+    const s=document.querySelector('#sb-codex')?.shadowRoot
+    return s?.querySelectorAll('article.mine').length===n&&!s.querySelector('.stream')&&!s.querySelector('#new').disabled
   },n)
 }
 async function test(w){

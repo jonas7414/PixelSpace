@@ -33,12 +33,18 @@ async function run(replay=null,fromQueue=''){
     const kind=note?'note':temp?'temporary':'chat'
     const image=!note&&isImage(text)
     const privateOutput=note&&mode.value!=='read'
+    const editing=note&&mode.value==='edit'
+    const promptLimit=editing?32000:limit
     const previous=ref
     let out,job,frame=0,partial='',first=0,last=-1,finished=false,sent=false
     const progress=$('#progress')
     function paint(){
       frame=0
       if(finished||!out?.isConnected||!access.alive()||!partial)return
+      if(editing){
+        if(!stop.disabled)progress.textContent=t('已接收 ','Received ')+partial.length+t(' 字元',' chars')
+        return
+      }
       out.textContent=partial
       follow()
     }
@@ -64,7 +70,7 @@ async function run(replay=null,fromQueue=''){
         first=performance.now()
         progress.textContent=t('回覆中…','Streaming…')
       }
-      if(!frame&&!privateOutput&&!image)frame=requestAnimationFrame(paint)
+      if(!frame&&(!privateOutput||editing)&&!image)frame=requestAnimationFrame(paint)
     }
     try{
       panes()
@@ -80,7 +86,7 @@ async function run(replay=null,fromQueue=''){
           await identify()
           ensure(page===current()&&targetAtSend===selected(),'頁面已切換，請重新送出。')
           ensure(mode.value!=='page'||pageModeOn(),'頁面工具尚未啟用。')
-          job=pageModeOn()?await preparePage(text):await prepareNote(text,position)
+          job=pageModeOn()?await preparePage(text):await prepareNote(text,position,false,promptLimit)
           checkPage(job)
           if(selection.checked){
             const now=window.client.editorView.state
@@ -90,7 +96,10 @@ async function run(replay=null,fromQueue=''){
           }
         }
         const prompt=job?.pageScope?pagePrompt(job,text):promptFor(text,job)
-        ensure(prompt.length<=limit,t('內容超出 8,000 字元，請分段或縮短選取範圍。','Over 8,000 characters. Select a shorter passage.'))
+        if(editing){
+          fields.noteEdit=job.create||job.empty?'draft':'edits'
+          ensure(prompt.length<=promptLimit,t('編輯內容與指令超過 32,000 字元，請縮小選取範圍。','Over 32,000 characters. Select a shorter passage.'))
+        }else ensure(prompt.length<=limit,t('內容超出 8,000 字元，請分段或縮短選取範圍。','Over 8,000 characters. Select a shorter passage.'))
         Object.assign(fields,{kind,model:model.value,effort:effort.value,question:text,prompt,
           quick:speed.value==='quick',image,chat:kind==='chat'?chat?.id:null,revision:kind==='chat'?chat?.revision||0:0,
           temp:temp||undefined,continuing:kind==='temporary'&&continuing})
@@ -157,7 +166,11 @@ async function run(replay=null,fromQueue=''){
         if(!input.value&&!replay)fill(text,false)
         return
       }
-      if(result.status!=='completed')access.fail(result.code)
+      if(result.status!=='completed'){
+        if(fields.noteEdit&&result.code==='timeout')throw new NoteError(t('撰寫逾時，未寫入筆記。已保留原要求。','Writing timed out. No changes applied. Your request is preserved.'))
+        if(fields.noteEdit&&result.code==='too_long')throw new NoteError(t('編輯內容或回覆過長，未寫入筆記。請縮短篇幅。','Edit or reply too long. No changes applied.'))
+        access.fail(result.code)
+      }
       ensure(typeof result.answer==='string'&&result.answer.trim(),'未收到有效回覆。')
       const answer=result.answer
       if(note)checkPage(job)

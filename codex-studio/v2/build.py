@@ -76,7 +76,11 @@ def assemble(src):
     edit("options=studioSkills.filter(s=>", "options=(input.imageSkill?[...studioSkills,input.imageSkill]:studioSkills).filter(s=>")
     edit("    const pos=line.to", "    const pos=typeof panel!=='undefined'&&panel?.cursor()?to:line.to")
     edit("label:'插入 · 第 '+job.block.line+' 行後'", "label:'插入 · 第 '+job.block.line+(typeof panel!=='undefined'&&panel?.cursor()?' 行游標處':' 行後')")
-    edit('async function prepareNote(text,position){', 'async function prepareNote(text,position,local=false){')
+    edit('async function prepareNote(text,position){', 'async function prepareNote(text,position,local=false,limit=8000){')
+    edit("筆記與問題超過 8,000 字元", "筆記與問題超過 '+(limit===8000?'8,000':'32,000')+' 字元")
+    edit("draft.content.trim()&&draft.content.length<=50000,'缺少有效的新筆記內容。')",
+         """draft.content.trim(),'缺少有效的新筆記內容。')
+      ensure(draft.content.length<=50000,'草稿超過 50,000 字元，未寫入筆記。請縮短篇幅。')""")
     # A blank, saved page has a revision but no text the model can quote.
     # Derive this from the verified read, including when restoring a local draft.
     edit("    if(job.block){\n      ensure(job.block.doc", """    if(job.mode==='edit'&&!job.create&&!job.selection&&!job.note.text.trim())job.empty=true

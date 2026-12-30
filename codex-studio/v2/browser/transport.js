@@ -40,7 +40,8 @@ function studioTransport(owner) {
   }
   async function post(action,fields={},stream=false,signal){
     if(!alive())fail('identity')
-    const signals=[controller.signal,AbortSignal.timeout(stream?255000:35000)]
+    const streamLimit=action==='watch'||fields.noteEdit?675000:255000
+    const signals=[controller.signal,AbortSignal.timeout(stream?streamLimit:35000)]
     if(signal)signals.push(signal)
     const r=await fetch(base+'.codex-studio',{method:'POST',
       headers:{'Content-Type':'application/json','X-Studio':'1'},
@@ -110,7 +111,7 @@ function studioTransport(owner) {
       }
     }
     // Handles intermediaries with no readable stream. State is scoped like watch.
-    const until=Date.now()+210000
+    const until=Date.now()+(fields.noteEdit?660000:210000)
     while(alive()&&Date.now()<until){
       let state
       try{state=(await post('state',ref)).event}

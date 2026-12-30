@@ -12,7 +12,8 @@ import {randomUUID} from 'node:crypto'
 const root=await mkdtemp(join(tmpdir(),'studio-protocol-'))
 const cwd=join(root,'work'),home=join(root,'codex')
 await Promise.all([mkdir(cwd),mkdir(home)])
-let count=0,contexts=[],started,capabilities=[]
+let count=0,contexts=[],started,capabilities=[],format
+const draft=JSON.stringify({content:'長篇筆記與引號 "範例"\n'.repeat(1500)})
 const origin=http.createServer(async(req,res)=>{
   if(!req.url.startsWith('/v1/responses')){res.writeHead(404);res.end();return}
   const parts=[]
@@ -24,7 +25,8 @@ const origin=http.createServer(async(req,res)=>{
   capabilities.push(offered)
   count++
   contexts.push(JSON.stringify(request.input))
-  const id='resp_'+count,status='completed',msg='answer #'+count
+  format=request.text?.format
+  const id='resp_'+count,status='completed',msg=contexts.at(-1).includes('LONG_DRAFT')?draft:'answer #'+count
   const item={id:'msg_'+count,type:'message',role:'assistant',status,content:[{type:'output_text',text:msg,annotations:[]}]}
   res.writeHead(200,{'Content-Type':'text/event-stream','Cache-Control':'no-cache'})
   function event(type,data){res.write('event: '+type+'\ndata: '+JSON.stringify({type,...data})+'\n\n')}
@@ -67,6 +69,7 @@ async function turn(text,last,image=false){
   const request=randomUUID()
   const body={action:'turn',binding:t.binding,model:'',effort:'',kind:'chat',request,question:text,prompt:text,
     chat:last?.chat,revision:last?.pos||0,image}
+  if(text==='LONG_DRAFT')Object.assign(body,{kind:'note',noteEdit:'draft'})
   const events=[]
   let finish
   const done=new Promise(resolve=>{finish=resolve})
@@ -83,7 +86,7 @@ async function turn(text,last,image=false){
   if(image){assert.equal(result.code,'image_unavailable');return result}
   if(text!=='TEST_STOP') {
     assert.equal(result.status,'completed')
-    assert.equal(result.answer,'answer #'+count)
+    assert.equal(result.answer,text==='LONG_DRAFT'?draft:'answer #'+count)
     assert(events.includes('delta'))
   }else assert.equal(result.status,'interrupted')
   return result
@@ -118,7 +121,12 @@ try{
   assert(capabilities.slice(0,3).every(row=>row.every(name=>name==='message_user')))
   await studio.handle(user,{action:'delete',binding:t.binding,chat:again.chat})
   assert.equal(store.list(t.binding).rows.length,0)
-  console.log('PASS CLI loopback, resume after restart, cancellation, deletion')
+  await turn('LONG_DRAFT')
+  assert.equal(format?.type,'json_schema')
+  assert.deepEqual(format.schema.required,['content'])
+  assert.equal(format.schema.properties.content.type,'string')
+  assert.equal(store.list(t.binding).rows.length,0)
+  console.log('PASS CLI loopback, resume after restart, cancellation, deletion, structured note draft')
 }finally{
   close()
   origin.closeAllConnections()

@@ -93,10 +93,11 @@ export function createStudioServer({role,studio,origin,routes=[],secrets={},secr
       // Derive the principal exclusively from the verified route.
       const controller=new AbortController()
       res.once('close',()=>controller.abort())
+      const longStream=body.action==='watch'||(body.action==='turn'&&body.noteEdit)
       const reply=await request('http://'+route.host+':8080/',{
         method:'POST',headers:{authorization:secrets[route.host],'content-type':'application/json'},
         body:JSON.stringify({...body,base:route.base,user:route.user}),redirect:'error',
-        signal:AbortSignal.any([controller.signal,AbortSignal.timeout(240000)])
+        signal:AbortSignal.any([controller.signal,AbortSignal.timeout(longStream?660000:240000)])
       })
       if(!reply.ok){
         const err=await reply.json().catch(()=>({}))

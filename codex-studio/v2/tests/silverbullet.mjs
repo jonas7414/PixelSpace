@@ -335,16 +335,29 @@ try{
     step='existing blank note '+i
     const blank=join(root,s.folder,'Blank.md')
     const content='## Pipeline '+i+'\n\n```mermaid\nflowchart TD\n  A[Build] --> B[Test]\n```'
+    const full=content+'\n\n'+'合成段落含 "引號" 及路徑 \\ 與 📝。\n'.repeat(740)+'結尾 '+i
     const otherBlank=join(root,rows[1-i][1].folder,'Blank.md')
     const previousBlank=toText(otherBlank)
     await pick('edit')
     await q('target').fill('Blank')
-    await command('撰寫附流程圖的入門筆記',JSON.stringify({content}))
+    await command('撰寫附流程圖的入門筆記',JSON.stringify({content:full}))
     await q('proposal').waitFor({state:'visible'})
     assert.equal(toText(blank),'')
     await q('apply').click()
     await idle(page)
-    assert.equal(toText(blank),content)
+    assert.equal(toText(blank),full)
+    step='long new note '+i
+    const newName='LongDraft'+i
+    const newFile=join(root,s.folder,newName+'.md')
+    await q('create').check()
+    await q('target').fill(newName)
+    await command('新增長篇筆記',JSON.stringify({content:full}))
+    await q('proposal').waitFor({state:'visible'})
+    assert(!existsSync(newFile))
+    await q('apply').click()
+    await idle(page)
+    assert.equal(toText(newFile),full)
+    assert(!existsSync(join(root,rows[1-i][1].folder,newName+'.md')))
     assert.equal(toText(otherBlank),previousBlank)
     assert.equal(toText(file),original)
     await pick('read')

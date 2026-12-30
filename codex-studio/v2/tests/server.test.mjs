@@ -234,6 +234,75 @@ test('cancel before start, timeout, lost pipe, failed model and valid next reply
   assert.equal((await w.turn()).status,'completed')
 })
 
+test('long note edits allow larger inputs and request structured whole drafts only for new or blank notes',async t=>{
+  const {workers:[w]}=await suite(t)
+  const prompt='長篇合成筆記'.repeat(3200)
+  const data={kind:'note',noteEdit:'draft',prompt}
+  const content='## 示範\n\n'+'繁中與 "quotes"\\路徑\n'.repeat(1400)
+  const text=JSON.stringify({content})
+  w.pipe.answers.push({text})
+  const result=await w.turn(data)
+  assert.equal(result.status,'completed')
+  assert.equal(result.answer,text)
+  const start=()=>w.pipe.calls.filter(c=>c.method==='turn/start').at(-1).p
+  assert(start().input[0].text.endsWith(prompt))
+  assert.deepEqual(start().outputSchema,{type:'object',properties:{content:{type:'string'}},required:['content'],additionalProperties:false})
+  assert.equal((await w.turn({...data,noteEdit:'edits'})).status,'completed')
+  assert.equal(start().outputSchema,undefined)
+  await w.read('turn',w.form({...data,prompt:'a'.repeat(32001)}),413)
+  for(const invalid of [{kind:'chat'},{kind:'temporary',temp:randomUUID()},{pageScope:{}},{noteEdit:'other'}]){
+    await w.read('turn',w.form({...data,prompt:'small',...invalid}),400)
+  }
+  await w.read('turn',w.form({kind:'note',prompt}),400)
+  assert.equal(w.pipe.total,2)
+  assert.equal(w.store.db.prepare('select count(*) n from turns').get().n,0)
+})
+test('note drafts renew only on output, with both idle and total time limits',async t=>{
+  const {workers:[w]}=await suite(t)
+  const fields={kind:'note',noteEdit:'draft'}
+  // Drive a real worker with a virtual clock so the test never sleeps through a deadline.
+  t.mock.timers.enable({apis:['setTimeout']})
+  const start=async()=>{
+    const body=w.form({action:'turn',binding:w.binding,...fields})
+    w.pipe.answers.push({hold:true})
+    const events=[]
+    await w.studio.handle([w.base,w.user],body,(_,listen)=>listen(e=>events.push(e)))
+    await new Promise(r=>setImmediate(r))
+    assert(w.studio.active?.turn)
+    await tick(w.pipe.first)
+    const {native:threadId,turn:turnId}=w.studio.active
+    return {events,send:(method,p)=>w.pipe.notify(method,{threadId,turnId,...p})}
+  }
+  const tick=async ms=>{t.mock.timers.tick(ms);await new Promise(r=>setImmediate(r))}
+  w.studio.timeout=180000
+  const {events,send}=await start()
+  await tick(100000)
+  send('item/agentMessage/delta',{itemId:'draft',delta:'合成'})
+  await tick(100000)
+  assert.equal(events.at(-1).type,'delta')
+  send('item/completed',{item:{type:'agentMessage',text:'{"content":"合成"}'}})
+  send('turn/completed',{turn:{id:w.studio.active.turn,status:'completed'}})
+  await tick(0)
+  assert.equal(events.at(-1).status,'completed')
+  const idle=await start()
+  await tick(100000)
+  idle.send('item/agentMessage/delta',{itemId:'draft',delta:''})
+  await tick(80000)
+  await tick(1)
+  assert.equal(idle.events.at(-1).code,'timeout')
+  const capped=await start()
+  for(let i=0;i<6;i++){
+    await tick(90000)
+    capped.send('item/agentMessage/delta',{itemId:'draft',delta:'仍在產生'})
+    assert.equal(capped.events.at(-1).type,'delta')
+  }
+  await tick(60000)
+  await tick(1)
+  assert.equal(capped.events.at(-1).code,'timeout')
+  assert.equal(capped.events.at(-1).answer,'')
+  assert.equal(w.pipe.calls.filter(c=>c.method==='turn/interrupt').length,2)
+})
+
 test('saved drafts are private, temporary and revoked across pending note jobs',{timeout:5000},async t=>{
   const {workers:[a,b]}=await suite(t)
   const draft={id:randomUUID(),answer:'synthetic review only',mode:'insert',page:'Example'}
